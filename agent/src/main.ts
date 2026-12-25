@@ -3,7 +3,7 @@ import { mkdir, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, sep } from "node:path";
 import { type Chrome, type Window, openChrome } from "./browser.ts";
-import { createCheckIn, needsUser } from "./checkin.ts";
+import { createCheckIn, needsUser, openSteps } from "./checkin.ts";
 import { openDetails } from "./details.ts";
 import { createBridge } from "./handed-tab.ts";
 import { openHistory } from "./history.ts";
@@ -13,6 +13,9 @@ import { createPhone } from "./phone.ts";
 import { canSandbox } from "./sandbox.ts";
 import { watchMachine } from "./machine.ts";
 import { type Given, createControl } from "./server.ts";
+import { judge, readCall, scold } from "./mummy-words.ts";
+import { createMummy } from "./mummy.ts";
+import { atVolume, hearAnswer, idleMs } from "./room.ts";
 import { openPlugins } from "./plugins.ts";
 import { openRoutines, readWhen } from "./routines.ts";
 import { openSettings } from "./settings.ts";
@@ -26,6 +29,11 @@ import { composeLine, composeReminder, createSpeaker, speak } from "./voice.ts";
 import { doTask } from "./worker.ts";
 
 const SHOT_EVERY_MS = 700;
+const MUMMY_VOICE = "roopa_hi_conversational";
+const MUMMY_LOOKS_EVERY_MS = 1000;
+const MUMMY_STAYS_MINUTES = 45;
+/** She starts softly and gets louder. */
+const MUMMY_VOLUME = [0.6, 0.6, 0.8, 1];
 const { env } = process;
 const port = Number(env.KITEFALL_PORT ?? 4747);
 const allowedLocal = env.KITEFALL_ALLOW_LOCAL?.split(",") ?? [];
@@ -68,7 +76,7 @@ const tasks = createTasks(
     readPages: async (urls) => (await getChrome()).readPages(urls), savePages: (pages) => history.savePages(task.id, pages),
     openSurface: async () => (task.tab ? bridge.controlTab(task.tab, signal) : openWindowFor(task)),
   }).finally(() => keepLastPicture(task.id)),
-  (list) => { history.save(list); control.showTasks(list); phone?.review(list); tellIfSettled(list); },
+  (list) => { history.save(list); control.showTasks(list); phone?.review(list); tellIfSettled(list); praiseIfDone(list); },
   history.past,
 );
 const routines = await openRoutines(join(home, "later.json"), ({ title, details, said, from }) => tasks.add([{ title, details }], { said, from }), (list) => control.showLater(list));
@@ -76,6 +84,8 @@ const clockWords = new Intl.DateTimeFormat("en-IN", { weekday: "short", hour: "n
 
 /** Starts what can start now, and keeps the rest for its time. Returns the name of each job. */
 async function give(text: string, isSpoken: boolean, from: Source): Promise<Given> {
+  const call = from === "laptop" ? readCall(text) : null;
+  if (call) { sit(null, call.goal); return { now: [], later: [], isMummy: true }; }
   const jobs = (await splitTasks(text)).map((job) => ({ ...job, time: readWhen(job) }));
   const now = jobs.filter(({ time }) => !time);
   if (now.length > 0) tasks.add(now, { said: text, from, isSpoken });
@@ -106,6 +116,36 @@ async function tellHowItWent(all: readonly Task[], news: readonly Task[]) {
 }
 const playLine = (line: string, recording: Buffer) => speaker.play(recording, () => { const { isVoiceOn } = settings.get(); if (isVoiceOn) control.showSaid(line); return isVoiceOn; });
 
+const quickSeconds = Number(env.KITEFALL_MUMMY_AFTER ?? 0);
+const mummy = createMummy({
+  waits: quickSeconds > 0 ? { idleMs: quickSeconds * 1000, siteMs: quickSeconds * 1000, againMs: quickSeconds * 1000 } : { idleMs: 180_000, siteMs: 15_000, againMs: 45_000 },
+  idleMs, scold, judge,
+  async say(line, level) {
+    if (!settings.get().isVoiceOn) return;
+    const recording = atVolume(await speak(line, "wav", MUMMY_VOICE), MUMMY_VOLUME[level]);
+    await speaker.play(recording, () => settings.get().isVoiceOn && mummy.get() !== null);
+  },
+  // When she is muted, the microphone stays off too.
+  hear: async (signal) => (settings.get().isVoiceOn ? hearAnswer(signal) : ""),
+  handOver: async (job) => { await give(job, true, "laptop"); },
+  onDone: (id) => { tasks.tickStep(id, true); },
+  onChange: (sitting) => control.showMummy(sitting),
+});
+const logMummy = (cause: unknown) => console.error("Mummy lost her words:", cause);
+/** She sits with one step: the one that was picked, what the user said, or the most urgent one left. */
+function sit(taskId: string | null, goal = "") {
+  const open = openSteps(tasks.list());
+  const task = taskId ? open.find(({ id }) => id === taskId) : goal ? undefined : open[0];
+  const what = goal || (task ? `${task.title}: ${task.result?.yourStep?.text}` : "The work they keep putting off");
+  mummy.start({ goal: what, taskId: task?.id ?? null, minutes: MUMMY_STAYS_MINUTES }).catch(logMummy);
+}
+let isPraising = false;
+const praiseIfDone = (list: readonly Task[]) => {
+  const id = mummy.get()?.taskId;
+  if (id && list.find((task) => task.id === id)?.stepDoneAt && !isPraising) { isPraising = true; void mummy.praise().catch(logMummy).finally(() => { isPraising = false; }); }
+};
+const mummyLooks = setInterval(() => void mummy.look().catch(logMummy), MUMMY_LOOKS_EVERY_MS);
+
 /** The daily nudge. It stays quiet when nothing is waiting for the user. */
 async function remind() {
   const open = needsUser(tasks.list());
@@ -123,6 +163,7 @@ const control = await createControl({
   give: (text, isSpoken) => give(text, isSpoken, "laptop"), later: routines, page: history.page,
   port, tasks, bridge, machine: async () => ({ ...await readMachine(), canRunCommands }),
   mine: details,
+  mummy: { get: mummy.get, sit, see: mummy.see, stop: () => { mummy.stop(); speaker.hush(); } },
   settings: {
     get: settings.get,
     async set(update) {
@@ -174,6 +215,7 @@ async function close() {
   phone?.stop();
   routines.stop();
   checkIn.stop();
+  clearInterval(mummyLooks);
   await plugins.close();
   speaker.hush();
   for (const { id } of tasks.list()) tasks.stop(id);

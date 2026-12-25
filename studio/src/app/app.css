@@ -19,6 +19,22 @@
 .toast { position: fixed; z-index: 30; left: 50%; bottom: 112px; max-width: min(560px, calc(100vw - 32px)); padding: 10px 16px; border-radius: 20px; background: var(--ink); color: #fff; opacity: 0; translate: -50% 8px; pointer-events: none; transition: opacity var(--soft) var(--ease), translate var(--soft) var(--ease); }
 .toast[data-shown="true"] { opacity: 1; translate: -50% 0; }
 
+/* Mummy, sitting next to the message box */
+.mummy { display: grid; grid-template-columns: 76px minmax(0, 1fr) auto; align-items: center; gap: 16px; width: min(640px, 100%); padding: 14px 14px 14px 18px; border-radius: 24px; background: #fff; box-shadow: 0 0 0 1px rgb(21 33 46 / .06), 0 12px 32px rgb(21 33 46 / .12); animation: rise var(--slow) var(--ease); }
+.mummy .face { width: 76px; height: 76px; transform-origin: 50% 90%; }
+.mummy .face .brow, .mummy .face .pupils, .mummy .face .mouth { transition: transform var(--soft) var(--ease), d var(--soft) var(--ease); }
+.mummy[data-mood="speaking"] .face { animation: nod .5s ease-in-out infinite alternate; }
+.mummy[data-mood="speaking"] .face .mouth { animation: talk .18s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: 50% 0; }
+.mummy[data-mood="watching"] .face .pupils { animation: glance 6s ease-in-out infinite; }
+.mummy[data-mood="resting"] .face .pupils { transform: translateY(1.5px); }
+.mummy blockquote { margin: 0; font-size: 17px; line-height: 25px; }
+.mummy p { margin: 2px 0 0; color: var(--ink-2); overflow-wrap: anywhere; }
+.mummy .hears { color: #8f2b0c; font-weight: 500; }
+@keyframes nod { from { rotate: -2.5deg; } to { rotate: 2.5deg; } }
+@keyframes talk { from { transform: scaleY(.6); } to { transform: scaleY(1.5); } }
+@keyframes glance { 0%, 55%, 100% { transform: none; } 62%, 74% { transform: translateX(-2.5px); } 80%, 92% { transform: translateX(2.5px); } }
+@media (prefers-reduced-motion: reduce) { .mummy, .mummy .face, .mummy .face * { animation: none !important; } }
+
 /* The live board */
 .stage { position: relative; display: flex; flex: 1; flex-direction: column; min-height: 0; padding: 8px 24px 24px; }
 .strings { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }

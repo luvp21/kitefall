@@ -26,7 +26,7 @@ const factsOf = (all: readonly Task[], news: readonly Task[]) => [
 ].join("\n");
 
 /** Bulbul reads Hindi well only in its own script, and the model sometimes forgets, so it is asked once more. */
-async function writeLine(prompt: string, facts: string): Promise<string> {
+export async function writeLine(prompt: string, facts: string): Promise<string> {
   const ask = async (extra: string) => {
     const { move } = await nextMove(TALK_MODEL, [{ role: "system", content: prompt }, { role: "user", content: facts + extra }], [SAY], undefined, "say");
     return z.object({ line: z.string().trim().min(1) }).parse(move?.args).line.slice(0, MAX_LINE);
@@ -51,12 +51,12 @@ export async function composeReminder(open: readonly Task[]): Promise<string> {
 }
 
 /** Reads a line out with Bulbul and returns the recording. */
-export async function speak(line: string, codec: "wav" | "mp3"): Promise<Buffer> {
+export async function speak(line: string, codec: "wav" | "mp3", speaker = VOICE): Promise<Buffer> {
   const key = process.env.SARVAM_API_KEY;
   if (!key) throw new Error("SARVAM_API_KEY is not set");
   const response = await fetch(URL_SPEAK, {
     method: "POST", headers: { "api-subscription-key": key, "Content-Type": "application/json" },
-    body: JSON.stringify({ text: line, language_code: "hi-IN", model: MODEL, speaker: VOICE, output_audio_codec: codec }), signal: AbortSignal.timeout(30_000),
+    body: JSON.stringify({ text: line, language_code: "hi-IN", model: MODEL, speaker, output_audio_codec: codec }), signal: AbortSignal.timeout(30_000),
   });
   if (!response.ok) throw new Error(`Sarvam could not speak it (${response.status}): ${(await response.text()).slice(0, 200)}`);
   return Buffer.from(z.object({ audios: z.array(z.string()).min(1) }).parse(await response.json()).audios[0], "base64");

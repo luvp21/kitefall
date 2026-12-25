@@ -5,9 +5,10 @@ import { YourStep } from "../shared/YourStep";
 import { State } from "../shared/parts";
 import { noteAfter, post } from "../shared/agent";
 import { timeTaken, clock } from "../shared/format";
-import { type Given, type Task, hasOpenStep, isOver, shownStatus } from "../shared/types";
+import { type Given, type Sitting, type Task, hasOpenStep, isOver, shownStatus } from "../shared/types";
 import { useMic } from "../shared/useMic";
 import type { Act } from "./App";
+import { Mummy } from "./Mummy";
 import { TaskWindow } from "./TaskWindow";
 import { type Anchor, flyStrings } from "./strings";
 
@@ -52,8 +53,8 @@ function readAnchors(stage: HTMLElement, tasks: Task[]): Anchor[] {
   });
 }
 
-type Props = { tasks: Task[]; said: string | null; say: (text: string | null) => void; act: Act; onOpen: (id: string) => void };
-export function Live({ tasks, said, say, act, onOpen }: Props) {
+type Props = { tasks: Task[]; said: string | null; mummy: Sitting | null; say: (text: string | null) => void; act: Act; onOpen: (id: string) => void };
+export function Live({ tasks, said, mummy, say, act, onOpen }: Props) {
   const current = useMemo(() => pickCurrent(tasks), [tasks]);
   const shown = current.slice(0, SHOWN_AT_ONCE);
   const queued = current.slice(SHOWN_AT_ONCE);
@@ -68,7 +69,7 @@ export function Live({ tasks, said, say, act, onOpen }: Props) {
     try {
       const given = await post<Given>("/api/tasks", { text });
       say(noteAfter(text, given));
-      return given.added + given.later.length > 0;
+      return given.isMummy || given.added + given.later.length > 0;
     } catch (cause) {
       say((cause as Error).message);
       return false;
@@ -91,12 +92,13 @@ export function Live({ tasks, said, say, act, onOpen }: Props) {
         </>
       )}
       <div className="dock">
-        {said && <p className="said" role="status" lang="hi" key={said}><Volume2 size={18} strokeWidth={1.5} aria-hidden="true" />{said}</p>}
+        {mummy && <Mummy sitting={mummy} onLeave={() => void act("/api/mummy", { isOn: false })} />}
+        {said && !mummy && <p className="said" role="status" lang="hi" key={said}><Volume2 size={18} strokeWidth={1.5} aria-hidden="true" />{said}</p>}
         {queued.length > 0 && <p className="queue"><State status="queued" /> {queued.map(({ title }) => title).join(", ")}</p>}
         <Composer mic={mic} onTalk={talk} onGive={give} placeholder={isHome ? "Say everything you keep putting off, all at once." : "Hand over something else"} hasAutoFocus={isHome} />
       </div>
       {isHome && left.length > 0 && (
-        <section className="left" aria-labelledby="left"><h2 id="left">Only these need you</h2>{left.map((task) => <YourStep key={task.id} task={task} hasTitle onTick={(isDone) => void act("/api/step", { id: task.id, isDone })} />)}</section>
+        <section className="left" aria-labelledby="left"><h2 id="left">Only these need you</h2>{left.map((task) => <YourStep key={task.id} task={task} hasTitle onTick={(isDone) => void act("/api/step", { id: task.id, isDone })} onMummy={mummy ? undefined : () => void act("/api/mummy", { id: task.id, isOn: true })} />)}</section>
       )}
       {isHome && left.length === 0 && tasks.length > 0 && (
         <ul className="recent" aria-label="Last tasks">

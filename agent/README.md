@@ -69,6 +69,21 @@ Save your name, address and college on the **You** page and forms fill themselve
 only by you, and are sent to Sarvam only for a job that needs them. Contact details and full addresses are never put into a web address or a search. Passwords, cards and ID
 numbers are refused.
 
+### Mummy
+
+Say or type *mummy ko bulao*, or press **Call Mummy** next to a step that is left for you. She sits with you for 45 minutes.
+
+- If the laptop isn't touched for 3 minutes, or a video or social site stays open for 15 seconds, she asks what you are doing.
+- Answer out loud. Real reasons get a break. Excuses get Sharma ji's child, and she gets louder.
+- Say *mujhse nahi ho raha, tum kar do* and she gives the job to Kitefall. Say *ho gaya* and she ticks the step.
+- If nobody answers three times, she waits until you are back.
+
+The microphone is on only right after she asks, with "Listening" on the board, for 15 seconds at most. A silent room is never sent anywhere, and
+muting Kitefall or sending her away turns it off. The extension tells her the page's title only while she is there, only for a short list of sites, and never
+from an incognito window. The title and your answers go to Sarvam. Noticing an idle laptop needs GNOME, Ubuntu's usual desktop.
+
+To show her to someone, start with `KITEFALL_MUMMY_AFTER=8 npm start` and she loses patience after 8 seconds.
+
 ### Do it later, or every day
 
 Say when: "kal subah 9 baje" or "roz raat 8 baje". Jobs for later are listed on the Tasks page and start by themselves while

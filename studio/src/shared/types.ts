@@ -1,6 +1,7 @@
 export type StepKind = "search" | "web" | "press" | "type" | "command" | "file" | "skill" | "plugin";
 export type Later = { id: string; title: string; details: string; isOnce: boolean; next: number | null };
-export type Given = { added: number; later: string[] };
+export type Given = { added: number; later: string[]; isMummy: boolean };
+export type Sitting = { goal: string; taskId: string | null; endsAt: number; mood: "watching" | "speaking" | "listening" | "resting"; level: number; caught: number; line: string; heard: string; restUntil: number | null };
 export type Step = { kind: StepKind; text: string; detail?: string; at: number };
 export type Change = { path: string; isNew: boolean; added: number; removed: number; lines: { mark: "same" | "added" | "removed" | "gap"; number: number | null; text: string }[] };
 export type Checks = { passed: number; failed: number; tests: { name: string; isPassed: boolean }[] };

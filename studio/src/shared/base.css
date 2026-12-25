@@ -53,16 +53,18 @@ button, input, textarea { font: inherit; color: inherit; }
 
 /* The small step that is left to the user */
 .last-step { display: flex; align-items: flex-start; gap: 12px; margin-top: 10px; padding: 12px 14px; border-radius: 12px; background: var(--kite-soft); transition: background-color var(--slow) var(--ease); }
-.last-step > button { position: relative; display: grid; place-items: center; flex: none; width: 22px; height: 22px; margin-top: -1px; padding: 0; border: 1.5px solid var(--kite); border-radius: 50%; background: #fff; color: transparent; cursor: pointer; transition: background-color var(--soft), border-color var(--soft), color var(--soft); }
-.last-step > button::after { content: ""; position: absolute; inset: -11px; }
-.last-step > button:hover { color: var(--kite); }
-.last-step > div { min-width: 0; }
+.last-step > [role] { position: relative; display: grid; place-items: center; flex: none; width: 22px; height: 22px; margin-top: -1px; padding: 0; border: 1.5px solid var(--kite); border-radius: 50%; background: #fff; color: transparent; cursor: pointer; transition: background-color var(--soft), border-color var(--soft), color var(--soft); }
+.last-step > [role]::after { content: ""; position: absolute; inset: -11px; }
+.last-step > [role]:hover { color: var(--kite); }
+.last-step > div { flex: 1; min-width: 0; }
+.call-mummy { flex: none; align-self: center; height: 32px; padding: 0 14px; border: 0; border-radius: 16px; background: #fff; color: #8f2b0c; font: inherit; font-weight: 500; cursor: pointer; transition: background-color var(--quick); }
+.call-mummy:hover { background: rgb(255 255 255 / .6); }
 .last-step b { font-weight: 500; color: #8f2b0c; }
 .last-step p, .window footer .last-step p { display: block; padding: 0; margin: 0; overflow: visible; overflow-wrap: anywhere; }
 .last-step[data-done="true"] { background: var(--done-soft); }
 .last-step[data-done="true"] b { color: var(--done); }
 .last-step[data-done="true"] p { color: var(--ink-2); text-decoration: line-through; text-decoration-thickness: 1px; }
-.last-step[data-done="true"] > button { border-color: var(--done); background: var(--done); color: #fff; }
+.last-step[data-done="true"] > [role] { border-color: var(--done); background: var(--done); color: #fff; }
 
 /* Files, tests and output of a job that works in the folder */
 .bench { display: flex; flex-direction: column; height: 100%; background: var(--surface); }

@@ -5,6 +5,7 @@ import { type Bridge, type Order, extensionId, handedTab } from "./handed-tab.ts
 import { listen } from "./listen.ts";
 import type { Health } from "./machine.ts";
 import { type Details, canKeep, details } from "./details.ts";
+import type { Site, Sitting } from "./mummy.ts";
 import { type Settings, settingsUpdate } from "./settings.ts";
 import type { Upcoming } from "./routines.ts";
 import { type Task, type Tasks, isOver } from "./tasks.ts";
@@ -24,6 +25,8 @@ const tabReply = z.object({ id: z.string(), value: z.unknown().optional(), probl
 const answerBody = z.object({ id: z.string(), answer: z.string().trim().min(1).max(4000) });
 const stepBody = z.object({ id: z.string(), isDone: z.boolean() });
 const detailsBody = z.object({ details });
+const sitBody = z.object({ id: z.string().nullish(), isOn: z.boolean() });
+const siteBody = z.object({ site: z.object({ site: z.string().max(100), title: z.string().max(300) }).nullable() });
 const idBody = z.object({ id: z.string() });
 const idsBody = z.object({ ids: z.array(z.string()).max(1000) });
 const fileBody = z.object({ id: z.string(), file: z.string().min(1).max(500) });
@@ -58,14 +61,15 @@ async function readJson<T>(request: IncomingMessage, schema: z.ZodType<T, unknow
 }
 
 /** The names of the jobs found in a message: the ones that started, and the ones kept for later. */
-export type Given = { now: string[]; later: string[] };
+export type Given = { now: string[]; later: string[]; isMummy?: boolean };
+type Sitter = { get: () => Sitting | null; sit: (taskId: string | null) => void; stop: () => void; see: (site: Site | null) => void };
 type Options = {
   give: (text: string, isSpoken: boolean) => Promise<Given>; later: { list: () => Upcoming[]; remove: (id: string) => void }; page: (id: string, number: number) => Promise<Buffer | null>;
-  port: number; tasks: Tasks; bridge: Bridge; machine: () => Promise<Health>; settings: { get: () => Settings; set: (update: Partial<Settings>) => Promise<Settings> }; mine: Details; shot: (id: string) => Promise<Buffer | null>; showFile: (file: string) => Promise<boolean>;
+  port: number; tasks: Tasks; bridge: Bridge; machine: () => Promise<Health>; settings: { get: () => Settings; set: (update: Partial<Settings>) => Promise<Settings> }; mine: Details; mummy: Sitter; shot: (id: string) => Promise<Buffer | null>; showFile: (file: string) => Promise<boolean>;
 };
 
 /** The control page. Only this laptop can open it, and only this page and our own extension can give orders. */
-export async function createControl({ give, later, page, port, tasks, bridge, machine, settings, mine, shot, showFile }: Options) {
+export async function createControl({ give, later, page, port, tasks, bridge, machine, settings, mine, mummy, shot, showFile }: Options) {
   const extension = `chrome-extension://${await extensionId()}`;
   const panels = new Map<string, ServerResponse>();
   /** Chrome doesn't say who opens a live connection, so a panel first proves who it is and gets a ticket. */
@@ -81,8 +85,8 @@ export async function createControl({ give, later, page, port, tasks, bridge, ma
         if (request.headers.origin !== extension) throw new BadRequest("Only the extension can hand over a tab");
         return { added: tasks.add([{ title: text.length > TITLE_LENGTH ? `${text.slice(0, TITLE_LENGTH)}…` : text, details: text }], { said: text, tab, isSpoken }).length, later: [] };
       }
-      const { now, later: kept } = await give(text, isSpoken);
-      return { added: now.length, later: kept };
+      const { now, later: kept, isMummy = false } = await give(text, isSpoken);
+      return { added: now.length, later: kept, isMummy };
     },
     "/api/listen": async (request) => {
       const type = audioType.exec(request.headers["content-type"] ?? "")?.[0];
@@ -103,6 +107,12 @@ export async function createControl({ give, later, page, port, tasks, bridge, ma
     "/api/answer": async (request) => { const { id, answer } = await readJson(request, answerBody); return { ok: tasks.answer(id, answer) }; },
     "/api/settings": async (request) => { tell("settings", await settings.set(await readJson(request, settingsUpdate))); return { ok: true }; },
     "/api/step": async (request) => { const { id, isDone } = await readJson(request, stepBody); return { ok: tasks.tickStep(id, isDone) }; },
+    "/api/mummy": async (request) => { const { id, isOn } = await readJson(request, sitBody); if (isOn) mummy.sit(id ?? null); else mummy.stop(); return { ok: true }; },
+    "/api/seen": async (request) => {
+      if (request.headers.origin !== extension) throw new BadRequest("Only the extension can say which page is open");
+      mummy.see((await readJson(request, siteBody)).site);
+      return { ok: true };
+    },
     "/api/details": async (request) => {
       const { details: list } = await readJson(request, detailsBody);
       const secret = list.find((item) => !canKeep(item));
@@ -137,6 +147,7 @@ export async function createControl({ give, later, page, port, tasks, bridge, ma
       response.write(`event: tasks\ndata: ${JSON.stringify(brief(tasks.list()))}\n\n`);
       response.write(`event: settings\ndata: ${JSON.stringify(settings.get())}\n\n`);
       response.write(`event: later\ndata: ${JSON.stringify(later.list())}\n\n`);
+      response.write(`event: mummy\ndata: ${JSON.stringify(mummy.get())}\n\n`);
       watchers.add(response);
       if (panel) panels.set(panel, response);
       request.on("close", () => {
@@ -151,6 +162,7 @@ export async function createControl({ give, later, page, port, tasks, bridge, ma
       else response.writeHead(204).end();
       return;
     }
+    if (request.method === "GET" && pathname === "/api/mummy") { json(200, { isOn: mummy.get() !== null }); return; }
     if (request.method === "GET" && pathname === "/api/details") { json(200, mine.list()); return; }
     if (request.method === "GET" && pathname === "/api/page") {
       const picture = await page(searchParams.get("id") ?? "", Number(searchParams.get("n")));
@@ -197,6 +209,7 @@ export async function createControl({ give, later, page, port, tasks, bridge, ma
     },
     showTasks: (list: readonly Task[]) => tell("tasks", brief(list)),
     showLater: (list: readonly Upcoming[]) => tell("later", list),
+    showMummy: (sitting: Sitting | null) => tell("mummy", sitting),
     /** Shows what is being said out loud. */
     showSaid: (line: string) => tell("said", { line }),
     stop: () => { clearInterval(pulse); server.close(); server.closeAllConnections(); },
