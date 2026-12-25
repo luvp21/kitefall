@@ -1,0 +1,23 @@
+# Secrets
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+
+# Personal screenshots used for testing
+test-carts/
+
+# Android
+android/.gradle/
+android/.kotlin/
+android/**/build/
+android/local.properties
+
+# Web
+node_modules/
+.next/
+.vercel/
+
+# Built apps
+dist/

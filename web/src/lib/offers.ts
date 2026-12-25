@@ -1,0 +1,78 @@
+import { z } from "zod";
+
+export const offerSchema = z.object({
+  title: z.string().max(300),
+  store: z.string().max(100),
+  priceInr: z.number().positive(),
+  link: z.url({ protocol: /^https$/ }),
+  rating: z.number().min(0).max(5).nullable(),
+  reviews: z.number().int().nonnegative().nullable(),
+  isSameModel: z.boolean(),
+});
+export type Offer = z.infer<typeof offerSchema>;
+
+export type SearchResult =
+  | { status: "ok"; offers: Offer[]; checkedAt: string }
+  | { status: "unavailable" | "failed" };
+
+/** Below this share of the quoted price, a "match" is usually a case, a spare part or a fake. */
+const SUSPICIOUS_PRICE_SHARE = 0.4;
+const FILLER = new Set(["the", "a", "an", "for", "with", "and", "new"]);
+
+const rawResultSchema = z.object({
+  title: z.string(),
+  source: z.string(),
+  extracted_price: z.number().positive(),
+  product_link: z.string(),
+  rating: z.number().optional(),
+  reviews: z.number().optional(),
+  second_hand_condition: z.string().optional(),
+});
+
+function words(value: string): string[] {
+  return value.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((word) => word && !FILLER.has(word));
+}
+
+/** Only a named model, such as "boAt Airdopes 141", can be matched. "Earphones" cannot. */
+export function isSameModel(product: string, title: string): boolean {
+  const wanted = words(product);
+  if (wanted.length < 2 || !wanted.some((word) => /\d/.test(word))) return false;
+  const found = new Set(words(title));
+  return wanted.every((word) => found.has(word));
+}
+
+export function parseOffers(raw: unknown, product: string, quotedPrice: number | null): Offer[] {
+  if (!Array.isArray(raw)) return [];
+  const floor = (quotedPrice ?? 0) * SUSPICIOUS_PRICE_SHARE;
+  return raw.flatMap((item): Offer[] => {
+    const result = rawResultSchema.safeParse(item);
+    if (!result.success || result.data.second_hand_condition || result.data.extracted_price < floor) return [];
+    const { title, source, extracted_price, product_link, rating, reviews } = result.data;
+    const offer = offerSchema.safeParse({
+      title: title.slice(0, 300),
+      store: source.slice(0, 100),
+      priceInr: extracted_price,
+      link: product_link,
+      rating: rating ?? null,
+      reviews: reviews ?? null,
+      isSameModel: isSameModel(product, title),
+    });
+    return offer.success ? [offer.data] : [];
+  });
+}
+
+export function cheapestSameModel(offers: readonly Offer[]): Offer | null {
+  return offers.filter((offer) => offer.isSameModel)
+    .reduce<Offer | null>((best, offer) => (!best || offer.priceInr < best.priceInr ? offer : best), null);
+}
+
+const MIN_RATING = 4;
+const MIN_REVIEWS = 50;
+
+/** The best-reviewed option that costs less than the shopper was quoted. */
+export function betterValue(offers: readonly Offer[], quotedPrice: number | null): Offer | null {
+  return offers
+    .filter((offer) => !offer.isSameModel && (offer.rating ?? 0) >= MIN_RATING && (offer.reviews ?? 0) >= MIN_REVIEWS)
+    .filter((offer) => quotedPrice === null || offer.priceInr < quotedPrice)
+    .toSorted((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || (b.reviews ?? 0) - (a.reviews ?? 0))[0] ?? null;
+}

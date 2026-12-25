@@ -1,0 +1,26 @@
+# Bada Bhai web app
+
+Tell Bada Bhai what you want to buy. He asks up to three questions, checks prices and gives an honest verdict:
+buy, switch, wait or skip.
+
+## Set up
+
+1. Install Node.js 22 or later.
+2. In the project root, copy `.env.example` to `.env` and add your keys. `SERPAPI_API_KEY` is optional. Without it,
+   Bada Bhai says that live prices weren't checked.
+3. In this folder, link the keys and start the app:
+
+   ```bash
+   ln -sf ../.env .env.local
+   npm install
+   npm run dev
+   ```
+
+Run `npm test` for the unit tests and `npm run typecheck` for type checks.
+
+## How it uses Sarvam
+
+- **Sarvam 105B** (`sarvam-105b-conversations`) reads facts from the chat and writes the replies.
+- **Sarvam Prism** picks the verdict and gives its probability.
+
+Replies are checked in code: if one mentions a price that wasn't given or fetched, it's replaced.
