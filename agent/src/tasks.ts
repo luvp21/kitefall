@@ -151,7 +151,7 @@ export function createTasks(work: Work, onChange: (tasks: readonly Task[]) => vo
       return id;
     },
     /** Keeps something the user just did themselves, so it counts like everything else. */
-    keepDone(title: string) { this.tickStep(this.leave({ title, details: title }), true); },
+    keepDone(title: string, putOffDays = 0) { this.tickStep(this.leave({ title, details: title, putOffDays }), true); },
     answer(id: string, answer: string): boolean {
       const resolve = answers.get(id);
       resolve?.(answer);

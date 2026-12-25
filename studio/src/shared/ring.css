@@ -4,10 +4,13 @@
 .ring .side svg:not(.code) { color: var(--kite-ink); transform-origin: 50% 10%; animation: ring-bell .9s ease-in-out 3; }
 .ring .side b { font-size: 32px; line-height: 36px; letter-spacing: -.02em; }
 .ring .side span { color: var(--ink-2); }
+.ring .side strong { padding-inline: 12px; font-size: 18px; font-weight: 500; line-height: 24px; overflow-wrap: anywhere; }
 .ring .code { width: 124px; height: 124px; border-radius: 8px; background: var(--paper); fill: var(--on-paper); }
 .ring .words { position: relative; min-width: 0; padding: 20px; }
 .ring h2 { margin-right: 36px; font-size: 22px; line-height: 28px; letter-spacing: -.01em; overflow-wrap: anywhere; }
 .ring .words > p { margin-top: 4px; color: var(--ink-2); overflow-wrap: anywhere; }
+.ring .words > .first { margin-top: 12px; }
+.ring .first b { display: block; color: var(--ink); font-weight: 500; }
 .ring .words a:not(.btn) { color: var(--ink); white-space: nowrap; }
 .ring .words > .hears { display: flex; align-items: center; gap: 8px; color: var(--kite-ink); font-weight: 500; }
 .ring .buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }

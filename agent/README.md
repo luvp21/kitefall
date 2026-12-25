@@ -184,6 +184,17 @@ Without an answer it asks twice more over about 12 minutes, waits another 20, th
 After asking, the microphone listens for one answer, 15 seconds at most, unless Kitefall is muted. Kitefall has to be running: a one-time reminder that was
 missed comes up the next time you start it, but a missed daily one waits for its next time.
 
+### Reminders for the right moment
+
+Some things have no time. Say what they should wait for:
+
+- "**When I next open YouTube**, remind me about my assignment." This needs the Chrome extension, and works for any website.
+- "**When I'm back at my laptop**, find the cheapest train to Goa." After ten minutes away, or when the laptop wakes up.
+
+Kitefall works out the first small steps right away. When the moment comes it asks, and **Start now** goes straight to the first step.
+"Every time I open Instagram" asks at most once an hour. Tabs that Kitefall opens for a job don't count. It can't notice games or other
+programs yet, and says so.
+
 ### Add the side panel to your own Chrome
 
 1. Open `chrome://extensions` and turn on **Developer mode**.
@@ -234,6 +245,8 @@ Files go in `~/Kitefall`. To use another folder, set `KITEFALL_FOLDER`. Run `npm
 - **Chrome uses its own profile**, separate from your everyday one, and can't open pages on your laptop or home network.
 - **Your own tabs are off limits** until you hand over that page, and Chrome asks you once for each website. It
   can't leave that website or use any other tab.
+- **Your browsing stays in Chrome.** For "when I open YouTube", the extension compares addresses by itself. Kitefall only hears
+  which of your plans came up, never which page you opened.
 - **Your history stays here.** Tasks, their steps and the last picture of each window are kept in `~/.kitefall/history`, readable
   only by you. Delete any of them from the Tasks page.
 - **WhatsApp works for one number only.** Your laptop asks Twilio for new messages, so nobody can send it any directly. Only a

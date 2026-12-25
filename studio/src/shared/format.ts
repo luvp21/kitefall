@@ -1,9 +1,10 @@
-import type { Task } from "./types";
+import type { Moment, Task } from "./types";
 
 export function clock(ms: number): string {
   const seconds = Math.max(0, Math.round(ms / 1000));
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
+export const waitsFor = (moment: Moment, isOnce: boolean) => `${isOnce ? "When" : "Every time"} you ${moment.kind === "site" ? `open ${moment.name}` : isOnce ? "are back" : "come back"}`;
 export const timeTaken = ({ startedAt, endedAt }: Task, now = Date.now()) => (startedAt ? (endedAt ?? now) - startedAt : 0);
 
 const DAY_MS = 86_400_000;

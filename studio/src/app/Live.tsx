@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Composer } from "../shared/Composer";
 import { State } from "../shared/parts";
 import { noteAfter, post } from "../shared/agent";
-import { type Given, type Lift, type Tandem, type Task, isLeftToUser, isOver } from "../shared/types";
+import { type Given, type Later, type Lift, type Tandem, type Task, isLeftToUser, isOver } from "../shared/types";
 import { useMic } from "../shared/useMic";
 import type { Act } from "./App";
 import { LiftCard } from "./LiftCard";
@@ -53,8 +53,8 @@ function readAnchors(stage: HTMLElement, tasks: Task[], isFocus: boolean): Ancho
   });
 }
 
-type Props = { tasks: Task[]; said: string | null; lift: Lift | null; tandem: Tandem | null; say: (text: string | null) => void; act: Act; onOpen: (id: string) => void; onAll: () => void };
-export function Live({ tasks, said, lift, tandem, say, act, onOpen, onAll }: Props) {
+type Props = { tasks: Task[]; later: Later[]; said: string | null; lift: Lift | null; tandem: Tandem | null; say: (text: string | null) => void; act: Act; onOpen: (id: string) => void; onAll: () => void };
+export function Live({ tasks, later, said, lift, tandem, say, act, onOpen, onAll }: Props) {
   const current = useMemo(() => pickCurrent(tasks), [tasks]);
   const shown = current.slice(0, SHOWN_AT_ONCE);
   const queued = current.slice(SHOWN_AT_ONCE);
@@ -100,7 +100,7 @@ export function Live({ tasks, said, lift, tandem, say, act, onOpen, onAll }: Pro
         {queued.length > 0 && <p className="queue"><State status="queued" /> {queued.map(({ title }) => title).join(", ")}</p>}
         {!(isFocus && lift) && <Composer mic={mic} onTalk={talk} onGive={give} placeholder={minutes ? "Say the whole pile. Kitefall takes the boring ones" : isHome ? "Say it all at once" : "Hand over something else"} hasAutoFocus={isHome} tools={tandem || lift ? undefined : <TogetherSwitch minutes={minutes} onChange={setMinutes} />} />}
       </div>
-      {isHome && <Pile tasks={tasks} startedId={lift?.taskId} act={act} onOpen={onOpen} onAll={onAll} />}
+      {isHome && <Pile tasks={tasks} later={later} startedId={lift?.taskId} act={act} onOpen={onOpen} onAll={onAll} />}
     </main>
   );
 }

@@ -170,12 +170,13 @@ export function createPhone({ isHolding, line, share, tasks, past, shot, listen,
     if (takeAnswer(text, incoming.sentAt)) return;
     if (await takeTick(text)) return;
     if (readAnswer(text)) { await say(words("There is no open question right now.", "Abhi koi sawaal khula nahi hai.")); return; }
-    const { now, later, passedOn = [], noted = [] } = await give(text, Boolean(voice));
+    const { now, later, passedOn = [], noted = [], unseen = [] } = await give(text, Boolean(voice));
     const titles = [...now, ...later];
     const parts = [
       noted.length > 0 && `${words("From now on", "Aage se yaad rahega")}: ${noted.join(", ")}`,
       passedOn.length > 0 && `${words("Passed on to", "Bata diya")}: ${passedOn.join(", ")}`,
       titles.length > 0 && `${words("Okay, the laptop is on it", "Theek hai, laptop sambhal lega")}:\n${titles.map((title) => `• ${title}`).join("\n")}`,
+      unseen.length > 0 && words(`I can’t notice when you open ${unseen.join(" or ")}. Give me a time or a website instead.`, `${unseen.join(" ya ")} kab khulta hai, ye pata nahi chalta. Time ya website bata do.`),
     ].filter(Boolean);
     const heard = voice ? `🎙️ “${text}”\n\n` : "";
     await say(heard + (parts.join("\n\n") || words("I found no job in that. What should I do?", "Isme koi kaam nahi mila. Batao kya karna hai?")));

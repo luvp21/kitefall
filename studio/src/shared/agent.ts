@@ -17,9 +17,9 @@ export async function post<T>(path: string, body: unknown, type = "application/j
   return data as T;
 }
 /** What to tell the user after handing something over, or null if the board already shows it. */
-export function noteAfter(text: string, { added, later, passedOn, noted, isLift }: Given): string | null {
+export function noteAfter(text: string, { added, later, passedOn, noted, unseen, isLift }: Given): string | null {
   if (isLift) return null;
-  const notes = [noted.length > 0 && `From now on: ${noted.join(", ")}`, passedOn.length > 0 && `Passed on to: ${passedOn.join(", ")}`, later.length > 0 && `Saved for later: ${later.join(", ")}`].filter(Boolean);
+  const notes = [noted.length > 0 && `From now on: ${noted.join(", ")}`, passedOn.length > 0 && `Passed on to: ${passedOn.join(", ")}`, later.length > 0 && `Saved for later: ${later.join(", ")}`, unseen.length > 0 && `Kitefall can’t notice when you open ${unseen.join(" or ")}. Give it a time or a website instead`].filter(Boolean);
   if (notes.length > 0) return notes.join(". ");
   return added > 0 ? null : `No job in “${text}”. Say what you want done.`;
 }

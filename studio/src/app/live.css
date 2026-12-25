@@ -40,6 +40,7 @@
 .pile ul li + li { border-top: 1px solid var(--line); }
 .pile ul button { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
 .pile ul button > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pile ul button > small { flex: none; color: var(--ink-2); font-size: 14px; line-height: 20px; }
 .pile ul button:hover > span:first-child { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
 
 /* The live board. The strings wear their two colours here. */

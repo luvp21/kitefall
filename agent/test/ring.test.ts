@@ -9,7 +9,7 @@ import { findNumber, readNumber, spokenQuestion, writtenQuestion } from "../src/
 import { type Routine, openRoutines } from "../src/routines.ts";
 
 const MINUTE = 60_000;
-const mumma: Routine = { id: "00000000-0000-4000-8000-000000000001", language: "Hinglish", title: "Mumma ko call", details: "Diwali ke baare mein", when: "2999-01-01T20:00:00", said: "", from: "laptop", isOnce: true, reminder: { person: "Mumma", isExact: false } };
+const mumma: Routine = { id: "00000000-0000-4000-8000-000000000001", language: "Hinglish", title: "Mumma ko call", details: "Diwali ke baare mein", when: "2999-01-01T20:00:00", said: "", from: "laptop", isOnce: true, reminder: { person: "Mumma", isExact: false }, moment: null, addedAt: 0, putOffDays: 0, moves: [] };
 const water: Routine = { ...mumma, id: "00000000-0000-4000-8000-000000000002", title: "Paani peena", reminder: { person: "", isExact: false } };
 
 function setUp() {
@@ -17,7 +17,7 @@ function setUp() {
   const log: string[] = [];
   const ringer = createRinger({
     now: () => time, ask: (ring) => log.push(`ask ${ring.title} ${ring.mood}`), quiet: () => {}, numberOf: () => "+919200700000", write: async () => "Kaisi ho?",
-    handOver: ({ title }) => log.push(`do ${title}`), leave: ({ title }) => log.push(`leave ${title}`), settle: (id) => log.push(`settle ${id.at(-1)}`), onDone: ({ title }) => log.push(`done ${title}`), onChange: () => {},
+    begin: ({ title, moves }) => log.push(`begin ${title}: ${moves[0]?.text}`), handOver: ({ title }) => log.push(`do ${title}`), leave: ({ title }) => log.push(`leave ${title}`), settle: (id) => log.push(`settle ${id.at(-1)}`), onDone: ({ title }) => log.push(`done ${title}`), onChange: () => {},
   });
   return { ringer, log, pass: (minutes: number) => { time += minutes * MINUTE; ringer.look(); } };
 }
@@ -127,4 +127,54 @@ test("the pop-up treats a reminder's words as words", () => {
   assert.ok(!mac.args[1].includes("shell"));
   const ubuntu = popupCommand("Kitefall", nasty, choices, false);
   assert.deepEqual(ubuntu.args.slice(-3), ["--", "Kitefall", '-u low" &amp; (do shell script "x") &lt;b&gt;']);
+});
+
+const move = { text: "Open the file and write the title", say: "Just open the file and write the title.", minutes: 2 };
+const assignment: Routine = { ...water, language: "English", title: "Assignment", when: "", moment: { kind: "site", name: "YouTube", site: "youtube.com" }, moves: [move] };
+test("what waited for a moment starts with its first small step, and is off the list", async () => {
+  const { ringer, log } = setUp();
+  ringer.add(assignment, 0);
+  await ringer.answer({ kind: "going" });
+  assert.equal(ringer.get(), null);
+  assert.deepEqual(log, ["ask Assignment asking", "settle 2", "begin Assignment: Open the file and write the title"]);
+});
+test("how long it was put off grows while it waits", () => {
+  const { ringer, pass } = setUp();
+  pass(5 * 24 * 60);
+  ringer.add({ ...assignment, putOffDays: 14, addedAt: 2 * 24 * 60 * MINUTE }, 0);
+  assert.equal(ringer.get()?.putOffDays, 17);
+});
+test("the question names what just happened and the first small step", () => {
+  const { ringer } = setUp();
+  ringer.add(assignment, 0);
+  const ring = ringer.get() as Ring;
+  assert.equal(spokenQuestion(ring), "YouTube is open. You wanted to do this first: Assignment. Just open the file and write the title. Start now, or in ten minutes?");
+  assert.equal(writtenQuestion(ring), "YouTube is open. First: Assignment.\nStart with this, about 2 min: Open the file and write the title");
+  assert.match(spokenQuestion({ ...ring, moment: { kind: "back" }, moves: [] }), /^Welcome back\. You wanted to do this first: Assignment\. Start now/);
+  assert.match(writtenQuestion({ ...ring, person: "Rohit" }), /^YouTube is open\. Call Rohit now, or send a message/);
+});
+test("a plan for a moment survives a restart, has no clock, and is reached by its moment", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "kitefall-later-"));
+  const file = join(folder, "later.json");
+  const rung: string[] = [], ran: string[] = [];
+  const open = () => openRoutines(file, ({ title }) => ran.push(title), ({ title, moves }) => rung.push(`${title} ${moves.length}`), () => {});
+  const first = await open();
+  const { id: _, addedAt: __, moves: ___, ...plan } = { ...assignment, putOffDays: 14 };
+  const nudge = first.add(plan);
+  const job = first.add({ ...plan, title: "Find deals", reminder: null });
+  first.prepare(nudge, [move]);
+  await new Promise((done) => setTimeout(done, 80));
+  const again = await open();
+  again.start();
+  again.look(Date.parse("2999-01-02"));
+  assert.equal(again.list()[0].putOffDays, 14);
+  assert.deepEqual([rung, ran, again.list().map(({ next }) => next)], [[], [], [null, null]]);
+  again.reach(nudge);
+  again.reach(job);
+  assert.deepEqual([rung, ran], [["Assignment 1"], ["Find deals"]]);
+  assert.deepEqual(again.list().map(({ title }) => title), ["Assignment"], "the job is done, the reminder waits for an answer");
+  again.settle(nudge);
+  assert.deepEqual(again.list(), []);
+  await new Promise((done) => setTimeout(done, 80));
+  await rm(folder, { recursive: true });
 });

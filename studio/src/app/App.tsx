@@ -62,7 +62,7 @@ export function App({ look, setLook }: { look: Look; setLook: (look: Look) => vo
       {tasks && isSkyPage && <Sky tasks={tasks} settings={settings} place={place} act={act} />}
       {tasks && isListPage && <List task={tasks.find(({ id }) => id === place.get("id"))} place={place} act={act} say={say} />}
       {cut && <CutScene key={cut.kites[0].id} cut={cut} onOver={nextCut} />}
-      {tasks && (isTasksPage || isLivePage) && (isTasksPage ? <Tasks tasks={tasks} later={later} place={place} act={act} /> : <Live tasks={tasks} said={said} lift={lift} tandem={tandem} say={say} act={act} onOpen={(id) => place.set("task", id)} onAll={() => place.go("/tasks")} />)}
+      {tasks && (isTasksPage || isLivePage) && (isTasksPage ? <Tasks tasks={tasks} later={later} place={place} act={act} /> : <Live tasks={tasks} later={later} said={said} lift={lift} tandem={tandem} say={say} act={act} onOpen={(id) => place.set("task", id)} onAll={() => place.go("/tasks")} />)}
       {tasks && <TaskDetail task={tasks.find(({ id }) => id === openId) ?? null} act={act} say={say} onClose={() => place.set("task", null)} />}
       <p className="toast" role="status" data-shown={Boolean(note) || isOnline === false}>{isOnline === false ? "Lost touch with Kitefall. Trying again…" : note}</p>
       <span className="sr" aria-live="polite">{tasks?.some(isActive) ? "" : "Nothing is running"}</span>

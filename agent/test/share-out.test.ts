@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { keepOwn, shareOut } from "../src/share-out.ts";
 
 type Doer = "agent" | "user" | "unsaid";
-const job = (title: string, doer: Doer, kind: "laptop" | "person" = "laptop") => ({ title, doer, kind });
+const job = (title: string, doer: Doer, kind: "laptop" | "person" = "laptop") => ({ title, doer, kind, reminder: null });
 const share = (message: string, jobs: ReturnType<typeof job>[]) => {
   const { yours, ours } = shareOut(keepOwn(message, jobs));
   return [yours, ours].map((side) => side.map(({ title }) => title));
@@ -26,4 +26,8 @@ test("a claim in Hindi script counts", () => {
 });
 test("with nothing said, only what needs a person is the user's", () => {
   assert.deepEqual(share("letter, bank, resume", [job("Letter", "unsaid"), job("Bank call", "unsaid", "person"), job("Resume", "unsaid")]), [["Bank call"], ["Letter", "Resume"]]);
+});
+test("a reminder for the user's own work is kept, not dropped", () => {
+  const nudge = { title: "Gym", doer: "user" as const, kind: "person" as const, reminder: { person: "", isExact: false } };
+  assert.deepEqual(keepOwn("main 8 baje gym jaunga, yaad dilana", [nudge]), { own: [], handed: [nudge] });
 });

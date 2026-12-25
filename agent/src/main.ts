@@ -22,6 +22,7 @@ import { canCarryOn, tellEarlier, tellProgress } from "./crew/handoff.ts";
 import { cut, help, readStuck } from "./lift-words.ts";
 import { createLift } from "./lift.ts";
 import { hearAnswer, idleMs } from "./room.ts";
+import { type Moment, readMoment, watchMoments } from "./moments.ts";
 import { openPlugins } from "./plugins.ts";
 import { popUp } from "./popup.ts";
 import { type Ring, SNOOZE_MINUTES, createRinger } from "./ring.ts";
@@ -44,6 +45,7 @@ import { doTask } from "./worker.ts";
 
 const SHOT_EVERY_MS = 700;
 const LIFT_LOOKS_EVERY_MS = 1000;
+const MOMENT_LOOKS_EVERY_MS = 3000;
 const QUIET_SECONDS = 90;
 /** "Now turn that into slides" may come much later the same day. */
 const REMEMBERED_MS = 12 * 60 * 60_000;
@@ -80,8 +82,10 @@ const windows = new Map<string, Window>();
 const shots = new Map<string, Buffer>();
 const bridge = createBridge((panel, order) => control.tellPanel(panel, order));
 
+/** Tabs opened by Kitefall are not a moment the user waits for. */
+const openOurTabs = (urls: readonly string[]) => { moments.openingTabs(); return openTabs(urls); };
 /** The numbered list comes first, and the pages follow it in the same order. One page needs no list. */
-const openInOrder = (id: string, urls: readonly string[]) => openTabs(urls.length > 1 ? [`http://127.0.0.1:${port}/list?id=${id}`, ...urls] : urls);
+const openInOrder = (id: string, urls: readonly string[]) => openOurTabs(urls.length > 1 ? [`http://127.0.0.1:${port}/list?id=${id}`, ...urls] : urls);
 
 async function openWindowFor({ id, slot }: Task) {
   const window = await (await getChrome()).openWindow(slot ?? 0);
@@ -110,19 +114,20 @@ const tasks = createTasks(
   history.past,
 );
 const routines = await openRoutines(join(home, "later.json"), ({ title, details, said, from, isOnce, language }) => tasks.add([{ title, details }], { said, from, isRoutine: !isOnce, language }), (item, at) => ringer.add(item, at), (list) => control.showLater(list));
+const moments = watchMoments({ list: routines.list, idleMs, onMoment: ({ id }) => routines.reach(id) });
 const clockWords = new Intl.DateTimeFormat("en-IN", { weekday: "short", hour: "numeric", minute: "2-digit" });
 
 /** Starts what can start now, and keeps the rest for its time. Returns the name of each job. */
 async function give(text: string, isSpoken: boolean, from: Source): Promise<Given> {
   const stuck = from === "laptop" ? readStuck(text) : null;
   if (stuck) { startLift(null, stuck.goal, languageOf(text)); return { now: [], later: [], isLift: true }; }
-  const { now, later, passedOn, noted, heard, language } = await sortOut(text, from);
+  const { now, later, unseen, passedOn, noted, heard, language } = await sortOut(text, from);
   if (now.length > 0) {
     const ids = tasks.add(now, { said: text, from, isSpoken, language });
     // Only "make it shorter" corrects something. A wish in new work is just part of that work.
     learning.offer(heard, ids[now.findIndex(({ after }) => after.length > 0)]);
   }
-  return { now: now.map(({ title }) => title), later, passedOn, noted };
+  return { now: now.map(({ title }) => title), later, unseen, passedOn, noted };
 }
 
 /** Something said straight to one job. */
@@ -149,15 +154,27 @@ async function sortOut(text: string, from: Source) {
   const passedOn = told.map(({ title }) => title);
   const fresh = found.filter(({ about, isChange }) => about === null || !isChange || isOver(tasks.list().find(({ id }) => id === recent[about].id) ?? recent[about]));
   const { own, handed } = keepOwn(text, fresh.map(({ about, ...job }) => ({ ...job, after: about === null ? [] : [recent[about].id] })));
-  const timed = handed.map((job) => ({ ...job, time: readGivenWhen(job) }));
-  const now = timed.filter(({ time }) => !time);
-  for (const { title, details, time, reminder } of timed) if (time) routines.add({ title, details, said: text, from, reminder, language, ...time });
-  const later = timed.flatMap(({ title, time }) => {
+  const waits = (job: (typeof handed)[number]) => Boolean(readGivenWhen(job) ?? readMoment(job.opens, job.site));
+  const now = handed.filter((job) => !waits(job));
+  const timed = handed.filter(waits).map((job) => { const time = readGivenWhen(job); return { ...job, time, moment: time ? null : readMoment(job.opens, job.site) }; });
+  for (const { title, details, time, reminder, putOffDays } of timed) if (time) routines.add({ title, details, putOffDays, said: text, from, reminder, language, ...time });
+  const later = timed.flatMap(({ title, details, time, moment, reminder, isEachTime, putOffDays }) => {
+    if (moment && moment !== "unseen") return [keepForMoment({ title, details, putOffDays, moment, reminder, isOnce: !isEachTime, said: text, from, language, when: "" })];
     if (!time) return [];
     const next = routines.list().find((item) => item.title === title && item.when === time.when)?.next;
     return [`${title} (${next ? clockWords.format(next) : "later"}${time.isOnce ? "" : ", repeats"})`];
   });
-  return { own: own.map((job) => ({ ...job, time: null })), now, later, passedOn, noted, heard, language };
+  const unseen = timed.flatMap(({ opens, moment }) => (moment === "unseen" ? [opens.trim()] : []));
+  return { own, now, later, unseen, passedOn, noted, heard, language };
+}
+
+/** Keeps something until its moment comes, and works out the first small steps right away. Returns how it is told to the user. */
+function keepForMoment(plan: Parameters<typeof routines.add>[0] & { moment: Moment }): string {
+  const { title, details, moment, reminder, isOnce, language } = plan;
+  const id = routines.add(plan);
+  if (reminder && !reminder.person) void cut(`${title}\n${details}`, language).then((moves) => routines.prepare(id, moves), (cause) => console.warn("The first steps could not be prepared:", cause.message));
+  if (moment.kind === "back") return `${title} (${isOnce ? "when you’re back" : "every time you come back"})`;
+  return `${title} (${isOnce ? "when" : "every time"} you open ${moment.name}${moments.hasExtension() ? "" : ", once the Chrome extension is on"})`;
 }
 
 const lastPicture = async (id: string) => shots.get(id) ?? history.picture(id);
@@ -225,15 +242,15 @@ const tandem = createTandem({
 });
 /** One message with the whole pile: Kitefall takes what is boring, and the user gets one job to start on. */
 async function startTandem(text: string, minutes: number): Promise<Given> {
-  const { own, now, later, passedOn, noted, language } = await sortOut(text, "laptop");
+  const { own, now, later, unseen, passedOn, noted, language } = await sortOut(text, "laptop");
   const { yours, ours } = shareOut({ own, handed: now });
-  if (yours.length + ours.length === 0) return { now: [], later, passedOn, noted };
+  if (yours.length + ours.length === 0) return { now: [], later, unseen, passedOn, noted };
   // They start on the first one. The others wait on their list.
   const [first] = yours.map((job) => ({ taskId: tasks.leave(job), title: job.title }));
   tandem.start(minutes, first ?? null, language);
   if (ours.length > 0) tasks.add(ours, { said: text, language });
   if (first) startLift(first.taskId);
-  return { now: [...yours, ...ours].map(({ title }) => title), later, passedOn, noted };
+  return { now: [...yours, ...ours].map(({ title }) => title), later, unseen, passedOn, noted };
 }
 /** Another round, with whatever is still left for the user. */
 function goAgain() {
@@ -246,6 +263,7 @@ function goAgain() {
 const CHOICES = {
   person: [{ name: "call", label: "Call now" }, { name: "message", label: "Message" }, { name: "later", label: `In ${SNOOZE_MINUTES} min` }],
   thing: [{ name: "going", label: "Doing it now" }, { name: "later", label: `In ${SNOOZE_MINUTES} min` }, { name: "done", label: "Already done" }],
+  moment: [{ name: "going", label: "Start now" }, { name: "later", label: `In ${SNOOZE_MINUTES} min` }, { name: "done", label: "Already done" }],
   checking: [{ name: "done", label: "Yes, done" }, { name: "later", label: "Not yet" }],
 };
 let asking = new AbortController();
@@ -254,16 +272,22 @@ const ringer = createRinger({
   ask(ring) {
     asking.abort();
     asking = new AbortController();
-    if (ring.round === 0) phone?.ring(ring);
-    void popUp("Kitefall", writtenQuestion(ring), CHOICES[ring.mood === "checking" ? "checking" : ring.person ? "person" : "thing"], asking.signal)
+    // Whoever just opened a website is at the laptop, so the phone stays quiet.
+    if (ring.round === 0 && !ring.moment) phone?.ring(ring);
+    void popUp("Kitefall", writtenQuestion(ring), CHOICES[ring.mood === "checking" ? "checking" : ring.person ? "person" : ring.moment ? "moment" : "thing"], asking.signal)
       .then((name) => { const kind = KINDS.find((item) => item === name); if (kind) return answerRing({ kind }, true); });
     void askAloud(ring, asking.signal).catch((cause) => console.error("The reminder could not be said out loud:", cause));
   },
   quiet() { asking.abort(); speaker.hush(); phone?.unring(); },
+  begin({ title, details: about, moves, language, putOffDays }) {
+    // It goes on their list too, so stopping halfway doesn't lose it.
+    const id = tasks.leave({ title, details: moves[0]?.text ?? about, putOffDays });
+    lift.start(`${title}\n${about}`, id, language, moves).catch(logLift);
+  },
   handOver: ({ title, details: about, language }) => tasks.add([{ title, details: about }], { said: title, language }),
-  leave: ({ title }) => { tasks.leave({ title, details: title }); },
+  leave: ({ title, putOffDays }) => { tasks.leave({ title, details: title, putOffDays }); },
   // A daily medicine is a habit and not something that was put off.
-  onDone: ({ id, title }) => { if (routines.list().find((item) => item.id === id)?.isOnce) tasks.keepDone(title); },
+  onDone: ({ id, title, putOffDays }) => { if (routines.list().find((item) => item.id === id)?.isOnce) tasks.keepDone(title, putOffDays); },
   onChange: (state) => control.showRing(state),
 });
 /** Says the question and listens once. A muted Kitefall does neither, and an unclear answer changes nothing. */
@@ -281,7 +305,8 @@ async function askAloud(ring: Ring, signal: AbortSignal) {
 }
 /** The number to dial and the text to send are on the board, so it opens if the user isn't looking at it. */
 async function answerRing(heard: Heard, needsBoard: boolean): Promise<boolean> {
-  if (needsBoard && ringer.get()?.person && (heard.kind === "call" || heard.kind === "message")) openOutside(`http://127.0.0.1:${port}/`);
+  const { person, moment } = ringer.get() ?? {};
+  if (needsBoard && (person ? heard.kind === "call" || heard.kind === "message" : moment && heard.kind === "going")) openOutside(`http://127.0.0.1:${port}/`);
   return ringer.answer(heard);
 }
 async function answerFromPhone(text: string): Promise<string | null> {
@@ -296,6 +321,7 @@ async function answerFromPhone(text: string): Promise<string | null> {
   return heard.kind === "do_it" ? words("Okay, I’ll do it.", "Theek hai, main karta hoon.") : heard.kind === "going" ? words("Great. I’ll check in a bit.", "Badhiya. Thodi der mein poochunga.") : "👍";
 }
 const ringLooks = setInterval(() => { routines.look(); ringer.look(); }, LIFT_LOOKS_EVERY_MS);
+const momentLooks = setInterval(() => void moments.look(), MOMENT_LOOKS_EVERY_MS);
 const liftLooks = setInterval(() => { tandem.look(); void lift.look().catch(logLift); }, LIFT_LOOKS_EVERY_MS);
 
 /** The daily nudge. It stays quiet when nothing is waiting for the user. */
@@ -335,7 +361,7 @@ function showCuts(kites: Kite[]) {
 const readMachine = watchMachine();
 const control = await createControl({
   give: (text, isSpoken) => give(text, isSpoken, "laptop"), later: { list: routines.list, remove: (id) => { routines.remove(id); ringer.drop(id); } }, page: history.page,
-  port, tasks, bridge, machine: async () => ({ ...await readMachine(), canRunCommands, system: SYSTEM }),
+  moments, port, tasks, bridge, machine: async () => ({ ...await readMachine(), canRunCommands, system: SYSTEM }),
   mine: details, tell: tellTask,
   learned: { list: async () => ({ ways: ways.list(), knowHow: await knowHow.list() }), settle: learning.settle, forgetWay: ways.forget, forgetKnowHow: knowHow.forget },
   ring: {
@@ -364,7 +390,7 @@ const control = await createControl({
     },
   },
   shot: lastPicture, showFile,
-  openList: async ({ list }) => { await openTabs((list ?? []).map(({ url }) => url)); return true; },
+  openList: async ({ list }) => { await openOurTabs((list ?? []).map(({ url }) => url)); return true; },
 });
 
 async function takeShot(id: string) {
@@ -414,6 +440,7 @@ async function close() {
   checkIn.stop();
   clearInterval(liftLooks);
   clearInterval(ringLooks);
+  clearInterval(momentLooks);
   asking.abort();
   lift.stop();
   await plugins.close();

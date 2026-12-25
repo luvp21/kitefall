@@ -10,17 +10,29 @@ const MAX_MESSAGE = 600;
 export type Heard = { kind: (typeof KINDS)[number]; minutes?: number };
 
 const clock = new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit" });
-type Asking = Pick<Ring, "person" | "title" | "mood" | "at" | "language">;
+type Asking = Pick<Ring, "person" | "title" | "mood" | "at" | "language" | "moment" | "moves">;
 /** What is said out loud. Bulbul reads Hindi words best in Devanagari. */
-export function spokenQuestion({ person, title, mood, language }: Omit<Asking, "at">): string {
+export function spokenQuestion({ person, title, mood, language, moment, moves }: Omit<Asking, "at">): string {
   if (mood === "checking") return person ? inWords(language, `Did you get to talk to ${person}?`, `${person} से बात हो गई?`) : inWords(language, `${title}. Is it done?`, `${title}. हो गया?`);
+  if (moment) {
+    const [happened, hua] = moment.kind === "site" ? [`${moment.name} is open.`, `${moment.name} खुल गया।`] : ["Welcome back.", "Welcome back!"];
+    if (person) return inWords(language, `${happened} You wanted to talk to ${person}. Do you want to call now, or send a message instead?`, `${hua} ${person} से बात करनी थी। अभी call करें, या message भेज दें?`);
+    const step = moves[0] ? ` ${moves[0].say}` : "";
+    return inWords(language, `${happened} You wanted to do this first: ${title}.${step} Start now, or in ten minutes?`, `${hua} पहले ये करना था: ${title}.${step} अभी शुरू करें, या दस मिनट बाद?`);
+  }
   return person
     ? inWords(language, `It's nearly time to call ${person}. Do you want to call now, or send a message instead?`, `${person} को call करने का time हो रहा है। अभी call करें, या message भेज दें?`)
     : inWords(language, `A reminder: ${title}. Will you do it now, or a little later?`, `याद दिला रहा हूँ: ${title}. अभी कर लोगे, या थोड़ी देर बाद?`);
 }
 /** The same for the pop-up and WhatsApp. */
-export function writtenQuestion({ person, title, mood, at, language }: Asking): string {
+export function writtenQuestion({ person, title, mood, at, language, moment, moves }: Asking): string {
   if (mood === "checking") return person ? inWords(language, `Did you get to talk to ${person}?`, `${person} se baat ho gayi?`) : inWords(language, `${title}: is it done?`, `${title}: ho gaya?`);
+  if (moment) {
+    const [happened, hua] = moment.kind === "site" ? [`${moment.name} is open.`, `${moment.name} khul gaya.`] : ["Welcome back.", "Welcome back!"];
+    if (person) return inWords(language, `${happened} Call ${person} now, or send a message instead?`, `${hua} ${person} ko abhi call karein ya message bhej dein?`);
+    const [step] = moves;
+    return inWords(language, `${happened} First: ${title}.${step ? `\nStart with this, about ${step.minutes} min: ${step.text}` : ""}`, `${hua} Pehle ye: ${title}.${step ? `\nBas isse shuru karo, ${step.minutes} min: ${step.text}` : ""}`);
+  }
   const time = clock.format(at);
   return person
     ? inWords(language, `It’s almost ${time}. Call ${person} now, or send a message instead?`, `${time} ho rahe hain. ${person} ko abhi call karein ya message bhej dein?`)

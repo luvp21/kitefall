@@ -1,22 +1,27 @@
 import type { Language } from "./language.ts";
+import type { Move } from "./lift.ts";
+import type { Moment } from "./moments.ts";
 import type { Heard } from "./ring-words.ts";
 import type { Routine } from "./routines.ts";
 
 const MINUTE = 60_000;
 /** Without an answer it asks again at the time itself, then twice more. After that it waits on the user's list. */
 const AGAIN_MS = [2 * MINUTE, 10 * MINUTE, 20 * MINUTE];
+const DAY_MS = 24 * 60 * MINUTE;
 const CHECK_BACK_MS = 10 * MINUTE;
 export const SNOOZE_MINUTES = 10;
 
 /** asking: now or later? calling: the number is ready to dial. message: the text is ready to send. checking: did it work out? */
 export type Mood = "asking" | "calling" | "writing" | "message" | "checking";
-export type Ring = { language: Language; id: string; title: string; details: string; person: string; at: number; mood: Mood; isListening: boolean; number: string | null; message: string; round: number };
+export type Ring = { language: Language; id: string; title: string; details: string; person: string; at: number; mood: Mood; isListening: boolean; number: string | null; message: string; round: number; /** What just happened, if it waited for that and not for a time. */ moment: Moment | null; moves: Move[]; /** How long it has been put off by now. */ putOffDays: number };
 type Options = {
   /** Shows and says the question wherever the user is. */
   ask: (ring: Ring) => void;
   /** Takes the question off the screen again. */
   quiet: () => void;
   numberOf: (person: string) => string | null; write: (ring: Ring) => Promise<string>;
+  /** They start now, one small step at a time. */
+  begin: (ring: Ring) => void;
   /** Kitefall does it instead. */
   handOver: (ring: Ring) => void;
   /** Nobody answered, so it goes on the list of things left for them. */
@@ -28,7 +33,7 @@ type Options = {
 type Waiting = { ring: Ring; until: number };
 
 /** Speaks up for reminders one at a time, helps with the next move, and comes back until each one is dealt with. */
-export function createRinger({ ask, quiet, numberOf, write, handOver, leave, settle, onDone, onChange, now = Date.now }: Options) {
+export function createRinger({ ask, quiet, numberOf, write, begin, handOver, leave, settle, onDone, onChange, now = Date.now }: Options) {
   let ring: Ring | null = null;
   let nextLook = Infinity;
   let line: readonly Ring[] = [];
@@ -76,8 +81,9 @@ export function createRinger({ ask, quiet, numberOf, write, handOver, leave, set
 
   return {
     get: () => ring,
-    add({ id, title, details, reminder, language }: Routine, at: number) {
-      queue({ id, language, title, details, person: reminder?.person ?? "", at, mood: "asking", isListening: false, number: null, message: "", round: 0 });
+    add({ id, title, details, reminder, language, moment, moves, putOffDays, addedAt }: Routine, at: number) {
+      const waited = addedAt > 0 ? Math.max(0, Math.floor((now() - addedAt) / DAY_MS)) : 0;
+      queue({ id, language, title, details, person: reminder?.person ?? "", at, mood: "asking", isListening: false, number: null, message: "", round: 0, moment, moves, putOffDays: putOffDays > 0 || moment ? putOffDays + waited : 0 });
     },
     /** What the user picked, by button, voice, pop-up or WhatsApp. Returns false if nothing is being asked. */
     async answer({ kind, minutes = SNOOZE_MINUTES }: Heard): Promise<boolean> {
@@ -88,6 +94,7 @@ export function createRinger({ ask, quiet, numberOf, write, handOver, leave, set
         show({ ...ring, mood: "calling", number: numberOf(ring.person) });
       } else if (kind === "message" && ring.person) await toMessage();
       else if (kind === "later") rest(minutes, "asking");
+      else if (kind === "going" && ring.moment && !ring.person) { const started = ring; settle(ring.id); close(); begin(started); }
       else if (kind === "going") rest(CHECK_BACK_MS / MINUTE, "checking");
       else if (kind === "do_it") { handOver(ring); settle(ring.id); close(); }
       else if (kind === "done" || kind === "skip") { if (kind === "done") onDone(ring); settle(ring.id); close(); }

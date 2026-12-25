@@ -27,14 +27,17 @@ const toolFor = (hasEarlier: boolean) => defineTool("save_tasks", "Save each sep
         in_minutes: { type: "integer", description: "Only if they gave a wait instead of a time: 10 for '10 minute baad', 60 for 'ek ghante mein'. Otherwise 0." },
         date: { type: "string", description: "Only for once: the date, such as 2026-01-31. Otherwise empty." },
         weekday: { type: "string", enum: ["", "sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"], description: "Only for weekly" },
+        opens: { type: "string", description: "Only if it waits for the user to open something or to come back, instead of a time: 'when I next open YouTube', 'jab Instagram kholun', 'when I'm back at my laptop'. Its name, such as YouTube, or laptop for coming back. Otherwise empty." },
+        site: { type: "string", description: "Only with opens: the address of that website, such as youtube.com or mail.google.com. Empty for the laptop, and for a game or program that is no website." },
+        each_time: { type: "boolean", description: "Only with opens: true for 'every time', 'whenever' or 'jab bhi'. False for once, which is usual." },
         is_reminder: { type: "boolean", description: "True only if the USER does it themselves at that time: calling or messaging someone, taking medicine, leaving, drinking water, or anything they ask to be reminded of. False if the agent can do it at that time, such as searching, writing or filling a form." },
-        person: { type: "string", description: "Only for a reminder to call or message someone: who, as the user calls them, such as Mumma or Rohit. Otherwise empty." },
+        person: { type: "string", description: "Only if the reminder is just to call, text or talk to one human: who, as the user calls them, such as Mumma or Rohit. Empty for sending a resume, file, form or email, and for a company or an office." },
         doer: { type: "string", enum: ["agent", "user", "unsaid"], description: "Who the user says does it. user only for 'main karunga', 'main ... kar leta hoon', 'khud', 'I'll' or 'myself'. agent for an order: 'bhar do', 'banao', 'nikaalo', 'tum karo', 'you find'. unsaid if they only name the work: 'karna hai', 'mujhe ... karna hai', 'pending hai', 'I need to'." },
         kind: { type: "string", enum: ["laptop", "person"], description: "laptop for reading pages, notes, code, letters, forms, emails, resumes, research, videos and files. person for a phone call, a visit, exercise, cleaning, practice, studying or revising for a test, and talking to someone." },
         needs: { type: "array", items: { type: "integer" }, description: "The numbers of other jobs in this message, counted from 1, that must be finished first because this one uses the results of two or more of them. Usually empty." },
         ...(hasEarlier ? ABOUT : {}),
       },
-      required: ["title", "details", "put_off_days", "due", "repeat", "time", "in_minutes", "date", "weekday", "is_reminder", "person", "doer", "kind", "needs", ...(hasEarlier ? Object.keys(ABOUT) : [])],
+      required: ["title", "details", "put_off_days", "due", "repeat", "time", "in_minutes", "date", "weekday", "opens", "site", "each_time", "is_reminder", "person", "doer", "kind", "needs", ...(hasEarlier ? Object.keys(ABOUT) : [])],
     },
   },
 });
@@ -53,8 +56,9 @@ Three jobs where the last one uses the results of both others, such as "compare 
 Save every job in the message, also what the user keeps for themselves, and say in doer who does it. "main lab report likhunga, tum notes banao aur ticket dhundo" is three jobs: the lab report (user), the notes (agent) and the ticket (agent). "you" and "tum" always mean the agent.
 Work with a deadline is a job that starts now: "kal tak chahiye" has repeat now. "roz raat 9 baje" is daily at 21:00. "kal subah 9 baje karna" is once, on that date at 09:00.
 "aaj raat 11 baje deals dhundh ke rakhna" is once, today at 23:00: a job with a time is never now. But "5 baje ki train dhundo" is now, with no time, as 5 o'clock belongs to the train and not to the job.
-"8 baje Mumma ko call karna hai" is a reminder, once, today at 20:00 if that is still ahead, with person Mumma. "10 minute baad yaad dilana" is a reminder, once, with in_minutes 10. The title of a reminder names only the thing itself, such as "Gas band karna", without "yaad dilana" or the time. In details, keep what it is about.${aboutEarlier(earlier)}`;
-const saved = z.object({ language: z.enum(LANGUAGES).catch("English"), tasks: z.array(z.object({ title: z.string().trim().min(1).max(120), details: z.string().trim().min(1).max(4000), repeat: z.enum(["now", "once", "daily", "weekdays", "weekly"]).catch("now"), time: z.string().catch(""), in_minutes: z.number().int().min(0).max(MAX_WAIT).catch(0), date: z.string().catch(""), weekday: z.string().catch(""),
+"8 baje Mumma ko call karna hai" is a reminder, once, today at 20:00 if that is still ahead, with person Mumma. "10 minute baad yaad dilana" is a reminder, once, with in_minutes 10. The title of a reminder names only what the user has to do, in the language of the message, such as "Finish the assignment" or "Gas band karna", without "remind", "ask", "yaad dilana" or the time. In details, keep what it is about, but not the time or moment it waits for.
+"When I next open YouTube, remind me about the assignment" is one reminder with opens YouTube, site youtube.com and repeat now. But "open YouTube and find a song" and "I opened YouTube and wasted an hour" have nothing in opens, as they wait for nothing.${aboutEarlier(earlier)}`;
+const saved = z.object({ language: z.enum(LANGUAGES).catch("English"), tasks: z.array(z.object({ title: z.string().trim().min(1).max(120), details: z.string().trim().min(1).max(4000), repeat: z.enum(["now", "once", "daily", "weekdays", "weekly"]).catch("now"), time: z.string().catch(""), in_minutes: z.number().int().min(0).max(MAX_WAIT).catch(0), date: z.string().catch(""), weekday: z.string().catch(""), opens: z.string().catch(""), site: z.string().catch(""), each_time: z.boolean().catch(false),
   is_reminder: z.boolean().catch(false), person: z.string().trim().max(60).catch(""), doer: z.enum(["agent", "user", "unsaid"]).catch("unsaid"), kind: z.enum(["laptop", "person"]).catch("laptop"),
   put_off_days: z.number().int().min(0).max(MAX_DAYS).catch(0), due: z.iso.date().nullable().catch(null),
   needs: z.array(z.number().int()).catch([]), about: z.number().int().catch(0), is_change: z.boolean().catch(false) })) });
@@ -81,8 +85,8 @@ export async function splitTasks(said: string, earlier: readonly Earlier[] = [])
   // Now and then the model finds nothing in a full sentence of work, so that one gets a second look.
   const { language, tasks } = first.tasks.length === 0 && said.trim().split(/\s+/).length >= WORDS_OF_A_JOB ? await readTasks(`Find the work in this message, and save each job:\n${said}`, earlier) : first;
   const numbered = tasks.map((job, index) => ({ ...job, key: index + 1 }));
-  const jobs = withoutRepeats(numbered).slice(0, MAX_TASKS).map(({ put_off_days: putOffDays, is_reminder: isReminder, in_minutes: inMinutes, is_change: isChange, about, person, needs, ...job }) => ({
-    ...job, putOffDays, inMinutes, reminder: isReminder ? { person, isExact: inMinutes > 0 } : null,
+  const jobs = withoutRepeats(numbered).slice(0, MAX_TASKS).map(({ put_off_days: putOffDays, is_reminder: isReminder, in_minutes: inMinutes, each_time: isEachTime, is_change: isChange, about, person, needs, ...job }) => ({
+    ...job, putOffDays, inMinutes, isEachTime, reminder: isReminder ? { person, isExact: inMinutes > 0 } : null,
     // Only an earlier one, so two jobs can never wait for each other.
     needs: needs.filter((key) => key > 0 && key < job.key), about: earlier[about - 1] ? about - 1 : null, isChange: isChange && Boolean(earlier[about - 1]?.isGoingOn),
   }));

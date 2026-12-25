@@ -24,6 +24,7 @@ export const QUESTIONS = [
   { ask: "Does anyone check its work?", answer: "Files and bigger jobs are opened by a second agent that didn’t make them. It compares them with what you asked, and sends mistakes back." },
   { ask: "Does it remember how I like things?", answer: "Say “from now on” and it does. It learns habits only from your own words, never from a website, and you can remove each one." },
   { ask: "Does it use my everyday Chrome?", answer: "Jobs run in a separate Chrome profile. Your own tabs are off limits until you hand one over from the side panel." },
+  { ask: "Can it catch me when I drift off?", answer: "Yes. Say “when I next open YouTube, remind me about my assignment”. It asks at that moment, with a small first step ready." },
   { ask: "What leaves my laptop?", answer: "Your voice, and the pages and files it reads, go to Sarvam to decide the next step. Your history stays with you." },
   { ask: "Is it finished?", answer: "No, it’s an early version that you build from source. Check its answers before you rely on them." },
 ];

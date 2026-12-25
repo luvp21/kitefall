@@ -51,13 +51,13 @@ export function createLift({ quietMs, idleMs, say, hush, hear, cut, help, handOv
     if (!signal.aborted) { movedAt = now(); show(after); }
   }
 
-  async function start(goal: string, taskId: string | null = null, language: Language = "English") {
+  async function start(goal: string, taskId: string | null = null, language: Language = "English", ready: Move[] = []) {
     const signal = takeTurn();
     hasAsked = false;
     lift = { goal, language, taskId, startedAt: now(), endedAt: null, moves: [], at: 0, mood: "thinking", line: "", heard: "", restUntil: null };
     onChange(lift);
     try {
-      const moves = await cut(goal, language);
+      const moves = ready.length > 0 ? ready : await cut(goal, language);
       if (signal.aborted) return;
       show({ moves, startedAt: now() });
       await speak(moves[0].say, signal);

@@ -6,9 +6,9 @@ import { Bell, X } from "lucide-react";
 import { useMemo } from "react";
 import { useNow } from "../shared/agent";
 import { YourStep } from "../shared/YourStep";
-import { clock, comingUp, longTime, putOff, timeTaken, when } from "../shared/format";
+import { clock, comingUp, longTime, putOff, timeTaken, waitsFor, when } from "../shared/format";
 import { Ask, State, StepLine } from "../shared/parts";
-import { type Later, type Task, hasOpenStep, isOver, shownStatus } from "../shared/types";
+import { type Later, type Task, hasOpenStep, isLeftToUser, isOver, shownStatus } from "../shared/types";
 import type { Act } from "./App";
 import type { Place } from "./usePlace";
 
@@ -60,7 +60,7 @@ export function Tasks({ tasks, later, place, act }: { tasks: Task[]; later: Late
         <section className="now"><h2>Later</h2><ul>{later.map((item) => (
           <li key={item.id}><div className="row">
             <span className="name">{item.reminder && <Bell size={14} strokeWidth={1.75} role="img" aria-label="Reminder" />} {item.title}</span><span className="muted name">{item.details}</span>
-            <span className="time num">{item.next ? comingUp(item.next) : ""}{!item.isOnce && ", repeats"}<button className="round small" type="button" onClick={() => void act("/api/not-later", { id: item.id })} aria-label={`Don’t do “${item.title}” later`} title="Remove"><X size={14} strokeWidth={1.75} /></button></span>
+            <span className="time num">{item.moment ? waitsFor(item.moment, item.isOnce) : <>{item.next ? comingUp(item.next) : ""}{!item.isOnce && ", repeats"}</>}<button className="round small" type="button" onClick={() => void act("/api/not-later", { id: item.id })} aria-label={`Don’t do “${item.title}” later`} title="Remove"><X size={14} strokeWidth={1.75} /></button></span>
           </div></li>
         ))}</ul></section>
       )}
@@ -77,7 +77,7 @@ export function Tasks({ tasks, later, place, act }: { tasks: Task[]; later: Late
           emptyState={<p className="muted empty">{past.length === 0 ? "Finished tasks land here" : "No task matches that"}</p>}
           columns={[
             { key: "title", header: "Task", width: proportional(5), renderCell: (task: Task) => <button className="title" type="button" onClick={() => open(task.id)}>{task.title}</button> },
-            { key: "result", header: "Result", width: proportional(8), renderCell: (task: Task) => <span className="muted">{task.result?.summary || "Stopped before it was done"}</span> },
+            { key: "result", header: "Result", width: proportional(8), renderCell: (task: Task) => <span className="muted">{task.result?.summary || (isLeftToUser(task) ? task.result?.yourStep?.text : "Stopped before it was done")}</span> },
             { key: "status", header: "Status", width: pixel(132), renderCell: (task: Task) => <State status={shownStatus(task)} /> },
             { key: "took", header: "Took", width: pixel(72), align: "end", renderCell: (task: Task) => <span className="num muted">{clock(timeTaken(task))}</span> },
             { key: "when", header: "When", width: pixel(168), align: "end", renderCell: (task: Task) => <span className="num muted">{when(task.addedAt)}</span> },

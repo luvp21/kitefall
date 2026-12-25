@@ -58,24 +58,25 @@ const headingOf = ({ mood, person, title }: Ring) => {
 
 /** A reminder that is due, with the next move ready to make. */
 export function RingCard({ ring, act }: Props) {
-  const { id, mood, person, title, at, number, isListening } = ring;
+  const { id, mood, person, title, at, number, isListening, moment, moves: [step] } = ring;
   const now = useNow(true);
   const pick = (kind: string, minutes?: number) => () => act("/api/ring", { id, kind, minutes });
   const left = at - now;
   const canScan = mood === "calling" && number;
   return (
     <section className="ring" data-mood={mood} aria-label="Reminder">
-      <div className="side">{canScan ? <CallCode number={number} /> : <><Bell size={22} strokeWidth={1.5} aria-hidden="true" /><b className="num">{left > 0 && mood === "asking" ? clock(left) : time.format(at)}</b><span>{left > 0 && mood === "asking" ? `to ${time.format(at)}` : left < 0 ? "was the time" : ""}</span></>}</div>
+      <div className="side">{canScan ? <CallCode number={number} /> : moment ? <><Bell size={22} strokeWidth={1.5} aria-hidden="true" /><strong>{moment.kind === "site" ? `${moment.name} is open` : "Welcome back"}</strong></> : <><Bell size={22} strokeWidth={1.5} aria-hidden="true" /><b className="num">{left > 0 && mood === "asking" ? clock(left) : time.format(at)}</b><span>{left > 0 && mood === "asking" ? `to ${time.format(at)}` : left < 0 ? "was the time" : ""}</span></>}</div>
       <div className="words">
         <h2 role="status">{headingOf(ring)}</h2>
         {person && mood === "asking" && <p>{title}</p>}
+        {step && !person && mood === "asking" && <p className="first"><b>{step.text}</b>The first step, about {step.minutes} min</p>}
         {canScan && <p>Scan with your phone and it dials <a href={`tel:${number}`}>{number}</a>.</p>}
         {mood === "calling" && !number && <><p>What’s {person}’s number? You only say it once.</p><NumberForm ring={ring} act={act} /></>}
         {mood === "writing" && <p>Writing it…</p>}
         {mood === "message" && <Message ring={ring} act={act} />}
         {isListening && <p className="hears"><Mic size={16} strokeWidth={1.75} aria-hidden="true" />Listening. Say it, or tap one.</p>}
         {mood === "asking" && person && <div className="buttons"><button className="btn yes" type="button" onClick={pick("call")}>Call now</button><button className="btn dark" type="button" onClick={pick("message")}>Message now</button><button className="btn" type="button" onClick={pick("later", SNOOZE)}>In {SNOOZE} min</button><button className="btn" type="button" onClick={pick("done")}>Already did</button></div>}
-        {mood === "asking" && !person && <div className="buttons"><button className="btn yes" type="button" onClick={pick("going")}>Doing it now</button><button className="btn" type="button" onClick={pick("later", SNOOZE)}>In {SNOOZE} min</button><button className="btn" type="button" onClick={pick("done")}>Already did</button></div>}
+        {mood === "asking" && !person && <div className="buttons"><button className="btn yes" type="button" onClick={pick("going")}>{moment ? "Start now" : "Doing it now"}</button><button className="btn" type="button" onClick={pick("later", SNOOZE)}>In {SNOOZE} min</button><button className="btn" type="button" onClick={pick("done")}>Already did</button></div>}
         {mood === "calling" && <div className="buttons"><button className="btn dark" type="button" onClick={pick("done")}><Check size={16} strokeWidth={1.75} aria-hidden="true" />We talked</button><button className="btn" type="button" onClick={pick("message")}>No answer, message</button></div>}
         {mood === "checking" && <div className="buttons"><button className="btn yes" type="button" onClick={pick("done")}>Yes</button><button className="btn" type="button" onClick={pick("later", SNOOZE)}>Not yet, in {SNOOZE} min</button>{person && <button className="btn" type="button" onClick={pick("message")}>Message now</button>}</div>}
         <button className="round" type="button" onClick={pick("skip")} aria-label="Skip this reminder" title="Skip it this time"><X size={18} strokeWidth={1.75} /></button>

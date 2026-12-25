@@ -2,10 +2,18 @@ import { readFile, rename, writeFile } from "node:fs/promises";
 import { Cron } from "croner";
 import { z } from "zod";
 import { LANGUAGES } from "./language.ts";
+import type { Move } from "./lift.ts";
+import { moment } from "./moments.ts";
 
 const routine = z.object({ id: z.uuid(), title: z.string(), details: z.string(), when: z.string(), said: z.string(), from: z.enum(["laptop", "phone"]), isOnce: z.boolean(),
   /** Something the user does themselves. Kitefall speaks up just before it, instead of doing it. */
   reminder: z.object({ person: z.string(), /** After a wait, such as ten minutes, it comes on time and not early. */ isExact: z.boolean().default(false) }).nullable().default(null),
+  /** Set for what waits for something to happen. It has no clock, and `when` is empty. */
+  moment: moment.nullable().default(null), addedAt: z.number().default(0),
+  /** How long it had been put off when it was handed over. */
+  putOffDays: z.number().default(0),
+  /** The first small steps, worked out ahead so that starting takes one tap. */
+  moves: z.array(z.object({ text: z.string(), say: z.string(), minutes: z.number() })).default([]),
   language: z.enum(LANGUAGES).default("English") });
 export type Routine = z.infer<typeof routine>;
 export type Upcoming = Routine & { next: number | null };
@@ -63,23 +71,32 @@ export async function openRoutines(file: string, onDue: (routine: Routine) => vo
   }
   /** Reminders are looked at every second, as they come before the time on their clock. */
   const rung = new Map<string, number>();
-  const nextOf = (item: Routine) => (item.isOnce ? Date.parse(item.when) : clocks.get(item.id)?.nextRun()?.getTime() ?? null);
-  const wind = (item: Routine) => { clocks.set(item.id, item.reminder ? new Cron(item.when, { paused: true }) : new Cron(item.when, { protect: true, unref: true }, () => run(item))); };
+  const nextOf = (item: Routine) => (item.moment ? null : item.isOnce ? Date.parse(item.when) : clocks.get(item.id)?.nextRun()?.getTime() ?? null);
+  const wind = (item: Routine) => { if (!item.moment) clocks.set(item.id, item.reminder ? new Cron(item.when, { paused: true }) : new Cron(item.when, { protect: true, unref: true }, () => run(item))); };
 
   return {
     list,
     /** Starts the clocks. A one-time job that came due while the laptop was off starts now. */
     start() {
       for (const item of routines) {
-        if (!item.reminder && item.isOnce && Date.parse(item.when) <= Date.now()) run(item);
+        if (!item.moment && !item.reminder && item.isOnce && Date.parse(item.when) <= Date.now()) run(item);
         else wind(item);
       }
       onChange(list());
     },
-    add(item: Omit<Routine, "id">) {
-      const added = { ...item, id: crypto.randomUUID() };
+    add(item: Omit<Routine, "id" | "addedAt" | "moves" | "moment" | "putOffDays"> & Partial<Pick<Routine, "moment" | "putOffDays">>): string {
+      const added = { moment: null, moves: [], putOffDays: 0, ...item, id: crypto.randomUUID(), addedAt: Date.now() };
       wind(added);
       save([...routines, added]);
+      return added.id;
+    },
+    /** Keeps the first steps for later. */
+    prepare(id: string, moves: Move[]) { if (routines.some((item) => item.id === id)) save(routines.map((item) => (item.id === id ? { ...item, moves } : item))); },
+    /** What it waited for just happened. */
+    reach(id: string) {
+      const item = routines.find((other) => other.id === id);
+      if (item?.reminder) onRing(item, Date.now());
+      else if (item) run(item);
     },
     remove,
     /** Speaks up for every reminder whose time is near. A one-time reminder stays on the list until it is dealt with, so a restart can't lose it. */

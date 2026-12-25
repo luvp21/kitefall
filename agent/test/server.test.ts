@@ -14,13 +14,14 @@ const settled: [string, boolean][] = [];
 const forgotten: string[] = [];
 const page = { url: "https://example.com/", title: "Example", by: "", why: "", seconds: null, doneAt: null };
 const settings = { isVoiceOn: false, checkInAt: "", weekGoal: 0, treat: "" };
-const ringing = { language: "English" as const, id: "r1", title: "Mumma ko call", details: "", person: "Mumma", at: 0, mood: "asking" as const, isListening: false, number: null, message: "", round: 0 };
+const ringing = { language: "English" as const, id: "r1", title: "Mumma ko call", details: "", person: "Mumma", at: 0, mood: "asking" as const, isListening: false, number: null, message: "", round: 0, moment: null, moves: [], putOffDays: 0 };
 const tasks = createTasks(async (_, report) => { report.step("file", "Writing a.txt"); report.list([page]); return { isDone: true, summary: "ok", details: "", files: ["a.txt"] }; }, () => {});
+const reachedPlans: string[] = [];
 const control = await createControl({
   give: async (text) => { tasks.add([{ title: text, details: text }], { said: text }); return { now: [text], later: [] }; }, later: { list: () => [], remove: () => {} }, page: async () => null,
   settings: { get: () => settings, set: async (update) => ({ ...settings, ...update }) }, ring: { get: () => ringing, answer: async ({ kind }) => { answered.push(kind); return true; }, saveNumber: async (number) => number.length > 9 }, tandem: { get: () => null, start: async () => ({ now: [], later: [] }), again: () => {}, break: () => {}, stop: () => {} }, lift: { get: () => null, start: () => {}, done: () => {}, ask: () => {}, answer: () => {}, stop: () => {} }, mine: { list: () => [], set: async (list) => list, add: async (item) => [item] },
   tell: (task, text) => tasks.tell(task, text), learned: { list: async () => ({ ways: [], knowHow: [] }), settle: async (task, isKept) => { settled.push([task, isKept]); return true; }, forgetWay: async (way) => { forgotten.push(way); }, forgetKnowHow: async (name) => { forgotten.push(name); } },
-  port: PORT, tasks, bridge: createBridge(() => false), machine: async () => ({ cpu: 1, memoryGb: 1, totalGb: 2, cores: 2, canRunCommands: true, system: "ubuntu" as const }),
+  moments: { meet: () => {}, sites: () => [{ id: "plan", site: "youtube.com" }], opened: (plan) => { reachedPlans.push(plan); return true; } }, port: PORT, tasks, bridge: createBridge(() => false), machine: async () => ({ cpu: 1, memoryGb: 1, totalGb: 2, cores: 2, canRunCommands: true, system: "ubuntu" as const }),
   shot: async (id) => (id === "known" ? Buffer.from("jpg") : null), showFile: async (file) => { shown.push(file); return true; }, openList: async ({ list }) => { opened.push(...(list ?? []).map(({ url }) => url)); return true; },
 });
 let id = "";
@@ -105,4 +106,16 @@ test("takes a goal for the week, and refuses one that makes no sense", async () 
 test("forgets a task when asked", async () => {
   await post("/api/forget", { ids: [id] });
   assert.equal(tasks.list().length, 0);
+});
+
+test("only the extension hears which sites are waited for, or says that one was opened", async () => {
+  const Origin = `chrome-extension://${await extensionId()}`;
+  for (const headers of [{}, { Origin: base }] as Record<string, string>[]) {
+    assert.equal((await post("/api/sites", {}, headers)).status, 400);
+    assert.equal((await post("/api/opened", { id: "plan" }, headers)).status, 400);
+  }
+  assert.deepEqual(reachedPlans, []);
+  assert.deepEqual(await (await post("/api/sites", {}, { Origin })).json(), [{ id: "plan", site: "youtube.com" }]);
+  assert.equal((await post("/api/opened", { id: "plan" }, { Origin })).status, 200);
+  assert.deepEqual(reachedPlans, ["plan"]);
 });

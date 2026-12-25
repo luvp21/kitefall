@@ -4,12 +4,14 @@ export type Helper = { id: string; name: string; goal: string; state: "working" 
 export type Plan = { steps: { text: string; state: "todo" | "doing" | "done" }[]; doneWhen: string[] };
 /** A second agent looking at the work. "open" means something was still not right after its last look. */
 export type Check = { state: "checking" | "passed" | "open"; round: number; doing: string; points: { what: string; isMet: boolean; proof: string }[] };
-export type Later = { id: string; title: string; details: string; isOnce: boolean; next: number | null; reminder: { person: string } | null };
+export type Later = { id: string; title: string; details: string; isOnce: boolean; next: number | null; reminder: { person: string } | null; moment: Moment | null };
+/** What something waits for when it has no time. */
+export type Moment = { kind: "site"; name: string; site: string } | { kind: "back" };
 /** A reminder that is due, and what is ready for it. */
-export type Ring = { id: string; title: string; person: string; at: number; mood: "asking" | "calling" | "writing" | "message" | "checking"; isListening: boolean; number: string | null; message: string };
+export type Ring = { id: string; title: string; person: string; at: number; mood: "asking" | "calling" | "writing" | "message" | "checking"; isListening: boolean; number: string | null; message: string; moment: Moment | null; moves: { text: string; minutes: number }[] };
 /** How the user likes things, in their words, and what Kitefall worked out how to do. */
 export type Learned = { ways: { id: string; text: string; words: string; at: number }[]; knowHow: { name: string; description: string; uses: number; firstSeconds: number; lastSeconds: number }[] };
-export type Given = { added: number; later: string[]; passedOn: string[]; noted: string[]; isLift: boolean };
+export type Given = { added: number; later: string[]; passedOn: string[]; noted: string[]; unseen: string[]; isLift: boolean };
 /** The user and Kitefall working side by side. Questions wait for the break. */
 export type Tandem = { phase: "focus" | "break" | "over"; minutes: number; startedAt: number; endsAt: number; yours: { taskId: string; title: string } | null };
 /** Work that was only ever the user's own. Kitefall just keeps it on the list. */

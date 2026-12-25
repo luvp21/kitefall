@@ -1,8 +1,8 @@
 import { Check } from "lucide-react";
 import { Kite, smallSizeOf } from "../shared/Kite";
-import { clock, putOff, timeTaken } from "../shared/format";
+import { clock, putOff, timeTaken, waitsFor } from "../shared/format";
 import { State } from "../shared/parts";
-import { type Task, hasOpenStep, shownStatus } from "../shared/types";
+import { type Later, type Task, hasOpenStep, shownStatus } from "../shared/types";
 import type { Act } from "./App";
 import { useLastSeen } from "./lastSeen";
 
@@ -45,9 +45,9 @@ function Tied({ task, index, act, isStarted }: { task: Task; index: number; act:
   );
 }
 
-type Props = { tasks: Task[]; startedId: string | null | undefined; act: Act; onOpen: (id: string) => void; onAll: () => void };
+type Props = { tasks: Task[]; later: Later[]; startedId: string | null | undefined; act: Act; onOpen: (id: string) => void; onAll: () => void };
 /** What still hangs over the user, the quickest one first, because that is the one to start with. */
-export function Pile({ tasks, startedId, act, onOpen, onAll }: Props) {
+export function Pile({ tasks, later, startedId, act, onOpen, onAll }: Props) {
   const left = tasks.filter(hasOpenStep).sort((a, b) => (a.result?.yourStep?.minutes ?? 0) - (b.result?.yourStep?.minutes ?? 0));
   const shown = left.slice(0, MOST);
   if (shown.length > 0) {
@@ -60,11 +60,14 @@ export function Pile({ tasks, startedId, act, onOpen, onAll }: Props) {
       </section>
     );
   }
+  const waiting = later.filter(({ moment }) => moment).slice(0, RECENT);
   return (
     <section className="pile" data-empty="true" aria-labelledby="pile">
       <Thread count={0} />
-      <h2 id="pile">Nothing is hanging over you</h2>
-      {tasks.length === 0
+      <h2 id="pile">{waiting.length > 0 ? "Waiting for the right moment" : "Nothing is hanging over you"}</h2>
+      {waiting.length > 0
+        ? <ul>{waiting.map(({ id, title, moment, isOnce }) => <li key={id}><button type="button" onClick={onAll}><span>{title}</span><small>{moment && waitsFor(moment, isOnce)}</small></button></li>)}</ul>
+        : tasks.length === 0
         ? <p>Hand over a job and Kitefall does the work. If one small step has to be yours, it hangs here.</p>
         : <ul>{tasks.slice(-RECENT).reverse().map((task) => <li key={task.id}><button type="button" onClick={() => onOpen(task.id)}><span>{task.title}</span><State status={shownStatus(task)} time={task.startedAt ? clock(timeTaken(task)) : undefined} /></button></li>)}</ul>}
     </section>
