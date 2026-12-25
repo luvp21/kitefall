@@ -1,5 +1,7 @@
 # Bada Bhai web app
 
+Live at https://bada-bhai.vercel.app
+
 Tell Bada Bhai what you want to buy. He asks up to three questions, checks prices and gives an honest verdict:
 buy, switch, wait or skip.
 
@@ -17,6 +19,14 @@ buy, switch, wait or skip.
    ```
 
 Run `npm test` for the unit tests and `npm run typecheck` for type checks.
+
+## Put it online
+
+The live site runs on Vercel, in Mumbai. After `vercel link`, add `SARVAM_API_KEY` and `SERPAPI_API_KEY` with
+`vercel env add <name> production --sensitive`, then run `vercel deploy --prod`. `vercel link` rewrites `.env.local`, so
+remove that link to `.env` first and put it back afterwards.
+
+Daily limits in `src/lib/limits.ts` protect the credits. Price lookups are shared for six hours.
 
 ## How it uses Sarvam
 

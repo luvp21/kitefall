@@ -15,7 +15,8 @@ A bubble that floats over shopping apps. Tap it at checkout and Bada Bhai looks 
 2. Connect a phone with USB debugging on, then link the port: `adb reverse tcp:3111 tcp:3111`
 3. Build and install: `./gradlew installDebug`
 
-For a release build, pass the hosted panel's address: `./gradlew assembleRelease -PbadaBhaiWebUrl=https://your-site/bubble`
+`./gradlew assembleRelease` builds an app that uses the live site, so it needs no cable. To use another site, add
+`-PbadaBhaiWebUrl=https://your-site/bubble`.
 
 ## Test
 

@@ -10,7 +10,7 @@ const input = z.object({
 });
 
 /** Turns a voice note into text. The recording is never stored. */
-export const POST = handler(input, async ({ audio, type }) => {
+export const POST = handler("listen", input, async ({ audio, type }) => {
   const recording = new Blob([Buffer.from(audio, "base64")], { type });
   return { text: (await listen(recording)).slice(0, 600) };
 }, MAX_AUDIO_CHARS + 1000);

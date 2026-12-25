@@ -20,12 +20,14 @@ android {
 
     buildFeatures { buildConfig = true }
 
+    val webUrl = providers.gradleProperty("badaBhaiWebUrl")
     buildTypes {
         // A USB cable with `adb reverse tcp:3111 tcp:3111` makes the laptop's server reachable as localhost.
-        debug { buildConfigField("String", "WEB_URL", "\"http://localhost:3111/bubble\"") }
+        debug { buildConfigField("String", "WEB_URL", "\"${webUrl.getOrElse("http://localhost:3111/bubble")}\"") }
         release {
-            val webUrl = providers.gradleProperty("badaBhaiWebUrl").orElse("https://invalid.example/bubble").get()
-            buildConfigField("String", "WEB_URL", "\"$webUrl\"")
+            buildConfigField("String", "WEB_URL", "\"${webUrl.getOrElse("https://bada-bhai.vercel.app/bubble")}\"")
+            // Good enough for sharing the file directly. An app store needs its own key.
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 }
