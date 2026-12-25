@@ -21,6 +21,7 @@ Run `npm test` for the unit tests and `npm run typecheck` for type checks.
 ## How it uses Sarvam
 
 - **Sarvam 105B** (`sarvam-105b-conversations`) reads facts from the chat and writes the replies.
+- **Token Factory** (`gemma4`) reads cart screenshots. Pictures are never stored.
 - **Sarvam Prism** picks the verdict and gives its probability.
 
 Replies are checked in code: if one mentions a price that wasn't given or fetched, it's replaced.

@@ -9,6 +9,8 @@ export const factsSchema = z.object({
   use: shortText,
   owns: shortText,
   urgency: shortText,
+  /** Paid on top of the item, such as delivery. Only known from a cart screenshot. */
+  extraInr: z.number().positive().max(100_000_000).nullable(),
 });
 export type Facts = z.infer<typeof factsSchema>;
 
@@ -16,7 +18,7 @@ export const questionSchema = z.enum(["product", "price", "use", "owns", "urgenc
 export type Question = z.infer<typeof questionSchema>;
 
 export const EMPTY_FACTS: Facts = {
-  product: null, store: null, priceInr: null, use: null, owns: null, urgency: null,
+  product: null, store: null, priceInr: null, use: null, owns: null, urgency: null, extraInr: null,
 };
 
 const MAX_FOLLOW_UPS = 3;
@@ -44,6 +46,7 @@ export function parseFacts(raw: Record<string, unknown>): Facts {
     use: text(raw.use),
     owns: text(raw.owns),
     urgency: text(raw.urgency),
+    extraInr: null,
   };
 }
 
@@ -56,6 +59,7 @@ export function mergeFacts(known: Facts, latest: Facts): Facts {
     use: latest.use ?? known.use,
     owns: latest.owns ?? known.owns,
     urgency: latest.urgency ?? known.urgency,
+    extraInr: latest.extraInr ?? known.extraInr,
   };
 }
 

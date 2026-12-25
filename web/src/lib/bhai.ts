@@ -1,7 +1,7 @@
 import "server-only";
 import { type Facts, type Question, mergeFacts, parseFacts } from "./facts";
 import { replyLanguage } from "./language";
-import { type Offer, betterValue, cheapestSameModel } from "./offers";
+import { type Offer, betterValue, sameModelForLess } from "./offers";
 import { type ChatMessage, callTool, chat, decide } from "./sarvam";
 import {
   type Decision, type Verdict, describeCase, onlyKnownPrices, rupees, verdictCriteria, verdictSchema,
@@ -42,10 +42,10 @@ const ASK: Record<Question, string> = {
 };
 
 const TONE: Record<Verdict, string> = {
-  buy: "Tell them to go ahead and buy it, and why it makes sense for them.",
-  switch: "Tell them to pick the better offer instead, naming its price and store.",
-  wait: "Tell them to wait before buying, and why.",
-  skip: "Tell them to drop it, kindly but honestly, and why.",
+  buy: "Your final decision is BUY. Tell them clearly to go ahead, and give one reason it makes sense for them. Do not call it expensive or tell them to think again.",
+  switch: "Your final decision is SWITCH. Tell them to pick the better offer instead, naming its price and store.",
+  wait: "Your final decision is WAIT. Tell them not to buy it yet, and why.",
+  skip: "Your final decision is SKIP. Tell them to drop it, kindly but honestly, and why.",
 };
 
 export async function readFacts(messages: ChatMessage[], known: Facts): Promise<Facts> {
@@ -69,9 +69,8 @@ function fallbackLine(verdict: Verdict, better: Offer | null): string {
 
 /** Pass null for offers when prices could not be checked, which is different from finding none. */
 export async function giveVerdict(messages: ChatMessage[], facts: Facts, offers: Offer[] | null): Promise<Decision> {
-  const cheapest = cheapestSameModel(offers ?? []);
-  const sameForLess = cheapest && facts.priceInr && cheapest.priceInr < facts.priceInr ? cheapest : null;
-  const alternative = betterValue(offers ?? [], facts.priceInr);
+  const sameForLess = sameModelForLess(offers ?? [], facts.priceInr, facts.store);
+  const alternative = betterValue(offers ?? [], sameForLess?.priceInr ?? facts.priceInr);
   const better = sameForLess ?? alternative;
   const caseText = describeCase(facts, sameForLess, alternative, offers !== null);
 
@@ -81,10 +80,11 @@ export async function giveVerdict(messages: ChatMessage[], facts: Facts, offers:
     verdictCriteria(better !== null),
   );
   const verdict = verdictSchema.parse(choice);
-  const line = await chat(`${voiceFor(messages)}\n${TONE[verdict]}\n\nWhat you know:\n${caseText}`, messages);
-  const knownPrices = [facts.priceInr, sameForLess?.priceInr, alternative?.priceInr];
+  const line = await chat(`${voiceFor(messages)}\n${TONE[verdict]} The conversation ends here, so ask nothing.\n\nWhat you know:\n${caseText}`, messages);
+  const totalPrice = facts.priceInr && facts.extraInr ? facts.priceInr + facts.extraInr : null;
+  const knownPrices = [facts.priceInr, facts.extraInr, totalPrice, sameForLess?.priceInr, alternative?.priceInr];
   // Numbers inside product names, such as "Airdopes 141", are fine to repeat.
   const nameNumbers = `${facts.product} ${sameForLess?.title} ${alternative?.title}`.match(/\d+/g)?.map(Number) ?? [];
-  const isHonest = onlyKnownPrices(line, [...knownPrices, ...nameNumbers]);
-  return { verdict, confidence, sameForLess, alternative, line: isHonest ? line : fallbackLine(verdict, better) };
+  const isUsable = !line.includes("?") && onlyKnownPrices(line, [...knownPrices, ...nameNumbers]);
+  return { verdict, confidence, sameForLess, alternative, line: isUsable ? line : fallbackLine(verdict, better) };
 }

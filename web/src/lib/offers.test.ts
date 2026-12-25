@@ -1,8 +1,8 @@
 import { expect, test } from "vitest";
-import { betterValue, cheapestSameModel, isSameModel, parseOffers } from "./offers";
+import { betterValue, isSameModel, parseOffers, sameModelForLess } from "./offers";
 
 const raw = (over: object) => ({
-  title: "boAt Airdopes 141 Bluetooth Earbuds", source: "Example Store", extracted_price: 1399,
+  title: "boAt Airdopes 141 Bluetooth Earbuds", source: "Flipkart", extracted_price: 1399,
   product_link: "https://example.com/p", rating: 4.2, reviews: 900, ...over,
 });
 
@@ -31,10 +31,39 @@ test("returns nothing when the search response has no list", () => {
   expect(parseOffers(undefined, "x", null)).toEqual([]);
 });
 
-test("finds the cheapest listing of the same model", () => {
-  const offers = parseOffers([raw({}), raw({ extracted_price: 1299 }), raw({ title: "Other Buds 2", extracted_price: 999 })],
-    "boAt Airdopes 141", 1799);
-  expect(cheapestSameModel(offers)?.priceInr).toBe(1299);
+test("treats upgraded versions, kits and combos as different products", () => {
+  expect(isSameModel("boAt Airdopes 141", "boAt Airdopes 141 Pro Buds")).toBe(false);
+  expect(isSameModel("boAt Airdopes 141", "boAt Airdopes 141 Gen 2")).toBe(false);
+  expect(isSameModel("Sony ZV-E10", "Sony ZV-E10 II Mirrorless Camera")).toBe(false);
+  expect(isSameModel("DJI Osmo Pocket 3", "DJI Osmo Pocket 3 Creator Combo")).toBe(false);
+  expect(isSameModel("Sony ZV-E10 II", "Sony ZV-E10 II Mirrorless Camera")).toBe(true);
+});
+
+test("understands that 750W and 750 Watt are the same", () => {
+  expect(isSameModel("Prestige Iris 750W", "Prestige Iris 750 Watt Mixer Grinder")).toBe(true);
+});
+
+const same = (list: object[], quoted: number | null = 1799, store: string | null = null) =>
+  sameModelForLess(parseOffers(list, "boAt Airdopes 141", quoted), quoted, store);
+
+test("finds the cheapest same model at a known store or the brand's own shop", () => {
+  expect(same([raw({}), raw({ source: "boAt", extracted_price: 1199 })])?.store).toBe("boAt");
+});
+
+test("does not send people to unknown shops or importers", () => {
+  expect(same([raw({ source: "Random Deals", extracted_price: 999 }), raw({ source: "ubuy.co.in", extracted_price: 999 })])).toBeNull();
+});
+
+test("ignores savings too small to matter, and the store they are already using", () => {
+  expect(same([raw({ extracted_price: 1749 })])).toBeNull();
+  expect(same([raw({ source: "blinkit.com", extracted_price: 1399 })], 1799, "Blinkit")).toBeNull();
+});
+
+test("needs a quoted price before claiming a saving", () => expect(same([raw({})], null)).toBeNull());
+
+test("shows a repeated listing once, at its lowest price", () => {
+  const offers = parseOffers([raw({}), raw({ extracted_price: 1299 }), raw({})], "boAt Airdopes 141", 1799);
+  expect(offers.map((offer) => offer.priceInr)).toEqual([1299]);
 });
 
 test("only suggests cheaper alternatives with enough good reviews", () => {

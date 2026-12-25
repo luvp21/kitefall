@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type ChangeEvent, type FormEvent, useEffect, useRef, useState } from "react";
 import { PriceCheck } from "./PriceCheck";
 import { VerdictCard } from "./VerdictCard";
 import { useBhai } from "./useBhai";
@@ -12,7 +12,7 @@ const EXAMPLES = [
 ];
 
 export function Chat() {
-  const { messages, search, decision, isThinking, error, send, reset } = useBhai();
+  const { messages, search, decision, isThinking, error, send, sendCart, reset } = useBhai();
   const [draft, setDraft] = useState("");
   const end = useRef<HTMLDivElement>(null);
   const hasStarted = messages.length > 0;
@@ -28,6 +28,12 @@ export function Chat() {
     if (!(await send(text))) setDraft(text);
   }
 
+  function pickCart(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (file) void sendCart(file);
+  }
+
   return (
     <div className="book">
       <header className="cover">
@@ -40,6 +46,11 @@ export function Chat() {
           <section className="intro">
             <h2>Khareedne se pehle, bhai se pooch lo.</h2>
             <p>Batao kya lena hai aur kitne ka mil raha hai. Bhai do-teen sawaal poochega, phir seedha jawab dega.</p>
+            <label className="cart-pick">
+              <input type="file" accept="image/*" onChange={pickCart} />
+              Cart ka screenshot dikhao
+            </label>
+            <p className="privacy">Address ya phone number dikh raha ho toh pehle crop kar lo. Photo save nahi hoti.</p>
             <ul>
               {EXAMPLES.map((example) => (
                 <li key={example}><button type="button" onClick={() => send(example)}>{example}</button></li>

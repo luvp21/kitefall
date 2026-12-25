@@ -24,11 +24,11 @@ function isOverLimit(request: Request): boolean {
 const failure = (status: number, error: string) => Response.json({ error }, { status });
 
 /** Shared checks for every route: rate limit, size, shape and safe error messages. */
-export function handler<T>(schema: z.ZodType<T>, run: (input: T) => Promise<object>) {
+export function handler<T>(schema: z.ZodType<T>, run: (input: T) => Promise<object>, maxChars = MAX_BODY_CHARS) {
   return async (request: Request): Promise<Response> => {
     if (isOverLimit(request)) return failure(429, "Thoda dheere, bhai. Ek minute baad try karo.");
     const body = await request.text();
-    if (body.length > MAX_BODY_CHARS) return failure(413, "Message bahut lamba hai.");
+    if (body.length > maxChars) return failure(413, "Ye bahut bada hai. Thoda chhota bhejo.");
     let input: T;
     try {
       input = schema.parse(JSON.parse(body));

@@ -3,9 +3,11 @@ import { z } from "zod";
 
 const BASE_URL = "https://api.sarvam.ai/v2";
 const CHAT_MODEL = "sarvam-105b-conversations";
+const VISION_MODEL = "gemma4";
 const DECISION_MODEL = "sarvam-prism";
 const TIMEOUT_MS = 15_000;
 const MAX_TOKENS = 400;
+const MAX_TOOL_TOKENS = 3000;
 
 export type ChatMessage = { role: "user" | "assistant"; content: string };
 
@@ -51,15 +53,13 @@ export async function chat(system: string, messages: ChatMessage[]): Promise<str
   return text;
 }
 
-/** Forces one tool call and returns its arguments. Steadier on this model than JSON schema mode. */
-export async function callTool(
-  system: string,
-  messages: ChatMessage[],
-  tool: { name: string; description: string; parameters: object },
-): Promise<Record<string, unknown>> {
+type Tool = { name: string; description: string; parameters: object };
+
+/** Forces one tool call and returns its arguments. Steadier on Sarvam 105B than JSON schema mode. */
+async function forceTool(model: string, system: string, messages: object[], tool: Tool): Promise<Record<string, unknown>> {
   const data = chatResponse.parse(await post("/chat/completions", {
-    model: CHAT_MODEL,
-    max_tokens: MAX_TOKENS,
+    model,
+    max_tokens: MAX_TOOL_TOKENS,
     temperature: 0,
     messages: [{ role: "system", content: system }, ...messages],
     tools: [{ type: "function", function: tool }],
@@ -69,6 +69,16 @@ export async function callTool(
   if (!args) throw new Error("Sarvam did not call the tool");
   return z.record(z.string(), z.unknown()).parse(JSON.parse(args));
 }
+
+export const callTool = (system: string, messages: ChatMessage[], tool: Tool) =>
+  forceTool(CHAT_MODEL, system, messages, tool);
+
+/** Reads a picture with a Token Factory model, because Sarvam 105B only takes text. */
+export const readImage = (system: string, image: string, tool: Tool) =>
+  forceTool(VISION_MODEL, system, [{
+    role: "user",
+    content: [{ type: "image_url", image_url: { url: image } }, { type: "text", text: "Read this screen." }],
+  }], tool);
 
 /** Asks Prism to pick one option and returns its probability. */
 export async function decide(state: string, instructions: string, criteria: Record<string, string>) {

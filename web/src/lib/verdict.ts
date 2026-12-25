@@ -39,6 +39,7 @@ export function describeCase(
     `Wants: ${facts.product ?? "not stated"}.`,
     `Buying from: ${facts.store ?? "not stated"}.`,
     `Quoted price: ${facts.priceInr ? rupees(facts.priceInr) : "not stated"}.`,
+    ...(facts.extraInr ? [`Charges on top of that price: ${rupees(facts.extraInr)}, such as delivery or handling.`] : []),
     `Use: ${facts.use ?? "not stated"}.`,
     `Already owns: ${facts.owns ?? "not stated"}.`,
     `Urgency: ${facts.urgency ?? "not stated"}.`,
