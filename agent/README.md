@@ -74,6 +74,22 @@ one step left for you.
 
 This needs the sandbox and the document tools from above.
 
+### Give it the paper form you've been avoiding
+
+Take a photo of the form, even a crooked one on a table, and say "fill this in". Kitefall lays the page flat, finds every empty line,
+box and tick box, and writes your answers on a clean copy as a PDF. The photo itself is never changed.
+
+- It uses your saved details and asks once for whatever is missing. It answers in the form's language.
+- ID, card and account numbers, signatures and promises such as "I declare" stay empty. Those are yours, by hand.
+- PDFs with real fields are filled through those fields. A form that was typed on a computer never leaves your laptop to be read, but its text
+  goes to Sarvam to work out the answers.
+- Up to 10 pages. Look it over before you sign: a line it doesn't recognise stays empty.
+
+### Last dates come back by themselves
+
+When a job ends with something only you can do and there is a last date for it, such as a bill or a form, Kitefall reminds you at 10 am the
+day before, and once more on the last day. Tick the step and the reminders stop. You can also remove one from the list of things for later.
+
 ### Teach it something new
 
 - **Skills:** put a folder with a `SKILL.md` in `~/.kitefall/skills`. It is the open [Agent Skills](https://agentskills.io) format, so
@@ -255,7 +271,8 @@ Files go in `~/Kitefall`. To use another folder, set `KITEFALL_FOLDER`. Run `npm
 
 - **Your yes is enforced in code.** Final buttons, promises such as "I agree" and form submissions wait for you, and a
   page can't send a form behind an innocent-looking button.
-- **Passwords, card details and ID numbers** are never typed by the agent. You fill them in yourself.
+- **Passwords, card details and ID numbers** are never typed by the agent, on websites or on paper forms, and it can't ask you for them.
+  You fill them in yourself. Signatures too.
 - **Commands run in a sandbox** that sees only the work folder. It has no internet, no home folder and no keys.
 - **Chrome uses its own profile**, separate from your everyday one, and can't open pages on your laptop or home network.
 - **Your own tabs are off limits** until you hand over that page, and Chrome asks you once for each website. It

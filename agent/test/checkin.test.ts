@@ -4,7 +4,7 @@ import { needsUser } from "../src/checkin.ts";
 import { canKeep, carriesDetails } from "../src/details.ts";
 import { type Work, createTasks } from "../src/tasks.ts";
 
-const withStep: Work = async ({ title }) => ({ isDone: true, summary: "ok", details: "", files: [], yourStep: title === "No step" ? null : { text: "Sign it", minutes: 2 } });
+const withStep: Work = async ({ title }) => ({ isDone: true, summary: "ok", details: "", files: [], yourStep: title === "No step" ? null : { text: "Sign it", minutes: 2, lastDate: null } });
 
 test("keeps coming back about small steps until they are ticked, nearest date first", async () => {
   const tasks = createTasks(withStep, () => {});

@@ -95,7 +95,7 @@ export function createTasks(work: Work, onChange: (tasks: readonly Task[]) => vo
     if (!task) return;
     try {
       const result = await work(task, reporterFor(id, stop.signal), stop.signal);
-      change(id, { status: result.isDone ? "done" : "failed", result });
+      change(id, { status: result.isDone ? "done" : "failed", result, due: result.yourStep?.lastDate ?? task.due });
     } catch (cause) {
       if (!stop.signal.aborted) console.error(`Task "${task.title}" failed:`, cause);
       change(id, stop.signal.aborted ? { status: "stopped" } : { status: "failed", result: { isDone: false, summary: inWords(task.note.language, "Something went wrong. Try it once more.", "Kuch gadbad ho gayi. Ek baar phir try karo."), details: "", files: [] } });
@@ -145,7 +145,7 @@ export function createTasks(work: Work, onChange: (tasks: readonly Task[]) => vo
       const at = Date.now();
       tasks = [...tasks, {
         ...FRESH, id, title, details, note: { id: crypto.randomUUID(), text: details, from: "laptop", isSpoken: false, language: languageOf(details) }, tab: null, status: "done", putOffDays, due, isRoutine: false,
-        result: { isDone: true, summary: "", details: "", files: [], yourStep: { text: details, minutes: LEFT_MINUTES } }, addedAt: at, endedAt: at,
+        result: { isDone: true, summary: "", details: "", files: [], yourStep: { text: details, minutes: LEFT_MINUTES, lastDate: null } }, addedAt: at, endedAt: at,
       }];
       onChange(tasks);
       return id;
@@ -195,6 +195,11 @@ export function createTasks(work: Work, onChange: (tasks: readonly Task[]) => vo
       if (!get(id)?.result?.yourStep) return false;
       change(id, { stepDoneAt: isDone ? Date.now() : null });
       return true;
+    },
+    /** The user doesn't want to hear about its last date. The step itself stays. */
+    stopReminding(id: string) {
+      const result = get(id)?.result;
+      if (result?.yourStep?.lastDate) change(id, { result: { ...result, yourStep: { ...result.yourStep, lastDate: null } } });
     },
     /** Marks one page of a task's list as seen, or takes the mark back. */
     tickListed(id: string, index: number, isDone: boolean): boolean {

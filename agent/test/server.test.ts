@@ -14,7 +14,7 @@ const settled: [string, boolean][] = [];
 const forgotten: string[] = [];
 const page = { url: "https://example.com/", title: "Example", by: "", why: "", seconds: null, doneAt: null };
 const settings = { isVoiceOn: false, checkInAt: "", weekGoal: 0, treat: "" };
-const ringing = { language: "English" as const, id: "r1", title: "Mumma ko call", details: "", person: "Mumma", at: 0, mood: "asking" as const, isListening: false, number: null, message: "", round: 0, moment: null, moves: [], putOffDays: 0 };
+const ringing = { language: "English" as const, id: "r1", title: "Mumma ko call", details: "", person: "Mumma", at: 0, mood: "asking" as const, isListening: false, number: null, message: "", round: 0, moment: null, step: null, moves: [], putOffDays: 0 };
 const tasks = createTasks(async (_, report) => { report.step("file", "Writing a.txt"); report.list([page]); return { isDone: true, summary: "ok", details: "", files: ["a.txt"] }; }, () => {});
 const reachedPlans: string[] = [];
 const given: [string, readonly string[]][] = [];

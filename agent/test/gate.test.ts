@@ -28,9 +28,9 @@ test("does not interrupt ordinary browsing", () => {
 });
 
 test("leaves passwords, cards and IDs to the user", () => {
-  for (const label of ["Enter OTP", "Card number", "CVV", "Aadhaar number", "PAN"]) assert.ok(isPrivateField({ type: "text", label }), label);
+  for (const label of ["Enter OTP", "Card number", "CVV", "Aadhaar number", "PAN", "ATM PIN"]) assert.ok(isPrivateField({ type: "text", label }), label);
   assert.ok(isPrivateField({ type: "password", label: "" }));
-  for (const label of ["Full name", "Company", "Spin the wheel"]) assert.ok(!isPrivateField({ type: "text", label }), label);
+  for (const label of ["Full name", "Company", "Spin the wheel", "PIN code", "Pincode"]) assert.ok(!isPrivateField({ type: "text", label }), label);
 });
 
 test("notices commands that delete files", () => {

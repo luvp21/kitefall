@@ -9,10 +9,12 @@ import { canSandbox, workPath } from "../../src/sandbox.ts";
 import type { Task } from "../../src/tasks.ts";
 import { makeLibrary, script } from "./script.ts";
 
+// Asked before the first test is there. A wait between tests can let the cleanup run too early.
+const canJail = await canSandbox(tmpdir());
 let folder = "";
 before(async () => { folder = await mkdtemp(join(tmpdir(), "kitefall-check-")); await writeFile(join(folder, "bill.txt"), "total 40"); });
 after(() => rm(folder, { recursive: true, force: true }));
-const work: Work = { said: "add up the bill", task: "Add up the bill", plan: { steps: [], doneWhen: ["The total is right"] }, summary: "The total is 50", details: "", files: ["bill.txt"], opened: [], pages: null, done: ["Writing bill.txt"], helpers: [], refused: [], earlier: [], ways: ["Write amounts with a comma"] };
+const work: Work = { said: "add up the bill", task: "Add up the bill", plan: { steps: [], doneWhen: ["The total is right"] }, summary: "The total is 50", details: "", files: ["bill.txt"], opened: [], pages: null, done: ["Writing bill.txt"], helpers: [], refused: [], known: [], earlier: [], ways: ["Write amounts with a comma"] };
 const check = (think: ReturnType<typeof script>["think"], doing: string[] = []) => checkWork(work, { folder, workPlace: workPath(folder), language: "English", library: makeLibrary(), onDoing: (now) => doing.push(now), onTokens: () => {}, think });
 const wrong = { name: "verdict", args: { points: [{ what: "Total is right", is_met: false, proof: "The file says 40", fix: "Say 40 instead of 50" }, { what: "File is there", is_met: true, proof: "bill.txt", fix: "" }] } };
 
@@ -24,7 +26,7 @@ test("sees the request and the result, and says what is wrong", async () => {
   for (const part of [/add up the bill/, /The total is right/, /The total is 50/]) assert.match(model.asked[0].messages[1].content, part);
 });
 
-test("it can read the work but not change it", { skip: !(await canSandbox(tmpdir())) && "the sandbox is not allowed here" }, async () => {
+test("it can read the work but not change it", { skip: !canJail && "the sandbox is not allowed here" }, async () => {
   const place = workPath(folder);
   const model = script([{ name: "look", args: { purpose: "Reading the bill", command: `cat ${place}/bill.txt; echo changed > ${place}/bill.txt; echo new > ${place}/new.txt; echo ok > "\${TMPDIR:-/tmp}/copy" && echo tmp works` } }, wrong]);
   const doing: string[] = [];

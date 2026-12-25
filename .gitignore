@@ -25,3 +25,6 @@ dist/
 # Built from studio/
 agent/ui/
 agent/extension/app/
+
+# Python
+__pycache__/

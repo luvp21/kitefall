@@ -8,7 +8,7 @@ export type Later = { id: string; title: string; details: string; isOnce: boolea
 /** What something waits for when it has no time. */
 export type Moment = { kind: "site"; name: string; site: string } | { kind: "back" };
 /** A reminder that is due, and what is ready for it. */
-export type Ring = { id: string; title: string; person: string; at: number; mood: "asking" | "calling" | "writing" | "message" | "checking"; isListening: boolean; number: string | null; message: string; moment: Moment | null; moves: { text: string; minutes: number }[] };
+export type Ring = { id: string; title: string; details: string; /** Set when it is the last step of a finished job. */ step: { lastDate: string } | null; person: string; at: number; mood: "asking" | "calling" | "writing" | "message" | "checking"; isListening: boolean; number: string | null; message: string; moment: Moment | null; moves: { text: string; minutes: number }[] };
 /** How the user likes things, in their words, and what Kitefall worked out how to do. */
 export type Learned = { ways: { id: string; text: string; words: string; at: number }[]; knowHow: { name: string; description: string; uses: number; firstSeconds: number; lastSeconds: number }[] };
 export type Given = { added: number; later: string[]; passedOn: string[]; noted: string[]; unseen: string[]; isLift: boolean };
@@ -32,7 +32,7 @@ export type Question = { kind: "approve" | "question" | "takeover"; text: string
 export type Listed = { url: string; title: string; by: string; why: string; seconds: number | null; doneAt: number | null };
 export type Task = {
   id: string; title: string; details: string; note: { id: string; text: string; from: "laptop" | "phone" }; tab: { site: string } | null; status: Status;
-  steps: Step[]; stepCount?: number; bench: Bench | null; list: Listed[] | null; plan: Plan | null; helpers: Helper[] | null; check: Check | null; after: string[]; wasCutOff: boolean; offer: { text: string } | null; learned: string | null; question: Question | null; result: { isDone: boolean; summary: string; details: string; files: string[]; yourStep: { text: string; minutes: number } | null } | null;
+  steps: Step[]; stepCount?: number; bench: Bench | null; list: Listed[] | null; plan: Plan | null; helpers: Helper[] | null; check: Check | null; after: string[]; wasCutOff: boolean; offer: { text: string } | null; learned: string | null; question: Question | null; result: { isDone: boolean; summary: string; details: string; files: string[]; yourStep: { text: string; minutes: number; lastDate: string | null } | null } | null;
   putOffDays: number; due: string | null; isRoutine: boolean; stepDoneAt: number | null;
   addedAt: number; startedAt: number | null; endedAt: number | null;
 };

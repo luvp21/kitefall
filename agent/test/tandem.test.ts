@@ -47,7 +47,7 @@ test("does not count the user's own job, or jobs from before", () => {
 });
 
 test("does not call a job done while a step is left", () => {
-  const list = [task({ status: "done", endedAt: 2000, result: { isDone: true, summary: "", details: "", files: [], yourStep: { text: "Sign it", minutes: 2 } } })];
+  const list = [task({ status: "done", endedAt: 2000, result: { isDone: true, summary: "", details: "", files: [], yourStep: { text: "Sign it", minutes: 2, lastDate: null } } })];
   assert.equal(breakLine(list, 1000, false, "Hinglish"), "चलो, अब break लो। एक काम में तुम्हारा एक छोटा सा step बचा है।");
 });
 

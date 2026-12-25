@@ -10,7 +10,9 @@ import type { Way } from "../../src/ways.ts";
 import { type Reporter, doTask } from "../../src/worker.ts";
 import { script } from "./script.ts";
 
-const skip = !(await canSandbox(tmpdir())) && "the sandbox is not allowed here";
+// Asked before the first test is there. A wait between tests can let the cleanup run too early.
+const canJail = await canSandbox(tmpdir());
+const skip = !canJail && "the sandbox is not allowed here";
 let folder = "";
 before(async () => { folder = await mkdtemp(join(tmpdir(), "kitefall-work-")); await writeFile(join(folder, "keep.txt"), "mine"); });
 after(() => rm(folder, { recursive: true, force: true }));

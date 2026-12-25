@@ -9,7 +9,9 @@ const routine = z.object({ id: z.uuid(), title: z.string(), details: z.string(),
   /** Something the user does themselves. Kitefall speaks up just before it, instead of doing it. */
   reminder: z.object({ person: z.string(), /** After a wait, such as ten minutes, it comes on time and not early. */ isExact: z.boolean().default(false) }).nullable().default(null),
   /** Set for what waits for something to happen. It has no clock, and `when` is empty. */
-  moment: moment.nullable().default(null), addedAt: z.number().default(0),
+  moment: moment.nullable().default(null),
+  /** The step it belongs to, if a finished job left one with a last date. */
+  step: z.object({ taskId: z.string(), lastDate: z.string() }).nullable().default(null), addedAt: z.number().default(0),
   /** How long it had been put off when it was handed over. */
   putOffDays: z.number().default(0),
   /** The first small steps, worked out ahead so that starting takes one tap. */
@@ -84,8 +86,8 @@ export async function openRoutines(file: string, onDue: (routine: Routine) => vo
       }
       onChange(list());
     },
-    add(item: Omit<Routine, "id" | "addedAt" | "moves" | "moment" | "putOffDays"> & Partial<Pick<Routine, "moment" | "putOffDays">>): string {
-      const added = { moment: null, moves: [], putOffDays: 0, ...item, id: crypto.randomUUID(), addedAt: Date.now() };
+    add(item: Omit<Routine, "id" | "addedAt" | "moves" | "moment" | "step" | "putOffDays"> & Partial<Pick<Routine, "moment" | "step" | "putOffDays">>): string {
+      const added = { moment: null, step: null, moves: [], putOffDays: 0, ...item, id: crypto.randomUUID(), addedAt: Date.now() };
       wind(added);
       save([...routines, added]);
       return added.id;

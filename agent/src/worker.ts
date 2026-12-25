@@ -7,6 +7,7 @@ import { PLAN_TOOL, type Plan, allDone, movedTo, readPlan, withPlanStep } from "
 import { type Closed, heardNow, takeTurns } from "./crew/turns.ts";
 import { SCRIPTS, WRITING, type Writing } from "./document-ai.ts";
 import { deletesFiles, describeDelete, isOwnCleanup, isPrivateField, isPublicUrl, needsYes } from "./gate.ts";
+import { readLastDate } from "./last-dates.ts";
 import { readVideo, writeTranscript } from "./lecture.ts";
 import { type Listed, createLinks } from "./links.ts";
 import { type Language, inWords, withoutDashes } from "./language.ts";
@@ -14,6 +15,7 @@ import type { PluginTool } from "./plugins.ts";
 import { MAX_PAGES, canPreview, makePreview } from "./preview.ts";
 import { type Details, canKeep, carriesDetails } from "./details.ts";
 import { type Did, type Lesson, isKeepable } from "./know-how.ts";
+import { type PaperForm, fillForm, openForm, readAnswers, tellFilled, tellForm } from "./paper-form.ts";
 import { readDocument } from "./read-document.ts";
 import type { Move, nextMove } from "./sarvam.ts";
 import { inPlainPlaces, readText, run, workPath, writeFile } from "./sandbox.ts";
@@ -58,7 +60,7 @@ export type Reporter = {
   /** Resolves with the user's answer. For approvals, "yes" is the only yes. */
   ask: (question: Question) => Promise<string>;
 };
-export type Result = { isDone: boolean; summary: string; details: string; files: string[]; yourStep?: { text: string; minutes: number } | null };
+export type Result = { isDone: boolean; summary: string; details: string; files: string[]; yourStep?: { text: string; minutes: number; lastDate: string | null } | null };
 type Context = { folder: string; /** How the user likes things done. */ ways: readonly Way[]; /** Told once, about a job that was done with the user's own files and passed its check. */ onLesson?: (lesson: Lesson) => void; /** The user's own message. */ said: string; /** Stands in for the model in tests. */ think?: typeof nextMove; /** Other jobs from the same message. Somebody else does those. */ others: readonly string[]; /** What earlier jobs pass on, or how far this one had come. */ earlier: string; /** Links the user already has from earlier jobs. */ trusted: string; language: Language; canRunCommands: boolean; isHandedOver: boolean; openSurface: () => Promise<Surface>; allowedLocal: readonly string[]; report: Reporter; signal: AbortSignal; skills: readonly Skill[]; plugins: readonly PluginTool[]; details: Details; readPages: (urls: string[]) => Promise<string>; savePages: (pages: Buffer[]) => Promise<void>; /** False if the user is busy, so nothing was opened. */ openTabs: (urls: string[]) => Promise<boolean> };
 
 const words = (value: unknown) => (typeof value === "string" ? value : "");
@@ -67,9 +69,9 @@ const short = (value: string, length = 70) => (value.length > length ? `${value.
 const REFUSED = "The user said NO. It was not done. Do not try it another way. Finish, or carry on with the rest.";
 
 const MAX_STEP_MINUTES = 60;
-function readYourStep({ your_step: text, your_minutes: minutes }: Record<string, unknown>): Result["yourStep"] {
+function readYourStep({ your_step: text, your_minutes: minutes, your_last_date: lastDate }: Record<string, unknown>): Result["yourStep"] {
   if (!told(text)) return null;
-  return { text: told(text), minutes: Math.min(MAX_STEP_MINUTES, Math.max(1, Math.round(Number(minutes)) || 1)) };
+  return { text: told(text), minutes: Math.min(MAX_STEP_MINUTES, Math.max(1, Math.round(Number(minutes)) || 1)), lastDate: readLastDate(lastDate) };
 }
 
 export async function doTask(task: string, { folder, ways, onLesson, said, others, think, earlier, trusted, language, canRunCommands, isHandedOver, openSurface, allowedLocal, report, signal, skills, plugins, details, readPages, savePages, openTabs }: Context): Promise<Result> {
@@ -94,6 +96,8 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
   };
   let did: readonly Did[] = [];
   let written: readonly string[] = [];
+  let form: PaperForm | null = null;
+  let known: readonly string[] = [];
   let used: readonly string[] = [];
   let corrections: readonly string[] = [];
   // An earlier job may pass on text from a website.
@@ -164,6 +168,17 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
     shownPages = pages.length;
     isShown = true;
   }
+
+  /** The user sees the page that is being read. If it can't be drawn, it can still be read. */
+  async function showPage(path: string) {
+    if (!canPreview(path)) return;
+    try {
+      const pages = await makePreview(folder, path, signal);
+      await savePages(pages);
+      report.show({ pages: { count: pages.length, at: Date.now() } });
+    } catch (cause) { console.warn("The document could not be shown:", (cause as Error).message); }
+  }
+  const onSending = (pages: number) => step("file", `Sarvam is looking at ${pages === 1 ? "the page" : `${pages} pages`}`);
 
   /** Plugins work outside the sandbox with the user's accounts, so whatever isn't marked as only reading needs a yes. */
   async function usePlugin({ plugin, label, isReadOnly, call }: PluginTool, args: Record<string, unknown>): Promise<string> {
@@ -262,15 +277,31 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
       return `Saved as ${file}:\n${said}`;
     },
     async read_document({ path, language: script, writing, is_every_page: isEveryPage }) {
+      if (form && nameOf(words(path)) === nameOf(form.path)) return "You read that form already, and reading it again gives the same. Go on with fill_form.";
       const name = short(nameOf(words(path)), 50);
       step("file", `Reading ${name}`);
-      // The user sees the page that is being read. If it can't be drawn, it can still be read.
-      if (canPreview(words(path))) await makePreview(folder, words(path), signal).then(async (pages) => { await savePages(pages); report.show({ pages: { count: pages.length, at: Date.now() } }); }, (cause) => console.warn("The document could not be shown:", cause.message));
+      await showPage(words(path));
       const { file, text: read, sent } = await readDocument(folder, words(path), {
         signal, script: SCRIPTS[words(script)] ?? SCRIPTS.English, writing: WRITING.find((kind) => kind === writing) ?? ("printed" satisfies Writing), isEveryPage: isEveryPage === true,
-        onSending: (pages) => step("file", `Sarvam is looking at ${pages === 1 ? "the page" : `${pages} pages`}`),
+        onSending,
       });
       return `Saved as ${file}. ${sent > 0 ? "Read from a picture, so unclear words may be guesses." : "This is the file's own text, so nothing had to be guessed."}\n${read}`;
+    },
+    async read_form({ path, language: script, turn }) {
+      step("file", `Reading the form ${short(nameOf(words(path)), 50)}`);
+      await showPage(words(path));
+      form = await openForm(folder, words(path), { signal, script: SCRIPTS[words(script)] ?? SCRIPTS.English, turn: Number(turn) || 0, onSending });
+      return form.places.length > 0 ? tellForm(form) : `No empty places were found on it, so it can't be filled in this way. Write the answers in a document instead, in the order of the form, for the user to copy.\n\n${form.text}`;
+    },
+    async fill_form({ answers }) {
+      if (!form) return "Call read_form first.";
+      const given = readAnswers(answers);
+      if (!given) return "Give answers as a list of objects with place, question and answer.";
+      step("file", given.length === 1 ? "Writing 1 answer on the form" : `Writing ${given.length} answers on the form`);
+      const result = await fillForm(folder, form, given, signal);
+      form = result.form;
+      if (form.file) await show(form.file);
+      return tellFilled(result);
     },
     async read_video({ url }) {
       const id = videoId(words(url));
@@ -316,7 +347,9 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
       const list = details.list();
       if (list.length === 0) return "Nothing is saved yet. Ask the user for what you need, then offer to save it.";
       step("file", "Looking up your saved details");
-      return list.map(({ label, value }) => `${label}: ${value}`).join("\n");
+      const lines = list.map(({ label, value }) => `${label}: ${value}`);
+      known = [...new Set([...known, ...lines])];
+      return lines.join("\n");
     },
     async save_detail({ label, value }) {
       const item = { label: words(label).trim(), value: words(value).trim() };
@@ -326,7 +359,13 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
       await details.add(item);
       return "Saved.";
     },
-    ask_user: async ({ question }) => `The user answered: ${await ask({ kind: "question", text: words(question) })}`,
+    async ask_user({ question }) {
+      // An answer would be kept with the job, where a secret doesn't belong.
+      if (isPrivateField({ type: "text", label: words(question) })) return "Not asked: never ask for passwords, card, account or ID numbers. The user fills those in themselves. Ask only for the rest, or go on without it.";
+      const answer = await ask({ kind: "question", text: words(question) });
+      known = [...known, `Asked “${words(question)}”, they answered: ${answer}`];
+      return `The user answered: ${answer}`;
+    },
     async hand_over({ what }) {
       const page = await getSurface();
       await page.handOver(true);
@@ -380,7 +419,7 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
     step("crew", round === 1 ? "Having the work checked" : "Having it checked again");
     show({ state: "checking", round, doing: round === 1 ? "Reading what you asked for" : "Looking at what was put right" });
     const found = await checkWork({
-      said: request(), task, plan, summary: result.summary, details: result.details, files: result.files, opened: ownList(), pages: shownPages, done: log, helpers, refused,
+      said: request(), task, plan, summary: result.summary, details: result.details, files: result.files, opened: ownList(), pages: shownPages, done: log, helpers, refused, known,
       earlier: before?.points.map(({ what }) => what) ?? [], ways: ways.map((way) => way.text),
     }, { folder, workPlace: workPath(folder), language, library, onDoing: (doing) => show({ doing }), onTokens: report.used, think })
       .catch((cause: Error) => { signal.throwIfAborted(); console.warn("The work could not be checked:", cause.message); return null; });
@@ -393,7 +432,8 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
 
   /** Only work with the user's own files that a second agent found right is worth learning from. */
   async function passOnLesson({ files }: Result) {
-    if (!onLesson || !isOwnWork || files.length === 0 || did.length === 0 || lastCheck?.state !== "passed") return;
+    // Forms have instructions of their own, and one form says nothing about the next.
+    if (!onLesson || form || !isOwnWork || files.length === 0 || did.length === 0 || lastCheck?.state !== "passed") return;
     const names = [...new Set([...written, ...did.flatMap(({ command }) => command.match(OWN_SCRIPT) ?? [])].filter((path) => path.startsWith(".scripts/")))];
     const scripts = await Promise.all(names.slice(-MAX_SCRIPTS).map(async (path) => ({ name: path.replace(".scripts/", ""), content: await readText(folder, path, signal) ?? "" })));
     onLesson({

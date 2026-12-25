@@ -32,8 +32,13 @@ const COUNTED = [["done", "Done"], ["waiting", "Need the user"], ["failed", "Cou
 const factsOf = (all: readonly Task[], news: readonly Task[]) => [
   // Only what there is, or it says out loud that nothing else is needed.
   [`Jobs in all: ${all.length}.`, ...COUNTED.map(([status, words]) => [words, count(all, status)] as const).filter(([, number]) => number > 0).map(([words, number]) => `${words}: ${number}.`)].join(" "),
-  ...news.map(({ title, status, question, result, putOffDays }) => `- ${title}: ${status}. ${question ? `Asks: ${question.text}` : result?.summary ?? ""}${putOffDays > 0 ? ` They had put it off for ${putOffDays} days.` : ""}${result?.yourStep ? ` Left for them, ${result.yourStep.minutes} min: ${result.yourStep.text}` : ""}`),
+  ...news.map(({ title, status, question, result, putOffDays }) => `- ${title}: ${status}. ${question ? `Asks: ${question.text}` : result?.summary ?? ""}${putOffDays > 0 ? ` The user had put it off for ${putOffDays} days.` : ""}${result?.yourStep ? ` The user still has to do this, about ${result.yourStep.minutes} minutes: ${result.yourStep.text}` : ""}`),
 ].join("\n");
+
+/** Longer than anyone wants to listen to, or the notes themselves instead of words to a person. */
+const LONGEST_SPOKEN = 260;
+export const isReadOut = (line: string) => line.length > LONGEST_SPOKEN || /\b(the user|jobs in all|need the user)\b/i.test(line);
+const OWN_WORDS = 'Those are only notes. Tell the person themselves, with "you", in at most two short sentences: what is done, and the one thing left to do.';
 
 /** The model sometimes forgets the script, and Bulbul can't read the line then, so it is asked once more. */
 async function writeLine(prompt: string, facts: string, language: Language): Promise<string> {
@@ -51,9 +56,15 @@ export async function forSpeaking(line: string, language: Language): Promise<str
   return writeLine(`Rewrite the line so it can be read out loud. ${spokenRules(language)} ${NO_SYMBOLS} Keep its meaning and add nothing.${language === "Hinglish" ? ' Example: "Email draft open karo" becomes "Email का draft खोल लो".' : ""}`, line, language);
 }
 
+/** Turns notes into something a friend would say. If the notes themselves come back, it is asked once more. */
+async function sayFrom(prompt: string, notes: string, language: Language): Promise<string> {
+  const line = await writeLine(prompt, notes, language);
+  return isReadOut(line) ? writeLine(prompt, `${notes}\n\n${OWN_WORDS}`, language) : line;
+}
+
 /** Puts how it went into words. The counts come from the tasks themselves, not from the model. */
 export async function composeLine(all: readonly Task[], news: readonly Task[], language: Language): Promise<string> {
-  return writeLine(report(language), factsOf(all, news), language);
+  return sayFrom(report(language), factsOf(all, news), language);
 }
 
 const nudge = (language: Language) => `You are the voice of Kitefall. The hard part of these jobs is done, and only small steps are left for the user. Nudge them like a kind friend to do just the first one now.
@@ -63,7 +74,7 @@ Today is ${new Date().toDateString()}`;
 /** One small push towards the first thing on the list, not a reading of the whole list. */
 export async function composeReminder(open: readonly Task[], language: Language): Promise<string> {
   const facts = open.map(({ title, due, question, result }) => `- ${title}: ${question ? `waiting for their answer: ${question.text}` : `${result?.yourStep?.text} (${result?.yourStep?.minutes} min)`}${due ? `, last date ${due}` : ""}`).join("\n");
-  return writeLine(nudge(language), `${open.length} left:\n${facts}`, language);
+  return sayFrom(nudge(language), `${open.length} left:\n${facts}`, language);
 }
 
 /** Reads a line out with Bulbul, in the voice for its language, and returns the recording. */

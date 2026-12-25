@@ -5,7 +5,7 @@ import type { Ring } from "../src/ring.ts";
 import { createTasks } from "../src/tasks.ts";
 import type { Incoming } from "../src/twilio.ts";
 
-const ring: Ring = { language: "English", id: "r", title: "Mumma ko call", details: "", person: "Mumma", at: Date.now(), mood: "asking", isListening: false, number: null, message: "", round: 0, moment: null, moves: [], putOffDays: 0 };
+const ring: Ring = { language: "English", id: "r", title: "Mumma ko call", details: "", person: "Mumma", at: Date.now(), mood: "asking", isListening: false, number: null, message: "", round: 0, moment: null, step: null, moves: [], putOffDays: 0 };
 
 test("a WhatsApp reply answers the reminder that is open, and anything else is a job", async () => {
   const sent: string[] = [];

@@ -9,7 +9,7 @@ import { findNumber, readNumber, spokenQuestion, writtenQuestion } from "../src/
 import { type Routine, openRoutines } from "../src/routines.ts";
 
 const MINUTE = 60_000;
-const mumma: Routine = { id: "00000000-0000-4000-8000-000000000001", language: "Hinglish", title: "Mumma ko call", details: "Diwali ke baare mein", when: "2999-01-01T20:00:00", said: "", from: "laptop", isOnce: true, reminder: { person: "Mumma", isExact: false }, moment: null, addedAt: 0, putOffDays: 0, moves: [] };
+const mumma: Routine = { id: "00000000-0000-4000-8000-000000000001", language: "Hinglish", title: "Mumma ko call", details: "Diwali ke baare mein", when: "2999-01-01T20:00:00", said: "", from: "laptop", isOnce: true, reminder: { person: "Mumma", isExact: false }, moment: null, step: null, addedAt: 0, putOffDays: 0, moves: [] };
 const water: Routine = { ...mumma, id: "00000000-0000-4000-8000-000000000002", title: "Paani peena", reminder: { person: "", isExact: false } };
 
 function setUp() {
@@ -177,4 +177,17 @@ test("a plan for a moment survives a restart, has no clock, and is reached by it
   assert.deepEqual(again.list(), []);
   await new Promise((done) => setTimeout(done, 80));
   await rm(folder, { recursive: true });
+});
+
+test("ticking the step while it is being asked about closes it once, and the next one stays", async () => {
+  const { ringer, log } = setUp();
+  const step = { ...water, step: { taskId: "bill", lastDate: "2999-01-01" } };
+  ringer.add(step, 0);
+  ringer.add(mumma, 0);
+  // What the job list does when the step is ticked.
+  ringer.drop(step.id);
+  assert.equal(ringer.get()?.title, mumma.title);
+  await ringer.answer({ kind: "done" });
+  assert.equal(ringer.get(), null);
+  assert.equal(log.filter((line) => line.startsWith("settle")).length, 1);
 });

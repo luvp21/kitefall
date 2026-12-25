@@ -13,7 +13,7 @@ export const SNOOZE_MINUTES = 10;
 
 /** asking: now or later? calling: the number is ready to dial. message: the text is ready to send. checking: did it work out? */
 export type Mood = "asking" | "calling" | "writing" | "message" | "checking";
-export type Ring = { language: Language; id: string; title: string; details: string; person: string; at: number; mood: Mood; isListening: boolean; number: string | null; message: string; round: number; /** What just happened, if it waited for that and not for a time. */ moment: Moment | null; moves: Move[]; /** How long it has been put off by now. */ putOffDays: number };
+export type Ring = { language: Language; id: string; title: string; details: string; person: string; at: number; mood: Mood; isListening: boolean; number: string | null; message: string; round: number; /** What just happened, if it waited for that and not for a time. */ moment: Moment | null; /** Set when it is the last step of a finished job. */ step: Routine["step"]; moves: Move[]; /** How long it has been put off by now. */ putOffDays: number };
 type Options = {
   /** Shows and says the question wherever the user is. */
   ask: (ring: Ring) => void;
@@ -81,9 +81,9 @@ export function createRinger({ ask, quiet, numberOf, write, begin, handOver, lea
 
   return {
     get: () => ring,
-    add({ id, title, details, reminder, language, moment, moves, putOffDays, addedAt }: Routine, at: number) {
+    add({ id, title, details, reminder, language, moment, step, moves, putOffDays, addedAt }: Routine, at: number) {
       const waited = addedAt > 0 ? Math.max(0, Math.floor((now() - addedAt) / DAY_MS)) : 0;
-      queue({ id, language, title, details, person: reminder?.person ?? "", at, mood: "asking", isListening: false, number: null, message: "", round: 0, moment, moves, putOffDays: putOffDays > 0 || moment ? putOffDays + waited : 0 });
+      queue({ id, language, title, details, person: reminder?.person ?? "", at, mood: "asking", isListening: false, number: null, message: "", round: 0, moment, step, moves, putOffDays: putOffDays > 0 || moment ? putOffDays + waited : 0 });
     },
     /** What the user picked, by button, voice, pop-up or WhatsApp. Returns false if nothing is being asked. */
     async answer({ kind, minutes = SNOOZE_MINUTES }: Heard): Promise<boolean> {
@@ -97,7 +97,13 @@ export function createRinger({ ask, quiet, numberOf, write, begin, handOver, lea
       else if (kind === "going" && ring.moment && !ring.person) { const started = ring; settle(ring.id); close(); begin(started); }
       else if (kind === "going") rest(CHECK_BACK_MS / MINUTE, "checking");
       else if (kind === "do_it") { handOver(ring); settle(ring.id); close(); }
-      else if (kind === "done" || kind === "skip") { if (kind === "done") onDone(ring); settle(ring.id); close(); }
+      else if (kind === "done" || kind === "skip") {
+        const { id } = ring;
+        if (kind === "done") onDone(ring);
+        settle(id);
+        // Ticking its step may have closed it already, and brought up the next one.
+        if ((ring as Ring | null)?.id === id) close();
+      }
       else return false;
       return true;
     },

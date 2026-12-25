@@ -10,6 +10,8 @@ const LONGEST_MS = 4 * 60_000;
 const ATTEMPTS = 3;
 const MAX_WAIT_S = 20;
 const OVER = ["completed", "partially_completed", "failed", "rejected", "cancelled"];
+/** What it writes for a picture or an empty box. */
+const NO_TEXT = "<no_text>";
 export const UNREAD = "(this page could not be read)";
 
 /** The languages it reads, by the name the agent uses for them. */
@@ -74,5 +76,5 @@ export async function readScan({ data, type, script, writing }: Scan, signal: Ab
   if (!status.endsWith("completed")) throw new Error("Sarvam could not read that document");
   const { documents } = results.parse(await ask(`/${id}/results`, {}, signal));
   return documents.flatMap(({ pages }) => (pages ?? []).toSorted((a, b) => a.page_num - b.page_num)).map(({ blocks }) =>
-    (blocks ?? []).toSorted((a, b) => (a.reading_order ?? 0) - (b.reading_order ?? 0)).map(({ text }) => asRows(text ?? "")).filter(Boolean).join("\n\n") || UNREAD);
+    (blocks ?? []).toSorted((a, b) => (a.reading_order ?? 0) - (b.reading_order ?? 0)).map(({ text }) => asRows((text ?? "").replaceAll(NO_TEXT, ""))).filter(Boolean).join("\n\n") || UNREAD);
 }

@@ -2,7 +2,7 @@ import { Bell, Check, Mic, X } from "lucide-react";
 import qrcode from "qrcode-generator";
 import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { useNow } from "./agent";
-import { clock } from "./format";
+import { clock, dueIn } from "./format";
 import type { Ring } from "./types";
 
 const SNOOZE = 10;
@@ -58,7 +58,7 @@ const headingOf = ({ mood, person, title }: Ring) => {
 
 /** A reminder that is due, with the next move ready to make. */
 export function RingCard({ ring, act }: Props) {
-  const { id, mood, person, title, at, number, isListening, moment, moves: [step] } = ring;
+  const { id, mood, person, title, at, number, isListening, moment, details, step, moves: [first] } = ring;
   const now = useNow(true);
   const pick = (kind: string, minutes?: number) => () => act("/api/ring", { id, kind, minutes });
   const left = at - now;
@@ -69,7 +69,8 @@ export function RingCard({ ring, act }: Props) {
       <div className="words">
         <h2 role="status">{headingOf(ring)}</h2>
         {person && mood === "asking" && <p>{title}</p>}
-        {step && !person && mood === "asking" && <p className="first"><b>{step.text}</b>The first step, about {step.minutes} min</p>}
+        {step && mood === "asking" && <p>{dueIn(step.lastDate, now)}. {details}</p>}
+        {first && !person && mood === "asking" && <p className="first"><b>{first.text}</b>The first step, about {first.minutes} min</p>}
         {canScan && <p>Scan with your phone and it dials <a href={`tel:${number}`}>{number}</a>.</p>}
         {mood === "calling" && !number && <><p>What’s {person}’s number? You only say it once.</p><NumberForm ring={ring} act={act} /></>}
         {mood === "writing" && <p>Writing it…</p>}

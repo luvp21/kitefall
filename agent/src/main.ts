@@ -11,6 +11,7 @@ import { isOnlyWays, openWays } from "./ways.ts";
 import { createBridge } from "./handed-tab.ts";
 import { keepGoing } from "./focus.ts";
 import { openHistory } from "./history.ts";
+import { planLastDates } from "./last-dates.ts";
 import { listen } from "./listen.ts";
 import { BUILT_IN_SKILLS, HOME as home, OWN_SKILLS } from "./paths.ts";
 import { type Language, inWords, languageOf } from "./language.ts";
@@ -111,10 +112,16 @@ const tasks = createTasks(
     openTabs: async (urls) => { if (tandem.isHolding()) return false; await openInOrder(task.id, urls); return true; },
     openSurface: async () => (task.tab ? bridge.controlTab(task.tab, signal) : openWindowFor(task)),
   }).finally(() => keepLastPicture(task.id)),
-  (list) => { history.save(list); control.showTasks(list); phone?.review(list); tellIfSettled(list); tellIfCut(list); if (isTickedElsewhere(list)) lift.stop(); },
+  (list) => { history.save(list); control.showTasks(list); phone?.review(list); tellIfSettled(list); tellIfCut(list); keepLastDates(list); if (isTickedElsewhere(list)) lift.stop(); },
   history.past,
 );
 const routines = await openRoutines(join(home, "later.json"), ({ title, details, said, from, isOnce, language }) => tasks.add([{ title, details }], { said, from, isRoutine: !isOnce, language }), (item, at) => ringer.add(item, at), (list) => control.showLater(list));
+/** A step with a last date comes back by itself before that date, until it is ticked. */
+function keepLastDates(list: readonly Task[]) {
+  const { add, remove } = planLastDates(list, routines.list());
+  for (const id of remove) { routines.remove(id); ringer.drop(id); }
+  for (const item of add) routines.add(item);
+}
 const moments = watchMoments({ list: routines.list, idleMs, onMoment: ({ id }) => routines.reach(id) });
 const clockWords = new Intl.DateTimeFormat("en-IN", { weekday: "short", hour: "numeric", minute: "2-digit" });
 
@@ -288,9 +295,10 @@ const ringer = createRinger({
     lift.start(`${title}\n${about}`, id, language, moves).catch(logLift);
   },
   handOver: ({ title, details: about, language }) => tasks.add([{ title, details: about }], { said: title, language }),
-  leave: ({ title, putOffDays }) => { tasks.leave({ title, details: title, putOffDays }); },
+  // The last step of a job is on their list already.
+  leave: ({ title, putOffDays, step }) => { if (!step) tasks.leave({ title, details: title, putOffDays }); },
   // A daily medicine is a habit and not something that was put off.
-  onDone: ({ id, title, putOffDays }) => { if (routines.list().find((item) => item.id === id)?.isOnce) tasks.keepDone(title, putOffDays); },
+  onDone: ({ id, title, putOffDays, step }) => { if (step) tasks.tickStep(step.taskId, true); else if (routines.list().find((item) => item.id === id)?.isOnce) tasks.keepDone(title, putOffDays); },
   onChange: (state) => control.showRing(state),
 });
 /** Says the question and listens once. A muted Kitefall does neither, and an unclear answer changes nothing. */
@@ -363,7 +371,7 @@ function showCuts(kites: Kite[]) {
 }
 const readMachine = watchMachine();
 const control = await createControl({
-  give: (text, isSpoken, files) => give(text, isSpoken, "laptop", files), attach: (name, data) => keepAttached(folder, name, data), later: { list: routines.list, remove: (id) => { routines.remove(id); ringer.drop(id); } }, page: history.page,
+  give: (text, isSpoken, files) => give(text, isSpoken, "laptop", files), attach: (name, data) => keepAttached(folder, name, data), later: { list: routines.list, remove: (id) => { const step = routines.list().find((item) => item.id === id)?.step; routines.remove(id); ringer.drop(id); if (step) tasks.stopReminding(step.taskId); } }, page: history.page,
   moments, port, tasks, bridge, machine: async () => ({ ...await readMachine(), canRunCommands, system: SYSTEM }),
   mine: details, tell: tellTask,
   learned: { list: async () => ({ ways: ways.list(), knowHow: await knowHow.list() }), settle: learning.settle, forgetWay: ways.forget, forgetKnowHow: knowHow.forget },
@@ -432,6 +440,7 @@ await control.start();
 void takeShots();
 phone?.start();
 routines.start();
+keepLastDates(tasks.list());
 for (const task of tasks.list()) if (task.wasCutOff && canCarryOn(task) && Date.now() - (task.endedAt ?? 0) < CARRIES_ON_WITHIN_MS) tasks.carryOn(task.id);
 console.log(`Kitefall is ready: http://127.0.0.1:${port}\nWork folder: ${folder}\nWhatsApp: ${phone ? "connected to your number" : "not set up"}\nSkills: ${(await loadSkills()).map(({ name }) => name).join(", ") || "none"}\nPlugins: ${plugins.names.join(", ") || "none"}`);
 if (!canRunCommands) console.warn(isMac ? "The macOS sandbox did not start, so commands and files won't work." : "Ubuntu is blocking the sandbox, so commands and files won't work yet. See “Allow the sandbox” in agent/README.md.");

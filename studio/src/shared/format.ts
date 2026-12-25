@@ -40,6 +40,8 @@ export function putOff(days: number): string {
   if (days >= 14) return plural(Math.round(days / 7), "week");
   return plural(days, "day");
 }
+/** Whether there is still a morning left before the day in front of it. */
+export const canRemind = (lastDate: string | null, now = Date.now()) => lastDate !== null && Date.parse(`${lastDate}T00:00`) - startOfDay(now) >= 2 * DAY_MS;
 /** How near the last date is. Null once it no longer matters. */
 export function dueIn(due: string | null, now = Date.now()): string | null {
   if (!due) return null;
