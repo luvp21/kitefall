@@ -1,7 +1,14 @@
 export type StepKind = "search" | "web" | "press" | "type" | "command" | "file" | "skill" | "plugin";
 export type Later = { id: string; title: string; details: string; isOnce: boolean; next: number | null };
-export type Given = { added: number; later: string[]; isMummy: boolean };
-export type Sitting = { goal: string; taskId: string | null; endsAt: number; mood: "watching" | "speaking" | "listening" | "resting"; level: number; caught: number; line: string; heard: string; restUntil: number | null };
+export type Given = { added: number; later: string[]; isLift: boolean };
+/** The user and Kitefall working side by side. Questions wait for the break. */
+export type Tandem = { phase: "focus" | "break" | "over"; minutes: number; startedAt: number; endsAt: number; yours: { taskId: string; title: string } | null };
+/** Work that was only ever the user's own. Kitefall just keeps it on the list. */
+export const isLeftToUser = ({ status, startedAt }: Task) => status === "done" && startedAt === null;
+/** Everything Kitefall moved while they worked together. */
+export const workedOn = (tasks: readonly Task[], since: number) => tasks.filter((task) => !isLeftToUser(task) && (!isOver(task) || (task.endedAt ?? 0) >= since));
+/** Getting started on something, one tiny move at a time. */
+export type Lift = { goal: string; taskId: string | null; startedAt: number; endedAt: number | null; moves: { text: string; say: string; minutes: number }[]; at: number; mood: "thinking" | "going" | "speaking" | "listening" | "resting" | "over"; line: string; heard: string; restUntil: number | null };
 export type Step = { kind: StepKind; text: string; detail?: string; at: number };
 export type Change = { path: string; isNew: boolean; added: number; removed: number; lines: { mark: "same" | "added" | "removed" | "gap"; number: number | null; text: string }[] };
 export type Checks = { passed: number; failed: number; tests: { name: string; isPassed: boolean }[] };

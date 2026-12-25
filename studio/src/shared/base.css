@@ -57,8 +57,8 @@ button, input, textarea { font: inherit; color: inherit; }
 .last-step > [role]::after { content: ""; position: absolute; inset: -11px; }
 .last-step > [role]:hover { color: var(--kite); }
 .last-step > div { flex: 1; min-width: 0; }
-.call-mummy { flex: none; align-self: center; height: 32px; padding: 0 14px; border: 0; border-radius: 16px; background: #fff; color: #8f2b0c; font: inherit; font-weight: 500; cursor: pointer; transition: background-color var(--quick); }
-.call-mummy:hover { background: rgb(255 255 255 / .6); }
+.get-started { flex: none; align-self: center; height: 32px; padding: 0 14px; border: 0; border-radius: 16px; background: #fff; color: #8f2b0c; font: inherit; font-weight: 500; cursor: pointer; transition: background-color var(--quick); }
+.get-started:hover { background: rgb(255 255 255 / .6); }
 .last-step b { font-weight: 500; color: #8f2b0c; }
 .last-step p, .window footer .last-step p { display: block; padding: 0; margin: 0; overflow: visible; overflow-wrap: anywhere; }
 .last-step[data-done="true"] { background: var(--done-soft); }

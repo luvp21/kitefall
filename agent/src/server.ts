@@ -5,7 +5,8 @@ import { type Bridge, type Order, extensionId, handedTab } from "./handed-tab.ts
 import { listen } from "./listen.ts";
 import type { Health } from "./machine.ts";
 import { type Details, canKeep, details } from "./details.ts";
-import type { Site, Sitting } from "./mummy.ts";
+import type { Lift } from "./lift.ts";
+import type { Tandem } from "./tandem.ts";
 import { type Settings, settingsUpdate } from "./settings.ts";
 import type { Upcoming } from "./routines.ts";
 import { type Task, type Tasks, isOver } from "./tasks.ts";
@@ -19,14 +20,14 @@ const TYPES: Record<string, string> = { js: "text/javascript", css: "text/css", 
 const PAGE_RULES = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 const audioType = /^audio\/(webm|ogg|mp4|mpeg|wav)/;
 const TITLE_LENGTH = 48;
-const messageBody = z.object({ text: z.string().trim().min(1).max(8000), isSpoken: z.boolean().default(false), tab: handedTab.nullish() });
+const messageBody = z.object({ text: z.string().trim().min(1).max(8000), isSpoken: z.boolean().default(false), minutes: z.number().int().min(1).max(90).nullish(), tab: handedTab.nullish() });
 const panelBody = z.object({ panel: z.string().min(1).max(40) });
 const tabReply = z.object({ id: z.string(), value: z.unknown().optional(), problem: z.string().max(500).optional() });
 const answerBody = z.object({ id: z.string(), answer: z.string().trim().min(1).max(4000) });
 const stepBody = z.object({ id: z.string(), isDone: z.boolean() });
 const detailsBody = z.object({ details });
-const sitBody = z.object({ id: z.string().nullish(), isOn: z.boolean() });
-const siteBody = z.object({ site: z.object({ site: z.string().max(100), title: z.string().max(300) }).nullable() });
+const tandemBody = z.object({ order: z.enum(["again", "break", "stop"]) });
+const liftBody = z.discriminatedUnion("order", [z.object({ order: z.literal("start"), id: z.string() }), z.object({ order: z.enum(["done", "ask", "stop"]) }), z.object({ order: z.literal("answer"), text: z.string().trim().min(1).max(500) })]);
 const idBody = z.object({ id: z.string() });
 const idsBody = z.object({ ids: z.array(z.string()).max(1000) });
 const fileBody = z.object({ id: z.string(), file: z.string().min(1).max(500) });
@@ -61,15 +62,16 @@ async function readJson<T>(request: IncomingMessage, schema: z.ZodType<T, unknow
 }
 
 /** The names of the jobs found in a message: the ones that started, and the ones kept for later. */
-export type Given = { now: string[]; later: string[]; isMummy?: boolean };
-type Sitter = { get: () => Sitting | null; sit: (taskId: string | null) => void; stop: () => void; see: (site: Site | null) => void };
+export type Given = { now: string[]; later: string[]; isLift?: boolean };
+type Pair = { get: () => Tandem | null; start: (text: string, minutes: number) => Promise<Given>; again: () => void; break: () => void; stop: () => void };
+type Lifter = { get: () => Lift | null; start: (taskId: string) => void; done: () => void; ask: () => void; answer: (text: string) => void; stop: () => void };
 type Options = {
   give: (text: string, isSpoken: boolean) => Promise<Given>; later: { list: () => Upcoming[]; remove: (id: string) => void }; page: (id: string, number: number) => Promise<Buffer | null>;
-  port: number; tasks: Tasks; bridge: Bridge; machine: () => Promise<Health>; settings: { get: () => Settings; set: (update: Partial<Settings>) => Promise<Settings> }; mine: Details; mummy: Sitter; shot: (id: string) => Promise<Buffer | null>; showFile: (file: string) => Promise<boolean>;
+  port: number; tasks: Tasks; bridge: Bridge; machine: () => Promise<Health>; settings: { get: () => Settings; set: (update: Partial<Settings>) => Promise<Settings> }; mine: Details; lift: Lifter; tandem: Pair; shot: (id: string) => Promise<Buffer | null>; showFile: (file: string) => Promise<boolean>;
 };
 
 /** The control page. Only this laptop can open it, and only this page and our own extension can give orders. */
-export async function createControl({ give, later, page, port, tasks, bridge, machine, settings, mine, mummy, shot, showFile }: Options) {
+export async function createControl({ give, later, page, port, tasks, bridge, machine, settings, mine, lift, tandem, shot, showFile }: Options) {
   const extension = `chrome-extension://${await extensionId()}`;
   const panels = new Map<string, ServerResponse>();
   /** Chrome doesn't say who opens a live connection, so a panel first proves who it is and gets a ticket. */
@@ -80,13 +82,13 @@ export async function createControl({ give, later, page, port, tasks, bridge, ma
 
   const orders: Record<string, (request: IncomingMessage) => Promise<unknown>> = {
     "/api/tasks": async (request) => {
-      const { text, isSpoken, tab } = await readJson(request, messageBody);
+      const { text, isSpoken, tab, minutes } = await readJson(request, messageBody);
       if (tab) {
         if (request.headers.origin !== extension) throw new BadRequest("Only the extension can hand over a tab");
         return { added: tasks.add([{ title: text.length > TITLE_LENGTH ? `${text.slice(0, TITLE_LENGTH)}…` : text, details: text }], { said: text, tab, isSpoken }).length, later: [] };
       }
-      const { now, later: kept, isMummy = false } = await give(text, isSpoken);
-      return { added: now.length, later: kept, isMummy };
+      const { now, later: kept, isLift = false } = await (minutes ? tandem.start(text, minutes) : give(text, isSpoken));
+      return { added: now.length, later: kept, isLift };
     },
     "/api/listen": async (request) => {
       const type = audioType.exec(request.headers["content-type"] ?? "")?.[0];
@@ -107,10 +109,12 @@ export async function createControl({ give, later, page, port, tasks, bridge, ma
     "/api/answer": async (request) => { const { id, answer } = await readJson(request, answerBody); return { ok: tasks.answer(id, answer) }; },
     "/api/settings": async (request) => { tell("settings", await settings.set(await readJson(request, settingsUpdate))); return { ok: true }; },
     "/api/step": async (request) => { const { id, isDone } = await readJson(request, stepBody); return { ok: tasks.tickStep(id, isDone) }; },
-    "/api/mummy": async (request) => { const { id, isOn } = await readJson(request, sitBody); if (isOn) mummy.sit(id ?? null); else mummy.stop(); return { ok: true }; },
-    "/api/seen": async (request) => {
-      if (request.headers.origin !== extension) throw new BadRequest("Only the extension can say which page is open");
-      mummy.see((await readJson(request, siteBody)).site);
+    "/api/tandem": async (request) => { tandem[(await readJson(request, tandemBody)).order](); return { ok: true }; },
+    "/api/lift": async (request) => {
+      const given = await readJson(request, liftBody);
+      if (given.order === "start") lift.start(given.id);
+      else if (given.order === "answer") lift.answer(given.text);
+      else lift[given.order]();
       return { ok: true };
     },
     "/api/details": async (request) => {
@@ -147,7 +151,8 @@ export async function createControl({ give, later, page, port, tasks, bridge, ma
       response.write(`event: tasks\ndata: ${JSON.stringify(brief(tasks.list()))}\n\n`);
       response.write(`event: settings\ndata: ${JSON.stringify(settings.get())}\n\n`);
       response.write(`event: later\ndata: ${JSON.stringify(later.list())}\n\n`);
-      response.write(`event: mummy\ndata: ${JSON.stringify(mummy.get())}\n\n`);
+      response.write(`event: lift\ndata: ${JSON.stringify(lift.get())}\n\n`);
+      response.write(`event: tandem\ndata: ${JSON.stringify(tandem.get())}\n\n`);
       watchers.add(response);
       if (panel) panels.set(panel, response);
       request.on("close", () => {
@@ -162,7 +167,6 @@ export async function createControl({ give, later, page, port, tasks, bridge, ma
       else response.writeHead(204).end();
       return;
     }
-    if (request.method === "GET" && pathname === "/api/mummy") { json(200, { isOn: mummy.get() !== null }); return; }
     if (request.method === "GET" && pathname === "/api/details") { json(200, mine.list()); return; }
     if (request.method === "GET" && pathname === "/api/page") {
       const picture = await page(searchParams.get("id") ?? "", Number(searchParams.get("n")));
@@ -209,7 +213,8 @@ export async function createControl({ give, later, page, port, tasks, bridge, ma
     },
     showTasks: (list: readonly Task[]) => tell("tasks", brief(list)),
     showLater: (list: readonly Upcoming[]) => tell("later", list),
-    showMummy: (sitting: Sitting | null) => tell("mummy", sitting),
+    showTandem: (state: Tandem | null) => tell("tandem", state),
+    showLift: (state: Lift | null) => tell("lift", state),
     /** Shows what is being said out loud. */
     showSaid: (line: string) => tell("said", { line }),
     stop: () => { clearInterval(pulse); server.close(); server.closeAllConnections(); },

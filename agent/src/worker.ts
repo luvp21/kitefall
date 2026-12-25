@@ -24,7 +24,8 @@ const MAX_PAGES_AT_ONCE = 5;
 const ENOUGH_LOOKUPS = 4;
 const MAX_LOOKUPS = 9;
 
-export type Question = { kind: "approve" | "question" | "takeover"; text: string; detail?: string };
+/** `canSkip` marks tidying up, which can be left undone. */
+export type Question = { kind: "approve" | "question" | "takeover"; text: string; detail?: string; canSkip?: boolean };
 export type Reporter = {
   step: (kind: StepKind, text: string, detail?: string) => void;
   /** Puts a file change, a test result or a command's output where the user can see it. */
@@ -65,7 +66,7 @@ export async function doTask(task: string, { folder, canRunCommands, isHandedOve
   let ownFiles: ReadonlySet<string> = new Set();
   let surface: Surface | null = null;
   const getSurface = async () => (surface ??= await openSurface());
-  const isApproved = async (what: string, detail?: string) => (await report.ask({ kind: "approve", text: what, ...(detail ? { detail } : {}) })) === "yes";
+  const isApproved = async (what: string, detail?: string, canSkip = false) => (await report.ask({ kind: "approve", text: what, ...(detail ? { detail } : {}), ...(canSkip ? { canSkip } : {}) })) === "yes";
   const elementNumber = (value: unknown) => { if (typeof value !== "number" || !Number.isInteger(value)) throw new Error("Give the element's number"); return value; };
 
   async function press(action: "click" | "enter", element: unknown): Promise<string> {
@@ -152,7 +153,7 @@ export async function doTask(task: string, { folder, canRunCommands, isHandedOve
     },
     async run_command({ command, purpose }) {
       const line = words(command);
-      if (deletesFiles(line) && !isOwnCleanup(line, ownFiles) && !(await isApproved(describeDelete(line), line))) return REFUSED;
+      if (deletesFiles(line) && !isOwnCleanup(line, ownFiles) && !(await isApproved(describeDelete(line), line, true))) return REFUSED;
       report.step("command", short(words(purpose).trim() || "Running a command", 60), short(line, 1000));
       let shownAt = 0;
       const onOutput = (soFar: string) => {

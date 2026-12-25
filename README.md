@@ -4,6 +4,9 @@ Let go of everything you've been putting off. Say it once, in Hindi, Hinglish or
 once on your own laptop. It asks before anything final. When only you can finish something, it prepares the rest, leaves
 you one small step, and reminds you each evening until it is done.
 
+Can't get going? Work on it together for 25 minutes: Kitefall does the boring jobs, cuts yours into tiny moves, and saves every
+question for the break.
+
 - **`agent/`** runs on your Ubuntu laptop: it splits what you said into jobs, works in Chrome and a sandboxed folder, and keeps
   the history. Start with [its README](agent/README.md).
 - **`studio/`** is the interface: the live board, the task history and the Chrome side panel.

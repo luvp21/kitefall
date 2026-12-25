@@ -69,20 +69,34 @@ Save your name, address and college on the **You** page and forms fill themselve
 only by you, and are sent to Sarvam only for a job that needs them. Contact details and full addresses are never put into a web address or a search. Passwords, cards and ID
 numbers are refused.
 
-### Mummy
+### Work on it together
 
-Say or type *mummy ko bulao*, or press **Call Mummy** next to a step that is left for you. She sits with you for 45 minutes.
+Press **Work on it together**, pick 10, 25 or 50 minutes, and say your whole pile in one go. Kitefall takes the boring jobs and does them side by side. You
+get the one that only you can do, cut into tiny moves.
 
-- If the laptop isn't touched for 3 minutes, or a video or social site stays open for 15 seconds, she asks what you are doing.
-- Answer out loud. Real reasons get a break. Excuses get Sharma ji's child, and she gets louder.
-- Say *mujhse nahi ho raha, tum kar do* and she gives the job to Kitefall. Say *ho gaya* and she ticks the step.
-- If nobody answers three times, she waits until you are back.
+- **While you work, nothing interrupts you.** Jobs don't stop at their first question: they do everything else, then ask once at the end. Those
+  questions, and every yes, are saved for the break, on the board and on WhatsApp.
+- **The break is when you decide.** After the time is up, or as soon as both sides are finished, you get five minutes to say yes or no.
+- **At the end** you see how many jobs came off your pile and how long they had been put off. What you didn't finish stays on your list.
 
-The microphone is on only right after she asks, with "Listening" on the board, for 15 seconds at most. A silent room is never sent anywhere, and
-muting Kitefall or sending her away turns it off. The extension tells her the page's title only while she is there, only for a short list of sites, and never
-from an incognito window. The title and your answers go to Sarvam. Noticing an idle laptop needs GNOME, Ubuntu's usual desktop.
+It never says yes for you, however long you are busy. A session ends if Kitefall is restarted, but its jobs stay in your history.
 
-To show her to someone, start with `KITEFALL_MUMMY_AFTER=8 npm start` and she loses patience after 8 seconds.
+### Get me started
+
+Starting is the hard part. Press **Get me started** on a step that is left for you, or say what you can't begin: *resume bhejna hai, shuru nahi ho
+raha*. Kitefall cuts it into two to four tiny moves, the first about a minute long, and stays with you by voice. Your kite climbs with each one.
+
+Stuck? Press **I'm stuck** and say why, or tap a reason:
+
+- Too big, unclear, awkward or boring: the move is replaced by a smaller one, with the exact words if you need them.
+- *Tum kar do*: Kitefall takes the job, and still asks before anything final.
+- Not now: it goes quiet and brings the move back later.
+
+If the laptop is quiet for longer than the move should take, it asks once what is in the way, then waits for you. It never scolds, counts slips or looks at
+which websites you open.
+
+The microphone is on only while the board asks "What's in the way?", for 15 seconds at most. A silent room is never sent anywhere, and muting Kitefall keeps
+the microphone off. Your answer goes to Sarvam. Noticing a quiet laptop needs GNOME, Ubuntu's usual desktop.
 
 ### Do it later, or every day
 

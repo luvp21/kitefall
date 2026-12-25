@@ -3,7 +3,7 @@ import { putOff } from "./format";
 import type { Task } from "./types";
 
 /** The one small thing Kitefall couldn't do itself. Ticking it is what really finishes the job. */
-export function YourStep({ task, onTick, onMummy, hasTitle = false }: { task: Task; onTick: (isDone: boolean) => void; onMummy?: () => void; hasTitle?: boolean }) {
+export function YourStep({ task, onTick, onStart, hasTitle = false }: { task: Task; onTick: (isDone: boolean) => void; onStart?: () => void; hasTitle?: boolean }) {
   const step = task.result?.yourStep;
   if (!step) return null;
   const isDone = task.stepDoneAt !== null;
@@ -15,7 +15,7 @@ export function YourStep({ task, onTick, onMummy, hasTitle = false }: { task: Ta
         <p>{step.text}</p>
         {hasTitle && <span className="muted">{step.minutes} min{task.putOffDays > 0 && `, put off ${putOff(task.putOffDays)}`}</span>}
       </div>
-      {onMummy && !isDone && <button className="call-mummy" type="button" onClick={onMummy}>Call Mummy</button>}
+      {onStart && !isDone && <button className="get-started" type="button" onClick={onStart}>Get me started</button>}
     </div>
   );
 }

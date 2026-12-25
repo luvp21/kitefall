@@ -6,6 +6,7 @@ import { type Chrome, type Window, openChrome } from "./browser.ts";
 import { createCheckIn, needsUser, openSteps } from "./checkin.ts";
 import { openDetails } from "./details.ts";
 import { createBridge } from "./handed-tab.ts";
+import { keepGoing } from "./focus.ts";
 import { openHistory } from "./history.ts";
 import { listen } from "./listen.ts";
 import { HOME as home } from "./paths.ts";
@@ -13,27 +14,26 @@ import { createPhone } from "./phone.ts";
 import { canSandbox } from "./sandbox.ts";
 import { watchMachine } from "./machine.ts";
 import { type Given, createControl } from "./server.ts";
-import { judge, readCall, scold } from "./mummy-words.ts";
-import { createMummy } from "./mummy.ts";
-import { atVolume, hearAnswer, idleMs } from "./room.ts";
+import { cut, help, readStuck } from "./lift-words.ts";
+import { createLift } from "./lift.ts";
+import { hearAnswer, idleMs } from "./room.ts";
 import { openPlugins } from "./plugins.ts";
 import { openRoutines, readWhen } from "./routines.ts";
 import { openSettings } from "./settings.ts";
 import { watchSettled } from "./settle.ts";
+import { shareOut } from "./share-out.ts";
 import { openShare } from "./share.ts";
 import { loadSkills } from "./skills.ts";
 import { splitTasks } from "./split.ts";
 import { type Source, type Task, createTasks, isOver } from "./tasks.ts";
+import { createTandem } from "./tandem.ts";
 import { openLine, readAccount } from "./twilio.ts";
-import { composeLine, composeReminder, createSpeaker, speak } from "./voice.ts";
+import { composeLine, composeReminder, createSpeaker, forSpeaking, speak } from "./voice.ts";
 import { doTask } from "./worker.ts";
 
 const SHOT_EVERY_MS = 700;
-const MUMMY_VOICE = "roopa_hi_conversational";
-const MUMMY_LOOKS_EVERY_MS = 1000;
-const MUMMY_STAYS_MINUTES = 45;
-/** She starts softly and gets louder. */
-const MUMMY_VOLUME = [0.6, 0.6, 0.8, 1];
+const LIFT_LOOKS_EVERY_MS = 1000;
+const QUIET_SECONDS = 90;
 const { env } = process;
 const port = Number(env.KITEFALL_PORT ?? 4747);
 const allowedLocal = env.KITEFALL_ALLOW_LOCAL?.split(",") ?? [];
@@ -70,13 +70,13 @@ async function openWindowFor({ id, slot }: Task) {
 
 const tasks = createTasks(
   (task, report, signal) => doTask(`${task.title}\n${task.details}`, {
-    folder, canRunCommands, allowedLocal, report, signal, skills, details, isHandedOver: task.tab !== null,
+    folder, canRunCommands, allowedLocal, report: keepGoing(report, tandem.isHolding), signal, skills, details, isHandedOver: task.tab !== null,
     // A page the user handed over is worked on alone, so its text can never reach their other accounts.
     plugins: task.tab ? [] : plugins.tools,
     readPages: async (urls) => (await getChrome()).readPages(urls), savePages: (pages) => history.savePages(task.id, pages),
     openSurface: async () => (task.tab ? bridge.controlTab(task.tab, signal) : openWindowFor(task)),
   }).finally(() => keepLastPicture(task.id)),
-  (list) => { history.save(list); control.showTasks(list); phone?.review(list); tellIfSettled(list); praiseIfDone(list); },
+  (list) => { history.save(list); control.showTasks(list); phone?.review(list); tellIfSettled(list); if (isTickedElsewhere(list)) lift.stop(); },
   history.past,
 );
 const routines = await openRoutines(join(home, "later.json"), ({ title, details, said, from }) => tasks.add([{ title, details }], { said, from }), (list) => control.showLater(list));
@@ -84,28 +84,35 @@ const clockWords = new Intl.DateTimeFormat("en-IN", { weekday: "short", hour: "n
 
 /** Starts what can start now, and keeps the rest for its time. Returns the name of each job. */
 async function give(text: string, isSpoken: boolean, from: Source): Promise<Given> {
-  const call = from === "laptop" ? readCall(text) : null;
-  if (call) { sit(null, call.goal); return { now: [], later: [], isMummy: true }; }
+  const stuck = from === "laptop" ? readStuck(text) : null;
+  if (stuck) { startLift(null, stuck.goal); return { now: [], later: [], isLift: true }; }
+  const { now, later } = await sortOut(text, from);
+  if (now.length > 0) tasks.add(now, { said: text, from, isSpoken });
+  return { now: now.map(({ title }) => title), later };
+}
+
+/** Finds the jobs in a message, and keeps the ones for another time. */
+async function sortOut(text: string, from: Source) {
   const jobs = (await splitTasks(text)).map((job) => ({ ...job, time: readWhen(job) }));
   const now = jobs.filter(({ time }) => !time);
-  if (now.length > 0) tasks.add(now, { said: text, from, isSpoken });
   for (const { title, details, time } of jobs) if (time) routines.add({ title, details, said: text, from, ...time });
   const later = jobs.flatMap(({ title, time }) => {
     if (!time) return [];
     const next = routines.list().find((item) => item.title === title && item.when === time.when)?.next;
     return [`${title} (${next ? clockWords.format(next) : "later"}${time.isOnce ? "" : ", repeats"})`];
   });
-  return { now: now.map(({ title }) => title), later };
+  return { now, later };
 }
 
 const lastPicture = async (id: string) => shots.get(id) ?? history.picture(id);
 const phone = account && createPhone({
-  line: openLine(account), share: await openShare(), tasks: () => tasks, past: history.past, shot: lastPicture, listen,
+  isHolding: () => tandem.isHolding(), line: openLine(account), share: await openShare(), tasks: () => tasks, past: history.past, shot: lastPicture, listen,
   give: async (text, isSpoken) => { const { now, later } = await give(text, isSpoken, "phone"); return [...now, ...later]; },
 });
 
 /** Jobs from the laptop are answered on its speakers. Voice notes from the phone are answered with one. */
 async function tellHowItWent(all: readonly Task[], news: readonly Task[]) {
+  if (tandem.isHolding()) return;
   const { from, isSpoken } = all[0].note;
   const isForPhone = from === "phone";
   if (isForPhone ? !phone || !isSpoken : !settings.get().isVoiceOn) return;
@@ -116,35 +123,64 @@ async function tellHowItWent(all: readonly Task[], news: readonly Task[]) {
 }
 const playLine = (line: string, recording: Buffer) => speaker.play(recording, () => { const { isVoiceOn } = settings.get(); if (isVoiceOn) control.showSaid(line); return isVoiceOn; });
 
-const quickSeconds = Number(env.KITEFALL_MUMMY_AFTER ?? 0);
-const mummy = createMummy({
-  waits: quickSeconds > 0 ? { idleMs: quickSeconds * 1000, siteMs: quickSeconds * 1000, againMs: quickSeconds * 1000 } : { idleMs: 180_000, siteMs: 15_000, againMs: 45_000 },
-  idleMs, scold, judge,
-  async say(line, level) {
+const logLift = (cause: unknown) => console.error("Getting started failed:", cause);
+const lift = createLift({
+  quietMs: Number(env.KITEFALL_QUIET_SECONDS ?? QUIET_SECONDS) * 1000, idleMs, cut, help,
+  async say(line) {
     if (!settings.get().isVoiceOn) return;
-    const recording = atVolume(await speak(line, "wav", MUMMY_VOICE), MUMMY_VOLUME[level]);
-    await speaker.play(recording, () => settings.get().isVoiceOn && mummy.get() !== null);
+    const recording = await speak(await forSpeaking(line), "wav");
+    await speaker.play(recording, () => settings.get().isVoiceOn && lift.get()?.line === line);
   },
-  // When she is muted, the microphone stays off too.
+  hush: speaker.hush,
+  // When Kitefall is muted, the microphone stays off too.
   hear: async (signal) => (settings.get().isVoiceOn ? hearAnswer(signal) : ""),
-  handOver: async (job) => { await give(job, true, "laptop"); },
+  handOver: async (job) => {
+    const mine = tandem.get()?.yours;
+    tandem.giveAway();
+    await give(job, true, "laptop");
+    if (mine) tasks.forget([mine.taskId]);
+  },
   onDone: (id) => { tasks.tickStep(id, true); },
-  onChange: (sitting) => control.showMummy(sitting),
+  onChange: (state) => control.showLift(state),
 });
-const logMummy = (cause: unknown) => console.error("Mummy lost her words:", cause);
-/** She sits with one step: the one that was picked, what the user said, or the most urgent one left. */
-function sit(taskId: string | null, goal = "") {
+/** With one step that was picked, what the user said, or the most urgent step left. */
+function startLift(taskId: string | null, goal = "") {
   const open = openSteps(tasks.list());
   const task = taskId ? open.find(({ id }) => id === taskId) : goal ? undefined : open[0];
-  const what = goal || (task ? `${task.title}: ${task.result?.yourStep?.text}` : "The work they keep putting off");
-  mummy.start({ goal: what, taskId: task?.id ?? null, minutes: MUMMY_STAYS_MINUTES }).catch(logMummy);
+  const what = goal || (task ? `${task.title}. ${task.result?.yourStep?.text}\n${task.result?.details ?? ""}` : "");
+  if (what) lift.start(what, task?.id ?? null).catch((cause) => { logLift(cause); control.showSaid("अभी शुरू नहीं हो पाया। एक बार फिर कोशिश करो।"); });
+  else control.showSaid("बताओ, कौन सा काम शुरू नहीं हो रहा?");
 }
-let isPraising = false;
-const praiseIfDone = (list: readonly Task[]) => {
-  const id = mummy.get()?.taskId;
-  if (id && list.find((task) => task.id === id)?.stepDoneAt && !isPraising) { isPraising = true; void mummy.praise().catch(logMummy).finally(() => { isPraising = false; }); }
-};
-const mummyLooks = setInterval(() => void mummy.look().catch(logMummy), MUMMY_LOOKS_EVERY_MS);
+/** The step was ticked by hand, so there is nothing left to start. */
+function isTickedElsewhere(list: readonly Task[]): boolean {
+  const now = lift.get();
+  return now !== null && now.mood !== "over" && now.taskId !== null && list.find(({ id }) => id === now.taskId)?.stepDoneAt !== null;
+}
+const tandem = createTandem({
+  tasks: tasks.list, onChange: (state) => control.showTandem(state), onBreak: () => phone?.review(tasks.list()),
+  say: (line) => { if (settings.get().isVoiceOn) speak(line, "wav").then((recording) => playLine(line, recording)).catch((cause) => console.error("The break could not be announced:", cause)); },
+});
+/** One message with the whole pile: Kitefall takes what is boring, and the user gets one job to start on. */
+async function startTandem(text: string, minutes: number): Promise<Given> {
+  const { now, later } = await sortOut(text, "laptop");
+  if (now.length === 0) return { now: [], later };
+  const { yours, ours } = await shareOut(now);
+  // They start on the first one. The others wait on their list.
+  const [first] = yours.map((job) => ({ taskId: tasks.leave(job), title: job.title }));
+  tandem.start(minutes, first ?? null);
+  if (ours.length > 0) tasks.add(ours, { said: text });
+  if (first) startLift(first.taskId);
+  return { now: now.map(({ title }) => title), later };
+}
+/** Another round, with whatever is still left for the user. */
+function goAgain() {
+  const { minutes } = tandem.get() ?? {};
+  const [next] = openSteps(tasks.list());
+  if (!minutes) return;
+  tandem.start(minutes, next ? { taskId: next.id, title: next.title } : null);
+  if (next) startLift(next.id);
+}
+const liftLooks = setInterval(() => { tandem.look(); void lift.look().catch(logLift); }, LIFT_LOOKS_EVERY_MS);
 
 /** The daily nudge. It stays quiet when nothing is waiting for the user. */
 async function remind() {
@@ -163,7 +199,11 @@ const control = await createControl({
   give: (text, isSpoken) => give(text, isSpoken, "laptop"), later: routines, page: history.page,
   port, tasks, bridge, machine: async () => ({ ...await readMachine(), canRunCommands }),
   mine: details,
-  mummy: { get: mummy.get, sit, see: mummy.see, stop: () => { mummy.stop(); speaker.hush(); } },
+  tandem: { get: tandem.get, start: startTandem, again: goAgain, break: tandem.takeBreak, stop: tandem.stop },
+  lift: {
+    get: lift.get, start: startLift, stop: lift.stop,
+    done: () => void lift.done().catch(logLift), ask: () => void lift.ask().catch(logLift), answer: (text) => void lift.answer(text).catch(logLift),
+  },
   settings: {
     get: settings.get,
     async set(update) {
@@ -215,7 +255,8 @@ async function close() {
   phone?.stop();
   routines.stop();
   checkIn.stop();
-  clearInterval(mummyLooks);
+  clearInterval(liftLooks);
+  lift.stop();
   await plugins.close();
   speaker.hush();
   for (const { id } of tasks.list()) tasks.stop(id);

@@ -38,13 +38,15 @@ const STATUS_WORDS: Record<Task["status"], string> = { queued: "line mein hai", 
 const TICKED = /^(\d{1,2})?\s*(ho gaya|hogaya|kar diya|done|हो गया|कर दिया)$/u;
 type Asked = { id: string; question: Question; at: number | null };
 type Options = {
+  /** True while the user is focused at the laptop. */
+  isHolding: () => boolean;
   line: Line; share: Share; tasks: () => Tasks; past: readonly Task[];
   shot: (id: string) => Promise<Buffer | null>; listen: (audio: Buffer, type: string) => Promise<string>;
   give: (text: string, isSpoken: boolean) => Promise<string[]>;
 };
 
 /** Takes jobs from one phone over WhatsApp, and sends back results, pictures and questions. */
-export function createPhone({ line, share, tasks, past, shot, listen, give }: Options) {
+export function createPhone({ isHolding, line, share, tasks, past, shot, listen, give }: Options) {
   let told: ReadonlySet<string> = new Set(past.map(({ id }) => id));
   let asked: Asked | null = null;
   let alreadyAsked: readonly Question[] = [];
@@ -78,7 +80,9 @@ export function createPhone({ line, share, tasks, past, shot, listen, give }: Op
   }
 
   let waitingSince: ReadonlyMap<string, number> = new Map();
-  function review(list: readonly Task[]) {
+  function review(all: readonly Task[]) {
+    // While they work together, only jobs that came from the phone may disturb the phone.
+    const list = isHolding() ? all.filter(({ note }) => note.from === "phone") : all;
     waitingSince = new Map(list.filter(({ status }) => status === "waiting").map(({ id }) => [id, waitingSince.get(id) ?? Date.now()]));
     for (const task of list.filter((item) => isOver(item) && !told.has(item.id))) {
       told = new Set([...told, task.id]);

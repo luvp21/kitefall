@@ -4,6 +4,8 @@ import type { Question, Reporter, Result } from "./worker.ts";
 
 const MAX_AT_ONCE = 4;
 const KEPT_STEPS = 80;
+/** A guess for a job Kitefall hasn't looked at. */
+const LEFT_MINUTES = 25;
 
 export const stepKinds = ["search", "web", "press", "type", "command", "file", "skill", "plugin"] as const;
 export type StepKind = (typeof stepKinds)[number];
@@ -94,6 +96,17 @@ export function createTasks(work: Work, onChange: (tasks: readonly Task[]) => vo
       onChange(tasks);
       startNext();
       return added.map(({ id }) => id);
+    },
+    /** Keeps a job that only the user can do. Kitefall never starts it, but it stays on their list until it is ticked. */
+    leave({ title, details, putOffDays = 0, due = null }: { title: string; details: string; putOffDays?: number; due?: string | null }): string {
+      const id = crypto.randomUUID();
+      const at = Date.now();
+      tasks = [...tasks, {
+        id, title, details, note: { id: crypto.randomUUID(), text: details, from: "laptop", isSpoken: false }, tab: null, status: "done", slot: null, steps: [], bench: null, putOffDays, due, stepDoneAt: null, question: null,
+        result: { isDone: true, summary: "", details: "", files: [], yourStep: { text: details, minutes: LEFT_MINUTES } }, addedAt: at, startedAt: null, endedAt: at,
+      }];
+      onChange(tasks);
+      return id;
     },
     answer(id: string, answer: string): boolean {
       const resolve = answers.get(id);

@@ -14,7 +14,7 @@ const NOTE_LASTS_MS = 7000;
 
 export function App() {
   const place = usePlace();
-  const { tasks, later, health, settings, said, mummy, isOnline } = useAgent();
+  const { tasks, later, health, settings, said, lift, tandem, isOnline } = useAgent();
   const [note, setNote] = useState<string | null>(null);
   const say = useCallback((text: string | null) => setNote(text), []);
   useEffect(() => {
@@ -24,7 +24,8 @@ export function App() {
   }, [note]);
 
   const act = (path: string, body: unknown) => post<{ ok: boolean }>(path, body).then(({ ok }) => ok, (cause: Error) => { say(cause.message); return false; });
-  const waiting = tasks?.filter(({ status }) => status === "waiting").length ?? 0;
+  // While both work, questions wait for the break, so nothing asks for attention.
+  const waiting = tandem?.phase === "focus" ? 0 : tasks?.filter(({ status }) => status === "waiting").length ?? 0;
   const isTasksPage = place.path === "/tasks";
   const isYouPage = place.path === "/you";
   useEffect(() => { document.title = waiting > 0 ? `(${waiting}) needs you · Kitefall` : isYouPage ? "You · Kitefall" : isTasksPage ? "Tasks · Kitefall" : "Kitefall"; }, [waiting, isTasksPage]);
@@ -47,7 +48,7 @@ export function App() {
       </header>
       {health && !health.canRunCommands && <p className="banner">Ubuntu is blocking Kitefall’s sandbox, so it can’t run commands or write files yet. <a href="https://github.com/luvp21/bada-bhai/tree/main/agent#allow-the-sandbox" target="_blank" rel="noreferrer">See the one-time fix</a></p>}
       {isYouPage && <You settings={settings} act={act} say={say} />}
-      {tasks && !isYouPage && (isTasksPage ? <Tasks tasks={tasks} later={later} place={place} act={act} /> : <Live tasks={tasks} said={said} mummy={mummy} say={say} act={act} onOpen={(id) => place.set("task", id)} />)}
+      {tasks && !isYouPage && (isTasksPage ? <Tasks tasks={tasks} later={later} place={place} act={act} /> : <Live tasks={tasks} said={said} lift={lift} tandem={tandem} say={say} act={act} onOpen={(id) => place.set("task", id)} />)}
       {tasks && <TaskDetail task={tasks.find(({ id }) => id === openId) ?? null} act={act} say={say} onClose={() => place.set("task", null)} />}
       <p className="toast" role="status" data-shown={Boolean(note) || isOnline === false}>{isOnline === false ? "Lost touch with Kitefall. Trying again…" : note}</p>
       <span className="sr" aria-live="polite">{tasks?.some(isActive) ? "" : "Nothing is running"}</span>

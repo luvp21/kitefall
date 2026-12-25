@@ -70,11 +70,3 @@ export async function hearAnswer(signal: AbortSignal): Promise<string> {
   const sound = await record(signal);
   return sound.length > 0 && !signal.aborted ? transcribe(toWav(sound), "audio/wav") : "";
 }
-
-/** Turns a wav down, so that she can start softly and get louder. */
-export function atVolume(wav: Buffer, volume: number): Buffer {
-  const start = wav.indexOf("data") + 8;
-  const out = Buffer.from(wav);
-  for (let at = start; at + 1 < out.length; at += BYTES) out.writeInt16LE(Math.round(out.readInt16LE(at) * volume), at);
-  return out;
-}

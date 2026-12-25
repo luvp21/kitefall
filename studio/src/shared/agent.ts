@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { Detail, Given, Health, Later, Order, Settings, Sitting, Task } from "./types";
+import type { Detail, Given, Health, Later, Lift, Order, Settings, Tandem, Task } from "./types";
 
 const RECONNECT_MS = 1500;
 const SAID_LASTS_MS = 12_000;
@@ -16,8 +16,8 @@ export async function post<T>(path: string, body: unknown, type = "application/j
   return data as T;
 }
 /** What to tell the user after handing something over, or null if the board already shows it. */
-export function noteAfter(text: string, { added, later, isMummy }: Given): string | null {
-  if (isMummy) return null;
+export function noteAfter(text: string, { added, later, isLift }: Given): string | null {
+  if (isLift) return null;
   if (later.length > 0) return `Saved for later: ${later.join(", ")}`;
   return added > 0 ? null : `No job in “${text}”. Say what you want done.`;
 }
@@ -34,10 +34,10 @@ export async function loadDetails(): Promise<Detail[]> {
   return response.json();
 }
 
-type Listener = { panel?: string; onTasks: (tasks: Task[]) => void; onHealth?: (health: Health) => void; onSettings?: (settings: Settings) => void; onSaid?: (line: string) => void; onLater?: (later: Later[]) => void; onMummy?: (sitting: Sitting | null) => void; onOrder?: (order: Order) => void; onOnline: (isOnline: boolean) => void };
+type Listener = { panel?: string; onTasks: (tasks: Task[]) => void; onHealth?: (health: Health) => void; onSettings?: (settings: Settings) => void; onSaid?: (line: string) => void; onLater?: (later: Later[]) => void; onTandem?: (tandem: Tandem | null) => void; onLift?: (sitting: Lift | null) => void; onOrder?: (order: Order) => void; onOnline: (isOnline: boolean) => void };
 
 /** Stays connected to the agent, and connects again by itself if it was restarted. Returns a way to stop. */
-function connect({ panel, onTasks, onHealth, onSettings, onSaid, onLater, onMummy, onOrder, onOnline }: Listener): () => void {
+function connect({ panel, onTasks, onHealth, onSettings, onSaid, onLater, onTandem, onLift, onOrder, onOnline }: Listener): () => void {
   let events: EventSource | null = null;
   let timer = 0;
   let isStopped = false;
@@ -54,7 +54,8 @@ function connect({ panel, onTasks, onHealth, onSettings, onSaid, onLater, onMumm
     events.addEventListener("settings", ({ data }) => onSettings?.(JSON.parse(data)));
     events.addEventListener("said", ({ data }) => onSaid?.(JSON.parse(data).line));
     events.addEventListener("later", ({ data }) => onLater?.(JSON.parse(data)));
-    events.addEventListener("mummy", ({ data }) => onMummy?.(JSON.parse(data)));
+    events.addEventListener("tandem", ({ data }) => onTandem?.(JSON.parse(data)));
+    events.addEventListener("lift", ({ data }) => onLift?.(JSON.parse(data)));
     events.addEventListener("order", ({ data }) => onOrder?.(JSON.parse(data)));
   }
   void open();
@@ -67,17 +68,18 @@ export function useAgent({ panel, onOrder }: { panel?: string; onOrder?: (order:
   const [settings, setSettings] = useState<Settings | null>(null);
   const [later, setLater] = useState<Later[]>([]);
   const [said, setSaid] = useState<string | null>(null);
-  const [mummy, setMummy] = useState<Sitting | null>(null);
+  const [tandem, setTandem] = useState<Tandem | null>(null);
+  const [lift, setLift] = useState<Lift | null>(null);
   const [isOnline, setIsOnline] = useState<boolean | null>(null);
   const order = useRef(onOrder);
   order.current = onOrder;
-  useEffect(() => connect({ panel, onTasks: setTasks, onHealth: setHealth, onSettings: setSettings, onSaid: setSaid, onLater: setLater, onMummy: setMummy, onOnline: setIsOnline, onOrder: (given) => order.current?.(given) }), [panel]);
+  useEffect(() => connect({ panel, onTasks: setTasks, onHealth: setHealth, onSettings: setSettings, onSaid: setSaid, onLater: setLater, onTandem: setTandem, onLift: setLift, onOnline: setIsOnline, onOrder: (given) => order.current?.(given) }), [panel]);
   useEffect(() => {
     if (!said) return;
     const timer = setTimeout(() => setSaid(null), SAID_LASTS_MS);
     return () => clearTimeout(timer);
   }, [said]);
-  return { tasks, later, health, settings, said, mummy, isOnline };
+  return { tasks, later, health, settings, said, lift, tandem, isOnline };
 }
 
 /** The task's Chrome window: live while it works, and the last picture once it is over. */
