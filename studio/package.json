@@ -6,7 +6,7 @@
   "engines": {
     "node": ">=24"
   },
-  "description": "The Kitefall website, app and side panel",
+  "description": "The Kitefall app and side panel",
   "dependencies": {
     "@astryxdesign/core": "^0.7.35",
     "@astryxdesign/theme-neutral": "^0.7.35",
@@ -30,11 +30,9 @@
   },
   "scripts": {
     "dev:app": "vite --config vite.app.ts",
-    "dev:site": "vite --config vite.site.ts",
     "build": "npm run build:app && npm run build:panel",
     "build:app": "vite build --config vite.app.ts",
     "build:panel": "vite build --config vite.panel.ts",
-    "build:site": "vite build --config vite.site.ts",
     "typecheck": "tsc --noEmit"
   }
 }

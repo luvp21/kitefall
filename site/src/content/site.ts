@@ -1,0 +1,12 @@
+const host = process.env.NEXT_PUBLIC_SITE_URL ?? (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "http://localhost:3000");
+
+export const SITE = {
+  name: "Kitefall",
+  url: host,
+  repo: "https://github.com/luvp21/bada-bhai",
+  title: "Kitefall: say it once, and your laptop does it",
+  description: "An agent for Ubuntu laptops. Say everything you have put off, and it does up to four jobs at once in Chrome and your files, asking before anything final.",
+} as const;
+export const PAGES = [{ href: "/showcase", label: "Showcase" }, { href: "/install", label: "Install" }, { href: "/safety", label: "Safety" }] as const;
+/** The message behind the showcase run, a little shorter than it was sent. */
+export const NOTE = "Yaar kab se taal raha hoon. Internship ka form bhar do, naam Asha Verma, 2027 mein graduate, remote. 50 hazaar ke andar laptop compare karo. Passport renew ke documents dekh lo. Aur Mumbai se Goa ki sabse fast train kaunsi hai.";

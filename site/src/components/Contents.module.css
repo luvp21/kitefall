@@ -1,0 +1,6 @@
+.contents { position: sticky; top: 104px; align-self: start; }
+.contents ol { list-style: none; border-left: 1px solid var(--color-rule); }
+.contents a { display: block; margin-left: -1px; padding: 8px 0 8px 20px; border-left: 2px solid transparent; color: var(--color-ink-2); font-size: 1rem; line-height: 1.4; text-decoration: none; transition: color var(--dur-short), border-color var(--dur-short); }
+.contents a:hover { color: var(--color-ink); }
+.contents a[aria-current] { border-color: var(--color-accent); color: var(--color-ink); font-weight: 500; }
+@media (max-width: 60rem) { .contents { display: none; } }

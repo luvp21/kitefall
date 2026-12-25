@@ -5,7 +5,8 @@ once on your own laptop. It asks before anything final.
 
 - **`agent/`** runs on your Ubuntu laptop: it splits what you said into jobs, works in Chrome and a sandboxed folder, and keeps
   the history. Start with [its README](agent/README.md).
-- **`studio/`** is the interface: the live board, the task history, the Chrome side panel and the website.
+- **`studio/`** is the interface: the live board, the task history and the Chrome side panel.
+- **`site/`** is the website, built with Next.js.
 - **`web/`** and **`android/`** hold Bada Bhai, an earlier shopping advisor from the same project.
 
 ## Quick start
@@ -23,5 +24,11 @@ Open http://127.0.0.1:4747. If the page says Ubuntu is blocking the sandbox, fol
 
 ## The website
 
-`studio/site/` holds the landing, showcase and install pages. In `studio/`, run `npm run dev:site` to work on them and
-`npm run build:site` to build them into `studio/dist/site`. The pictures and films come from a real run.
+`site/` is a Next.js app: the landing page with a board that replays a real run, the showcase, the install guide and the safety
+page.
+
+```bash
+cd site && npm install && npm run dev     # http://localhost:3000
+```
+
+Set `NEXT_PUBLIC_SITE_URL` to the public address when you build it, so shared links and the sitemap point to the right place.

@@ -1,0 +1,587 @@
+[
+ {
+  "id": "form",
+  "title": "Internship form fill up",
+  "seconds": 28,
+  "result": "The internship application was submitted and the site confirmed “Application received”.",
+  "steps": [
+   {
+    "at": 1,
+    "kind": "web",
+    "text": "Opening 127.0.0.1"
+   },
+   {
+    "at": 4,
+    "kind": "type",
+    "text": "Full name: Asha Verma"
+   },
+   {
+    "at": 7,
+    "kind": "type",
+    "text": "Email: asha@example.com"
+   },
+   {
+    "at": 8,
+    "kind": "type",
+    "text": "Branch: Computer Science"
+   },
+   {
+    "at": 10,
+    "kind": "type",
+    "text": "Graduation year: 2027"
+   },
+   {
+    "at": 12,
+    "kind": "press",
+    "text": "Pressing “Remote”"
+   },
+   {
+    "at": 15,
+    "kind": "type",
+    "text": "Why do you want this internship?: I want to learn by working on real prod…"
+   },
+   {
+    "at": 17,
+    "kind": "web",
+    "text": "Reading further down"
+   },
+   {
+    "at": 17,
+    "kind": "press",
+    "text": "Pressing “I confirm the details are correct”"
+   },
+   {
+    "at": 21,
+    "kind": "web",
+    "text": "Reading further down"
+   },
+   {
+    "at": 22,
+    "kind": "web",
+    "text": "Reading further down"
+   },
+   {
+    "at": 24,
+    "kind": "press",
+    "text": "Pressing “Submit application”"
+   }
+  ],
+  "frames": [
+   [
+    1.3,
+    "/run/form-01.webp"
+   ],
+   [
+    4.3,
+    "/run/form-02.webp"
+   ],
+   [
+    5.8,
+    "/run/form-03.webp"
+   ],
+   [
+    7.9,
+    "/run/form-04.webp"
+   ],
+   [
+    9.9,
+    "/run/form-05.webp"
+   ],
+   [
+    11.4,
+    "/run/form-06.webp"
+   ],
+   [
+    13.0,
+    "/run/form-07.webp"
+   ],
+   [
+    14.0,
+    "/run/form-08.webp"
+   ],
+   [
+    15.5,
+    "/run/form-09.webp"
+   ],
+   [
+    16.5,
+    "/run/form-10.webp"
+   ],
+   [
+    17.4,
+    "/run/form-11.webp"
+   ],
+   [
+    18.8,
+    "/run/form-12.webp"
+   ],
+   [
+    24.8,
+    "/run/form-13.webp"
+   ],
+   [
+    25.5,
+    "/run/form-14.webp"
+   ]
+  ]
+ },
+ {
+  "id": "laptops",
+  "title": "Laptop compare under 50k",
+  "seconds": 153,
+  "result": "For coding under ₹50,000, the best pick is the Acer TravelLite 14 (Ryzen 3 5400U, 16GB, 512GB SSD, Office included) at about ₹47,280.",
+  "steps": [
+   {
+    "at": 1,
+    "kind": "search",
+    "text": "Searching for “best laptops for coding under 50000 India 2026”"
+   },
+   {
+    "at": 23,
+    "kind": "search",
+    "text": "Searching for “best laptop for coding under 50000 India”"
+   },
+   {
+    "at": 25,
+    "kind": "search",
+    "text": "Searching for “laptop under 50000 Ryzen 5 16GB 512GB SSD India”"
+   },
+   {
+    "at": 29,
+    "kind": "search",
+    "text": "Searching for “best laptops under Rs 50000 for programming India December …”"
+   },
+   {
+    "at": 32,
+    "kind": "web",
+    "text": "Opening 91mobiles.com"
+   },
+   {
+    "at": 34,
+    "kind": "web",
+    "text": "Opening mysmartprice.com"
+   },
+   {
+    "at": 37,
+    "kind": "web",
+    "text": "Opening geekman.in"
+   },
+   {
+    "at": 41,
+    "kind": "web",
+    "text": "Reading further down"
+   },
+   {
+    "at": 43,
+    "kind": "web",
+    "text": "Reading further down"
+   },
+   {
+    "at": 45,
+    "kind": "web",
+    "text": "Reading further down"
+   },
+   {
+    "at": 49,
+    "kind": "search",
+    "text": "Searching for “Acer Aspire Lite AL15-42 Ryzen 3 7330U 8GB 512GB price”"
+   },
+   {
+    "at": 52,
+    "kind": "search",
+    "text": "Searching for “Ryzen 5 laptop under 50000 Flipkart Amazon price 16GB”"
+   },
+   {
+    "at": 59,
+    "kind": "command",
+    "text": "cd /work && curl -sL -A \"Mozilla/5.0\" \"https://www.geekman.in/best-laptops-under-50000/\" -o geek.html; ls -la geek.html…"
+   },
+   {
+    "at": 60,
+    "kind": "web",
+    "text": "Reading further down"
+   },
+   {
+    "at": 61,
+    "kind": "web",
+    "text": "Reading further down"
+   },
+   {
+    "at": 62,
+    "kind": "web",
+    "text": "Reading further down"
+   },
+   {
+    "at": 66,
+    "kind": "web",
+    "text": "Reading further down"
+   },
+   {
+    "at": 68,
+    "kind": "web",
+    "text": "Opening geekman.in"
+   },
+   {
+    "at": 69,
+    "kind": "web",
+    "text": "Reading further down"
+   },
+   {
+    "at": 72,
+    "kind": "search",
+    "text": "Searching for “Acer TravelLite TL04-41M Ryzen 3 5400U 16GB 512GB price Ind…”"
+   },
+   {
+    "at": 87,
+    "kind": "search",
+    "text": "Searching for “Acer Aspire 3 A325-53 Core i3-1315U 16GB 512GB price”"
+   },
+   {
+    "at": 106,
+    "kind": "search",
+    "text": "Searching for “MSI Modern 14 Core i5-1235U 16GB 512GB price India”"
+   },
+   {
+    "at": 129,
+    "kind": "search",
+    "text": "Searching for “MSI Modern 14 i5-1235U 16GB 512GB price”"
+   },
+   {
+    "at": 140,
+    "kind": "file",
+    "text": "Writing /work/laptop-compare-under-50k.md"
+   },
+   {
+    "at": 141,
+    "kind": "command",
+    "text": "echo ok"
+   },
+   {
+    "at": 147,
+    "kind": "file",
+    "text": "Writing laptop-compare-under-50k.md"
+   }
+  ],
+  "frames": [
+   [
+    38.2,
+    "/run/laptops-01.webp"
+   ],
+   [
+    41.3,
+    "/run/laptops-02.webp"
+   ],
+   [
+    42.3,
+    "/run/laptops-03.webp"
+   ],
+   [
+    43.3,
+    "/run/laptops-04.webp"
+   ],
+   [
+    43.8,
+    "/run/laptops-05.webp"
+   ],
+   [
+    46.3,
+    "/run/laptops-06.webp"
+   ],
+   [
+    60.4,
+    "/run/laptops-07.webp"
+   ],
+   [
+    60.9,
+    "/run/laptops-08.webp"
+   ],
+   [
+    61.9,
+    "/run/laptops-09.webp"
+   ],
+   [
+    62.4,
+    "/run/laptops-10.webp"
+   ],
+   [
+    63.4,
+    "/run/laptops-11.webp"
+   ],
+   [
+    65.9,
+    "/run/laptops-12.webp"
+   ],
+   [
+    66.4,
+    "/run/laptops-13.webp"
+   ],
+   [
+    68.5,
+    "/run/laptops-14.webp"
+   ],
+   [
+    70.5,
+    "/run/laptops-15.webp"
+   ]
+  ]
+ },
+ {
+  "id": "passport",
+  "title": "Passport renewal documents check",
+  "seconds": 88,
+  "result": "For a typical adult renewal, the official advisor lists the old passport with self-attested copies, proof of present address and Non-ECR proof.",
+  "steps": [
+   {
+    "at": 2,
+    "kind": "search",
+    "text": "Searching for “passport re-issue documents required official passportindia…”"
+   },
+   {
+    "at": 5,
+    "kind": "web",
+    "text": "Opening passportindia.gov.in"
+   },
+   {
+    "at": 20,
+    "kind": "command",
+    "text": "ls -la /work; find /work -maxdepth 3 -type f | head -100"
+   },
+   {
+    "at": 21,
+    "kind": "command",
+    "text": "ls -la /work"
+   },
+   {
+    "at": 23,
+    "kind": "command",
+    "text": "pwd && ls -la"
+   },
+   {
+    "at": 25,
+    "kind": "search",
+    "text": "Searching for “passportindia.gov.in re-issue of passport documents require…”"
+   },
+   {
+    "at": 27,
+    "kind": "web",
+    "text": "Opening passportindia.gov.in"
+   },
+   {
+    "at": 33,
+    "kind": "command",
+    "text": "ls -la /work 2>&1; echo \"---\"; ls -la ~ 2>&1 | head -30"
+   },
+   {
+    "at": 34,
+    "kind": "command",
+    "text": "echo hello"
+   },
+   {
+    "at": 38,
+    "kind": "press",
+    "text": "Pressing “this button”"
+   },
+   {
+    "at": 44,
+    "kind": "press",
+    "text": "Pressing “this button”"
+   },
+   {
+    "at": 49,
+    "kind": "press",
+    "text": "Pressing “this button”"
+   },
+   {
+    "at": 51,
+    "kind": "press",
+    "text": "Pressing “this button”"
+   },
+   {
+    "at": 58,
+    "kind": "press",
+    "text": "Pressing “this button”"
+   },
+   {
+    "at": 60,
+    "kind": "press",
+    "text": "Pressing “Continue”"
+   },
+   {
+    "at": 65,
+    "kind": "press",
+    "text": "Pressing “this button”"
+   },
+   {
+    "at": 70,
+    "kind": "press",
+    "text": "Pressing “this button”"
+   },
+   {
+    "at": 72,
+    "kind": "press",
+    "text": "Pressing “Continue”"
+   },
+   {
+    "at": 79,
+    "kind": "press",
+    "text": "Pressing “Re-issue Advisor”"
+   }
+  ],
+  "frames": [
+   [
+    5.8,
+    "/run/passport-01.webp"
+   ],
+   [
+    6.8,
+    "/run/passport-02.webp"
+   ],
+   [
+    30.1,
+    "/run/passport-03.webp"
+   ],
+   [
+    31.2,
+    "/run/passport-04.webp"
+   ],
+   [
+    39.2,
+    "/run/passport-05.webp"
+   ],
+   [
+    44.8,
+    "/run/passport-06.webp"
+   ],
+   [
+    49.3,
+    "/run/passport-07.webp"
+   ],
+   [
+    52.3,
+    "/run/passport-08.webp"
+   ],
+   [
+    58.9,
+    "/run/passport-09.webp"
+   ],
+   [
+    60.9,
+    "/run/passport-10.webp"
+   ],
+   [
+    61.9,
+    "/run/passport-11.webp"
+   ],
+   [
+    65.9,
+    "/run/passport-12.webp"
+   ],
+   [
+    66.4,
+    "/run/passport-13.webp"
+   ],
+   [
+    70.5,
+    "/run/passport-14.webp"
+   ],
+   [
+    73.0,
+    "/run/passport-15.webp"
+   ],
+   [
+    73.5,
+    "/run/passport-16.webp"
+   ],
+   [
+    80.6,
+    "/run/passport-17.webp"
+   ],
+   [
+    81.1,
+    "/run/passport-18.webp"
+   ],
+   [
+    82.1,
+    "/run/passport-19.webp"
+   ]
+  ]
+ },
+ {
+  "id": "train",
+  "title": "Fastest train Mumbai to Goa in March",
+  "seconds": 33,
+  "result": "The fastest train from Mumbai to Goa is the 22229 Mumbai CSMT–Madgaon Vande Bharat Express, which takes 7h 45m (CSMT 05:25 → Madgaon 13:10).",
+  "steps": [
+   {
+    "at": 1,
+    "kind": "search",
+    "text": "Searching for “fastest train Mumbai to Goa duration”"
+   },
+   {
+    "at": 4,
+    "kind": "web",
+    "text": "Opening confirmtkt.com"
+   },
+   {
+    "at": 7,
+    "kind": "web",
+    "text": "Opening confirmtkt.com"
+   },
+   {
+    "at": 9,
+    "kind": "web",
+    "text": "Opening confirmtkt.com"
+   },
+   {
+    "at": 13,
+    "kind": "search",
+    "text": "Searching for “22229 Vande Bharat CSMT Madgaon running days Friday timetab…”"
+   },
+   {
+    "at": 16,
+    "kind": "search",
+    "text": "Searching for “Mumbai to Goa fastest train March 2027 Vande Bharat 22229 t…”"
+   },
+   {
+    "at": 19,
+    "kind": "web",
+    "text": "Opening en.wikipedia.org"
+   },
+   {
+    "at": 22,
+    "kind": "web",
+    "text": "Opening confirmtkt.com"
+   }
+  ],
+  "frames": [
+   [
+    4.8,
+    "/run/train-01.webp"
+   ],
+   [
+    7.9,
+    "/run/train-02.webp"
+   ],
+   [
+    10.4,
+    "/run/train-03.webp"
+   ],
+   [
+    20.5,
+    "/run/train-04.webp"
+   ],
+   [
+    21.6,
+    "/run/train-05.webp"
+   ],
+   [
+    23.6,
+    "/run/train-06.webp"
+   ],
+   [
+    24.1,
+    "/run/train-07.webp"
+   ]
+  ]
+ }
+]

@@ -1,0 +1,17 @@
+.layout { display: grid; grid-template-columns: 260px minmax(0, 860px); gap: 96px; margin-top: 72px; }
+.steps { counter-reset: step; list-style: none; }
+.steps li { display: grid; grid-template-columns: minmax(0, 1fr) 180px; column-gap: 40px; padding-block: 48px; border-top: 1px solid var(--color-rule); counter-increment: step; }
+.steps li > :global(*):last-child { grid-column: 1 / -1; }
+.steps li > .figure:last-child { grid-column: auto; }
+.words { align-self: center; }
+.words h2, .problems h2 { font-size: clamp(1.75rem, 1.4vw + 1rem, 2.375rem); line-height: 1.2; }
+.words h2::before { content: counter(step) "."; margin-right: 0.35em; color: var(--color-accent); font-variant-numeric: tabular-nums; }
+.words p { max-width: 58ch; margin-top: 12px; color: var(--color-ink-2); }
+.words a { color: var(--color-ink); }
+.problems { margin-block: 48px var(--section-gap); }
+.problems dl { margin-top: 32px; }
+.problems dl > div { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 40px; padding-block: 24px; border-top: 1px solid var(--color-rule); }
+.problems dt { font-weight: 500; }
+.problems dd { color: var(--color-ink-2); }
+@media (max-width: 60rem) { .layout { grid-template-columns: minmax(0, 1fr); margin-top: 40px; } }
+@media (max-width: 44rem) { .steps li, .problems dl > div { grid-template-columns: minmax(0, 1fr); } .figure { display: none; } }
