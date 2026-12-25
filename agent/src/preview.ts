@@ -15,5 +15,5 @@ export const canPreview = (path: string) => Object.hasOwn(COMMANDS, typeOf(path)
 /** Pictures of a document's first pages, slides or of a chart. */
 export async function makePreview(folder: string, path: string, signal?: AbortSignal): Promise<Buffer[]> {
   if (!canPreview(path)) throw new Error("Only PDF, Office files and pictures can be shown");
-  return withParts(folder, COMMANDS[typeOf(path)], path, (names, read) => Promise.all(names.slice(0, MAX_PAGES).map(read)), signal, COMMANDS[typeOf(path)] === OFFICE);
+  return withParts(folder, COMMANDS[typeOf(path)], path, (names, read) => Promise.all(names.slice(0, MAX_PAGES).map(read)), signal);
 }
