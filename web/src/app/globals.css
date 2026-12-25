@@ -28,7 +28,7 @@ a { color: inherit; }
 .cover { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3.75rem; padding: .5rem 1.25rem;
   background: var(--cloth); color: var(--white); border-bottom: 3px double var(--thread); }
 .cover h1 { font: 400 1.625rem/1 var(--font-display), serif; }
-.cover button { min-height: 2.75rem; padding: 0 .25rem; text-decoration: underline; text-underline-offset: .25em; }
+.cover button, .cover a { min-height: 2.75rem; padding: 0 .25rem; text-decoration: underline; text-underline-offset: .25em; }
 .cover-actions { display: flex; align-items: center; gap: .75rem; }
 .cover .icon { display: grid; place-items: center; width: 2.75rem; padding: 0; }
 .cover :focus-visible { outline-color: var(--thread); }
@@ -47,6 +47,7 @@ a { color: inherit; }
 .intro li button:hover { color: var(--cloth); }
 
 /* Ledger entries: who wrote it sits in the margin, the entry on the ruled line. */
+.entries li, .verdict, .error { scroll-margin-block: 1rem; }
 .entries li { display: grid; grid-template-columns: 3.25rem 1fr; border-bottom: 1px solid var(--rule); }
 .entries .who { padding: .8rem 0; font-size: .875rem; color: var(--ink-soft); }
 .entries p { padding: .7rem 0 .7rem .875rem; border-left: 1px solid var(--margin); overflow-wrap: anywhere; }
@@ -69,17 +70,23 @@ small { display: block; font-size: .875rem; color: var(--ink-soft); }
   font: 400 clamp(1.75rem, 9vw, 2.5rem)/1.1 var(--font-display), serif; transform: rotate(-3deg); }
 .verdict .line { margin-top: 1.25rem; font-size: 1.1875rem; font-weight: 600; }
 .verdict .sure { margin: .5rem 0 .75rem; color: var(--ink-soft); }
+.looking { padding: 1rem 0; font-weight: 600; }
+.seen { padding: .75rem 0; border-bottom: 1px solid var(--rule); color: var(--ink-soft); }
+.seen summary { min-height: 1.75rem; cursor: pointer; }
+.seen img { display: block; width: 100%; margin-top: .75rem; border: 1px solid var(--rule); }
 .error { margin-top: 1rem; font-weight: 600; color: var(--cloth); }
 
 .composer { display: flex; gap: .625rem; padding: .75rem 1.25rem calc(.75rem + env(safe-area-inset-bottom)); background: var(--white); border-top: 1px solid var(--rule); }
 .composer input { flex: 1; min-width: 0; min-height: 3rem; padding: 0 .875rem; background: var(--paper); border: 1px solid var(--ink-soft); border-radius: .375rem; }
 .composer input::placeholder { color: var(--ink-soft); opacity: 1; }
-.composer button { min-height: 3rem; padding: 0 1.25rem; background: var(--cloth); color: var(--white); font-weight: 600; border-radius: .375rem; }
-.composer button:hover { background: var(--cloth-dark); }
+.composer button, .composer a { min-height: 3rem; padding: 0 1.25rem; background: var(--cloth); color: var(--white); font-weight: 600; border-radius: .375rem; }
+.composer button:hover, .composer a:hover { background: var(--cloth-dark); }
 .composer button:disabled { background: var(--rule); color: var(--ink-soft); cursor: default; }
 .composer .mic { display: grid; place-items: center; width: 3.5rem; padding: 0; }
 .composer .mic.recording { background: var(--ink); }
 .composer .again { flex: 1; }
+.composer a.again, .cover a { display: grid; place-items: center; color: var(--white); }
+.composer a.again { text-decoration: none; }
 
 @media (prefers-reduced-motion: no-preference) {
   .verdict .stamp { animation: stamp .28s cubic-bezier(.2, .9, .3, 1) both; }

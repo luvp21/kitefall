@@ -22,13 +22,14 @@ async function toBase64(blob: Blob): Promise<string> {
 }
 
 /** Tap to talk, tap again to finish. Bada Bhai speaks back once the shopper has used the mic. */
-export function useVoice(onHeard: (text: string) => void, onProblem: (message: string) => void) {
+export function useVoice(onHeard: (text: string) => void, onProblem: (message: string) => void, speaksFirst = false) {
   const [state, setState] = useState<VoiceState>("idle");
-  const [isSpeakerOn, setIsSpeakerOn] = useState(false);
+  const [isSpeakerOn, setIsSpeakerOn] = useState(speaksFirst);
   const recorder = useRef<MediaRecorder | null>(null);
   const player = useRef<HTMLAudioElement | null>(null);
   const latestSpeech = useRef(0);
-  const canSpeak = useRef(false);
+  const canSpeak = useRef(speaksFirst);
+  const wasMuted = useRef(false);
   /** Only the latest recording counts. Cancelling or starting again makes older ones stale. */
   const latestTake = useRef(0);
   /** A recording outlives the render it began in, so it must call the newest handler. */
@@ -55,6 +56,7 @@ export function useVoice(onHeard: (text: string) => void, onProblem: (message: s
 
   useEffect(() => () => {
     latestTake.current += 1;
+    latestSpeech.current += 1;
     recorder.current?.stream.getTracks().forEach((track) => track.stop());
     player.current?.pause();
   }, []);
@@ -87,7 +89,7 @@ export function useVoice(onHeard: (text: string) => void, onProblem: (message: s
 
   async function start() {
     hush();
-    unlockSpeaker();
+    if (!wasMuted.current) unlockSpeaker();
     const type = TYPES.find((option) => globalThis.MediaRecorder?.isTypeSupported(option));
     if (!type || !navigator.mediaDevices) return onProblem("Is browser mein mic nahi chalega. Likh ke bata do.");
     const take = ++latestTake.current;
@@ -119,6 +121,7 @@ export function useVoice(onHeard: (text: string) => void, onProblem: (message: s
   }
 
   function toggleSpeaker() {
+    wasMuted.current = isSpeakerOn;
     if (isSpeakerOn) {
       hush();
       setSpeaker(false);
@@ -130,7 +133,8 @@ export function useVoice(onHeard: (text: string) => void, onProblem: (message: s
     const speech = ++latestSpeech.current;
     try {
       const { audio } = await post<{ audio: string }>("speak", { text: text.slice(0, 500) });
-      if (speech !== latestSpeech.current || !player.current) return;
+      if (speech !== latestSpeech.current) return;
+      player.current ??= new Audio();
       player.current.src = `data:audio/mpeg;base64,${audio}`;
       await player.current.play();
     } catch (cause) {

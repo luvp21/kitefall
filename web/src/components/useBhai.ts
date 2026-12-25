@@ -6,7 +6,6 @@ import type { CartReading } from "@/lib/cart";
 import type { SearchResult } from "@/lib/offers";
 import type { Decision } from "@/lib/verdict";
 import { post } from "./post";
-import { shrinkImage } from "./shrinkImage";
 
 export type Message = { role: "user" | "assistant"; content: string };
 export type SearchState = { status: "idle" | "searching" } | SearchResult;
@@ -68,14 +67,14 @@ export function useBhai(onReply: (text: string) => void) {
     }
   }
 
-  async function sendCart(file: File): Promise<void> {
+  async function sendCart(getImage: () => Promise<string>): Promise<void> {
     if (isThinking || messages.length > 0) return;
     const sent: Message[] = [{ role: "user", content: "Ye raha mera cart." }];
     setMessages(sent);
     setIsThinking(true);
     setError(null);
     try {
-      const reading = await post<CartReading>("cart", { image: await shrinkImage(file) });
+      const reading = await post<CartReading>("cart", { image: await getImage() });
       setFacts(reading.facts);
       setAsked(reading.asked);
       setMessages([...sent, { role: "assistant", content: reading.reply }]);

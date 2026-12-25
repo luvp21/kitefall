@@ -1,9 +1,11 @@
 "use client";
 
 import { type ChangeEvent, type FormEvent, useEffect, useRef, useState } from "react";
+import { type CapturedCart, CLOSE_URL } from "./BubblePanel";
 import { PriceCheck } from "./PriceCheck";
 import { VerdictCard } from "./VerdictCard";
 import { MicIcon, SpeakerIcon, StopIcon } from "./icons";
+import { shrinkImage } from "./shrinkImage";
 import { useBhai } from "./useBhai";
 import { type VoiceState, useVoice } from "./useVoice";
 
@@ -15,17 +17,27 @@ const EXAMPLES = [
 
 const PLACEHOLDER: Partial<Record<VoiceState, string>> = { recording: "Sun raha hoon… khatam ho toh dabao", listening: "Samajh raha hoon…" };
 
-export function Chat() {
+/** With a cart, this is the panel over a shopping app. Without one, it is the website. */
+export function Chat({ cart }: { cart?: CapturedCart }) {
   const onReply = (text: string) => void voice.say(text);
   const { messages, search, decision, isThinking, error, setError, send, sendCart, reset } = useBhai(onReply);
-  const voice = useVoice((text) => void sayToBhai(text), setError);
+  const voice = useVoice((text) => void sayToBhai(text), setError, Boolean(cart));
   const [draft, setDraft] = useState("");
-  const end = useRef<HTMLDivElement>(null);
+  const page = useRef<HTMLElement>(null);
   const hasStarted = messages.length > 0;
+  const hasSentCart = useRef(false);
 
   useEffect(() => {
-    if (hasStarted) end.current?.scrollIntoView({ block: "end" });
-  }, [hasStarted, messages, decision, isThinking, search]);
+    if (!cart || hasSentCart.current) return;
+    hasSentCart.current = true;
+    void sendCart(async () => cart.image);
+  }, [cart, sendCart]);
+
+  useEffect(() => {
+    // Follows what he says. Prices load below it without moving the page.
+    const spoken = page.current?.querySelectorAll(".entries li, .verdict, .error");
+    spoken?.[spoken.length - 1]?.scrollIntoView({ block: "nearest" });
+  }, [messages, decision, isThinking, error]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -49,7 +61,7 @@ export function Chat() {
     event.target.value = "";
     if (!file) return;
     voice.cancel();
-    void sendCart(file);
+    void sendCart(() => shrinkImage(file));
   }
 
   return (
@@ -57,15 +69,16 @@ export function Chat() {
       <header className="cover">
         <h1>Bada Bhai</h1>
         <div className="cover-actions">
-          {hasStarted && <button type="button" onClick={startOver}>Naya hisaab</button>}
+          {hasStarted && !cart && <button type="button" onClick={startOver} disabled={isThinking}>Naya hisaab</button>}
           <button type="button" className="icon" onClick={voice.toggleSpeaker} aria-pressed={voice.isSpeakerOn} aria-label="Bhai ki awaaz">
             <SpeakerIcon isOn={voice.isSpeakerOn} />
           </button>
+          {cart && <a href={CLOSE_URL}>Band karo</a>}
         </div>
       </header>
 
-      <main className="page">
-        {!hasStarted && (
+      <main className="page" ref={page}>
+        {!hasStarted && !cart && (
           <section className="intro">
             <h2>Khareedne se pehle, bhai se pooch lo.</h2>
             <p>Batao kya lena hai aur kitne ka mil raha hai. Bhai do-teen sawaal poochega, phir seedha jawab dega.</p>
@@ -82,6 +95,15 @@ export function Chat() {
           </section>
         )}
 
+        {cart && (
+          <details className="seen">
+            <summary>Bhai ne kya dekha</summary>
+            <p>{cart.hidden > 0 ? "Address, number aur payment wali jagah phone par hi chhupa di." : "Chhupane layak kuch nahi mila."}</p>
+            {/* eslint-disable-next-line @next/next/no-img-element -- it is already in memory */}
+            <img src={cart.image} alt="Aapki cart, private details chhupi hui" />
+          </details>
+        )}
+
         <ol className="entries" aria-live="polite">
           {messages.map(({ role, content }, index) => (
             <li key={index} className={role === "user" ? "mine" : "bhai"}>
@@ -95,11 +117,10 @@ export function Chat() {
         <PriceCheck search={search} />
         {decision && <VerdictCard decision={decision} />}
         {error && <p className="error" role="alert">{error}</p>}
-        <div ref={end} />
       </main>
 
       {decision ? (
-        <div className="composer"><button type="button" className="again" onClick={startOver}>Kuch aur poochna hai</button></div>
+        <div className="composer">{cart ? <a className="again" href={CLOSE_URL}>Theek hai, bhai</a> : <button type="button" className="again" onClick={startOver}>Kuch aur poochna hai</button>}</div>
       ) : (
         <form className="composer" onSubmit={submit}>
           <label htmlFor="message" className="hidden">Bada Bhai ko batao</label>

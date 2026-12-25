@@ -42,8 +42,11 @@ const ASK: Record<Question, string> = {
   urgency: "how soon they really need it",
 };
 
+/** The opposite of what Bada Bhai is for. */
+const WITHOUT_THINKING = /bina\s+(kuch\s+|zyada\s+)?soche|बिना\s+(कुछ\s+|ज़्यादा\s+|ज्यादा\s+)?सोचे|without (even )?thinking/i;
+
 const TONE: Record<Verdict, string> = {
-  buy: "Your final decision is BUY. Tell them clearly to go ahead, and give one reason it makes sense for them. Do not call it expensive or tell them to think again.",
+  buy: "Your final decision is BUY. Tell them clearly to go ahead, and give one reason it makes sense for them. Do not call it expensive or tell them to think again. They did think it through with you, so never say to buy without thinking.",
   switch: "Your final decision is SWITCH. Tell them to pick the better offer instead, naming its price and store.",
   wait: "Your final decision is WAIT. Tell them not to buy it yet, and why.",
   skip: "Your final decision is SKIP. Tell them to drop it, kindly but honestly, and why.",
@@ -86,7 +89,7 @@ export async function giveVerdict(messages: ChatMessage[], facts: Facts, offers:
   const knownPrices = [facts.priceInr, facts.extraInr, totalPrice, sameForLess?.priceInr, alternative?.priceInr];
   // Numbers inside product names, such as "Airdopes 141", are fine to repeat.
   const nameNumbers = `${facts.product} ${sameForLess?.title} ${alternative?.title}`.match(/\d+/g)?.map(Number) ?? [];
-  const isUsable = !line.includes("?") && onlyKnownPrices(line, [...knownPrices, ...nameNumbers]);
+  const isUsable = !line.includes("?") && !WITHOUT_THINKING.test(line) && onlyKnownPrices(line, [...knownPrices, ...nameNumbers]);
   return { verdict, confidence, sameForLess, alternative, line: isUsable ? line : fallbackLine(verdict, better) };
 }
 
