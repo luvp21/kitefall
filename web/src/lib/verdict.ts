@@ -29,8 +29,17 @@ export function verdictCriteria(hasBetterOffer: boolean): Partial<Record<Verdict
 
 export const rupees = (amount: number) => `₹${Math.round(amount).toLocaleString("en-IN")}`;
 
-const describeOffer = (label: string, offer: Offer | null) =>
-  offer ? `${label}: ${offer.title} for ${rupees(offer.priceInr)} at ${offer.store}.` : `${label}: none found.`;
+/** How much less an offer costs than the quoted price, or null when it doesn't. */
+export function savingOn(offer: Offer | null, quotedPrice: number | null): number | null {
+  const saving = offer && quotedPrice ? Math.round(quotedPrice - offer.priceInr) : 0;
+  return saving > 0 ? saving : null;
+}
+
+function describeOffer(label: string, offer: Offer | null, quotedPrice: number | null): string {
+  if (!offer) return `${label}: none found.`;
+  const saving = savingOn(offer, quotedPrice);
+  return `${label}: ${offer.title} for ${rupees(offer.priceInr)} at ${offer.store}.${saving ? ` That saves ${rupees(saving)}.` : ""}`;
+}
 
 export function describeCase(
   facts: Facts, sameForLess: Offer | null, alternative: Offer | null, werePricesChecked: boolean,
@@ -39,12 +48,14 @@ export function describeCase(
     `Wants: ${facts.product ?? "not stated"}.`,
     `Buying from: ${facts.store ?? "not stated"}.`,
     `Quoted price: ${facts.priceInr ? rupees(facts.priceInr) : "not stated"}.`,
-    ...(facts.extraInr ? [`Charges on top of that price: ${rupees(facts.extraInr)}, such as delivery or handling.`] : []),
+    ...(facts.extraInr ? [facts.priceInr
+      ? `They would pay ${rupees(facts.priceInr + facts.extraInr)} in total. That already includes ${rupees(facts.extraInr)} for things like delivery or handling.`
+      : `Charges on top of the price: ${rupees(facts.extraInr)}, such as delivery or handling.`] : []),
     `Use: ${facts.use ?? "not stated"}.`,
     `Already owns: ${facts.owns ?? "not stated"}.`,
     `Urgency: ${facts.urgency ?? "not stated"}.`,
     ...(werePricesChecked
-      ? [describeOffer("Same model for less", sameForLess), describeOffer("Cheaper well-rated alternative", alternative)]
+      ? [describeOffer("Same model for less", sameForLess, facts.priceInr), describeOffer("Cheaper well-rated alternative", alternative, facts.priceInr)]
       : ["Other prices were NOT checked. Do not say whether a cheaper or better option exists."]),
   ].join("\n");
 }
@@ -65,4 +76,17 @@ export function onlyKnownPrices(text: string, known: ReadonlyArray<number | null
     .map((amount) => Math.round(Number(amount.replaceAll(",", ""))))
     .filter((amount) => amount >= 100)
     .every((amount) => allowed.has(amount));
+}
+
+const SAVING_CLAIMS = [
+  /(\d[\d,]*)\s*(?:rupaye|rupees|rs\.?|रुपये|रुपए)?\s*(?:ki\s+|की\s+)?(?:kam|bach|sast|less|cheaper|off|कम|बच|सस्त)/giu,
+  /(?:sav(?:e|es|ing)|bacha(?:o|oge)|bach(?:enge|ega))\s+(?:you\s+|of\s+|about\s+)?(?:₹|rs\.?)?\s*(\d[\d,]*)/giu,
+  /(\d+)\s*(?:%|percent|प्रतिशत)/giu,
+];
+
+/** "₹1,199 kam hai" uses a real price but a false saving, so amounts said to be saved are checked separately. */
+export function onlyRealSavings(text: string, savings: ReadonlyArray<number | null>): boolean {
+  const ascii = toAsciiDigits(text);
+  return SAVING_CLAIMS.flatMap((claim) => [...ascii.matchAll(claim)])
+    .every(([, amount]) => savings.includes(Number(amount.replaceAll(",", ""))));
 }

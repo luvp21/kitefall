@@ -8,6 +8,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.media.projection.MediaProjection
@@ -21,7 +22,6 @@ import android.view.Display
 import android.hardware.display.DisplayManager
 import android.util.DisplayMetrics
 import android.widget.Toast
-import java.io.IOException
 
 private const val TAG = "BadaBhai"
 private const val CHANNEL_ID = "sharing"
@@ -30,12 +30,15 @@ private const val ACTION_STOP = "com.badabhai.app.STOP"
 private const val EXTRA_CONSENT = "consent"
 private const val BUBBLE_HIDE_MS = 400L
 
-/** Runs while the user shares their screen, and captures one frame each time the bubble is tapped. */
+/** Runs while the user shares their screen, and looks at it only when the bubble is tapped. */
 class CaptureService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private var projection: MediaProjection? = null
     private var grabber: ScreenGrabber? = null
     private var bubble: Bubble? = null
+    private var panel: Panel? = null
+    private val cleaner by lazy { ScreenCleaner() }
+    private var isLooking = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -59,6 +62,8 @@ class CaptureService : Service() {
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         bubble?.remove()
+        panel?.destroy()
+        cleaner.close()
         grabber?.close()
         projection?.stop()
         super.onDestroy()
@@ -66,7 +71,7 @@ class CaptureService : Service() {
 
     private fun startSharing(consent: Intent) {
         // Android requires the foreground notification before the projection is created.
-        startForeground(NOTIFICATION_ID, buildNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+        startForeground(NOTIFICATION_ID, buildNotification(), foregroundTypes())
         val active = checkNotNull(
             getSystemService(MediaProjectionManager::class.java).getMediaProjection(Activity.RESULT_OK, consent),
         )
@@ -76,28 +81,52 @@ class CaptureService : Service() {
         }, handler)
         val metrics = realScreen()
         grabber = ScreenGrabber(active, metrics.widthPixels, metrics.heightPixels, metrics.densityDpi, handler)
-        bubble = Bubble(this, ::capture).also { it.show() }
+        panel = Panel(this, metrics.heightPixels, onClosed = { bubble?.setVisible(true) }, onUnreachable = { say(R.string.result_offline) })
+        bubble = Bubble(this, ::look).also { it.show() }
     }
 
-    private fun capture() {
+    /** The microphone is only needed to answer by voice, so sharing also works without it. */
+    private fun foregroundTypes(): Int {
+        val canListen = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        val sharing = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+        return if (canListen && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) sharing or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else sharing
+    }
+
+    /** Hides the bubble, takes one picture, covers private details, and only then lets Bada Bhai see it. */
+    private fun look() {
+        if (isLooking) return
+        isLooking = true
         bubble?.setVisible(false)
         handler.postDelayed({
-            val message = readScreen()
-            bubble?.setVisible(true)
-            say(message)
+            val shot = grabber?.grab()
+            when {
+                shot == null -> stopLooking(R.string.result_no_frame)
+                looksBlocked(middlePixels(shot)) -> stopLooking(R.string.result_blocked)
+                else -> show(shot)
+            }
         }, BUBBLE_HIDE_MS)
     }
 
-    private fun readScreen(): Int {
-        val shot = grabber?.grab() ?: return R.string.result_no_frame
-        if (looksBlocked(middlePixels(shot))) return R.string.result_blocked
-        return try {
-            ShotStore(this).save(shot)
-            R.string.result_seen
-        } catch (e: IOException) {
-            Log.e(TAG, "Could not save screenshot", e)
-            R.string.result_failed
-        }
+    private fun show(shot: Bitmap) {
+        panel?.open()
+        cleaner.clean(
+            shot,
+            onDone = { clean ->
+                isLooking = false
+                if (panel?.isOpen == true) panel?.showCart(clean)
+            },
+            onFailed = { e ->
+                Log.e(TAG, "Could not check the screen for private details, so nothing was sent", e)
+                panel?.close()
+                stopLooking(R.string.result_failed)
+            },
+        )
+    }
+
+    private fun stopLooking(message: Int) {
+        isLooking = false
+        bubble?.setVisible(true)
+        say(message)
     }
 
     /** Skips the top and bottom, where system bars stay visible even when an app blocks capture. */

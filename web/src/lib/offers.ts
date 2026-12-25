@@ -19,6 +19,10 @@ export type SearchResult =
 /** Below this share of the quoted price, a "match" is usually a case, a spare part or a fake. */
 const SUSPICIOUS_PRICE_SHARE = 0.4;
 const FILLER = new Set(["the", "a", "an", "for", "with", "and", "new"]);
+/** Carts describe products at length. These words say what it is, not which one, so another shop may leave them out. */
+const DESCRIPTIONS = new Set(["bluetooth", "wireless", "truly", "true", "tws", "wired", "earbuds", "buds", "earphones", "earphone", "headphones",
+  "headphone", "headset", "smartphone", "mobile", "phone", "smartwatch", "watch", "camera", "mirrorless", "laptop", "speaker", "mixer",
+  "grinder", "in", "ear", "black", "white", "blue", "red", "green", "grey", "gray", "silver", "gold", "pink", "purple"]);
 /** Words that make it a different product: a "141 Pro" is not a "141", and a combo is not the item alone. */
 const VARIANTS = new Set(["pro", "plus", "max", "ultra", "lite", "mini", "neo", "fe", "se", "gen", "ii", "iii", "iv", "mk2", "mark",
   "anc", "combo", "kit", "bundle", "case", "cover", "refurbished", "renewed", "used"]);
@@ -47,8 +51,21 @@ function words(value: string): string[] {
 }
 
 /** Only a named model, such as "boAt Airdopes 141", can be matched. "Earphones" cannot. */
+/** The words that say which product it is, or all of them when little else is left. */
+function namingWords(product: string): string[] {
+  const all = words(product);
+  const naming = all.filter((word) => !DESCRIPTIONS.has(word));
+  return naming.length < 2 ? all : naming;
+}
+
+/** What to search for. A model number is enough on its own, and extra words from a cart hide cheaper listings. */
+export function searchName(product: string): string {
+  const naming = namingWords(product);
+  return naming.length >= 2 && naming.some((word) => /\d/.test(word)) ? naming.join(" ") : product;
+}
+
 export function isSameModel(product: string, title: string): boolean {
-  const wanted = words(product);
+  const wanted = namingWords(product);
   if (wanted.length < 2 || !wanted.some((word) => /\d/.test(word))) return false;
   const found = new Set(words(title));
   if ([...found].some((word) => VARIANTS.has(word) && !wanted.includes(word))) return false;

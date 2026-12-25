@@ -1,5 +1,5 @@
 import "server-only";
-import { type SearchResult, parseOffers } from "./offers";
+import { type SearchResult, parseOffers, searchName } from "./offers";
 
 const SEARCH_URL = "https://serpapi.com/search.json";
 const TIMEOUT_MS = 20_000;
@@ -8,10 +8,11 @@ const MAX_CACHED = 200;
 const cache = new Map<string, { at: number; raw: unknown }>();
 
 async function fetchListings(product: string, key: string): Promise<{ at: number; raw: unknown }> {
-  const cacheKey = product.toLowerCase();
+  const name = searchName(product);
+  const cacheKey = name.toLowerCase();
   const cached = cache.get(cacheKey);
   if (cached && Date.now() - cached.at < CACHE_MS) return cached;
-  const query = new URLSearchParams({ engine: "google_shopping", q: product, gl: "in", hl: "en", api_key: key });
+  const query = new URLSearchParams({ engine: "google_shopping", q: name, gl: "in", hl: "en", api_key: key });
   const response = await fetch(`${SEARCH_URL}?${query}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
   // The URL holds the key, so only the status is reported.
   if (!response.ok) throw new Error(`Product search returned ${response.status}`);

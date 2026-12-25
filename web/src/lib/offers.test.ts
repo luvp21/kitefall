@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { betterValue, isSameModel, parseOffers, sameModelForLess } from "./offers";
+import { betterValue, isSameModel, parseOffers, sameModelForLess, searchName } from "./offers";
 
 const raw = (over: object) => ({
   title: "boAt Airdopes 141 Bluetooth Earbuds", source: "Flipkart", extracted_price: 1399,
@@ -37,6 +37,18 @@ test("treats upgraded versions, kits and combos as different products", () => {
   expect(isSameModel("Sony ZV-E10", "Sony ZV-E10 II Mirrorless Camera")).toBe(false);
   expect(isSameModel("DJI Osmo Pocket 3", "DJI Osmo Pocket 3 Creator Combo")).toBe(false);
   expect(isSameModel("Sony ZV-E10 II", "Sony ZV-E10 II Mirrorless Camera")).toBe(true);
+});
+
+test("ignores the extra description a cart adds to the name", () => {
+  expect(isSameModel("boAt Airdopes 141 Bluetooth Earbuds (Black)", "boAt Airdopes 141")).toBe(true);
+  expect(isSameModel("boAt Airdopes 141 Bluetooth Earbuds", "boAt Airdopes 161")).toBe(false);
+  expect(isSameModel("boAt Airdopes 141 Bluetooth Earbuds", "boAt Airdopes 141 Pro Buds")).toBe(false);
+});
+
+test("searches by model when there is one, and by the full name when there isn't", () => {
+  expect(searchName("boAt Airdopes 141 Bluetooth Earbuds (Black)")).toBe("boat airdopes 141");
+  expect(searchName("Pine Christmas Tree Without Decoration")).toBe("Pine Christmas Tree Without Decoration");
+  expect(searchName("wireless earbuds")).toBe("wireless earbuds");
 });
 
 test("understands that 750W and 750 Watt are the same", () => {

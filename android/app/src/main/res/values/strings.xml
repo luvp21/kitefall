@@ -1,18 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Bada Bhai</string>
-    <string name="intro">Capture test. Start sharing, open a shopping cart, then tap the orange bubble. Screenshots stay on this phone. Stop before the payment page.</string>
+    <string name="intro">Shopping shuru karo, cart kholo, phir bubble dabao. Bada Bhai cart dekh ke batayega.\n\nBhai sirf bubble dabane par dekhta hai. Address, phone number aur payment details aapke phone par hi chhupaye jaate hain, phir photo hamare server aur Sarvam AI ko jaati hai. Photo save nahi hoti. Payment page se pehle Stop dabao.</string>
     <string name="start">Shopping shuru</string>
     <string name="stop">Stop</string>
-    <string name="delete_all">Delete all screenshots</string>
     <string name="need_overlay">Allow Bada Bhai to appear over other apps, then tap Shopping shuru again.</string>
     <string name="consent_denied">Screen sharing was not allowed.</string>
     <string name="bubble">Let Bada Bhai look at this screen</string>
     <string name="channel">Screen sharing</string>
     <string name="sharing">Bada Bhai can see your screen</string>
-    <string name="result_seen">Dikh gaya! Cart captured.</string>
-    <string name="result_blocked">Black screen. This app blocks capture.</string>
-    <string name="result_no_frame">No picture yet. Scroll a little and tap again.</string>
-    <string name="result_failed">Could not save the screenshot.</string>
+    <string name="result_blocked">Ye app apni screen dekhne nahi deta. Bhai ko bol ke batao.</string>
+    <string name="result_no_frame">Abhi kuch dikha nahi. Thoda scroll karke dobara dabao.</string>
+    <string name="result_failed">Screen theek se nahi padh paaya, isliye kuch bheja nahi. Dobara dabao.</string>
+    <string name="result_offline">Bhai se connection nahi ho paaya. Internet check karke dobara dabao.</string>
     <string name="start_failed">Screen sharing could not start.</string>
 </resources>

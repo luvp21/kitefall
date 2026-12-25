@@ -13,11 +13,25 @@ android {
         applicationId = "com.badabhai.app"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1-capture-test"
+        versionCode = 2
+        versionName = "0.2"
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") } // Phones only, which keeps the download small.
+    }
+
+    buildFeatures { buildConfig = true }
+
+    buildTypes {
+        // A USB cable with `adb reverse tcp:3111 tcp:3111` makes the laptop's server reachable as localhost.
+        debug { buildConfigField("String", "WEB_URL", "\"http://localhost:3111/bubble\"") }
+        release {
+            val webUrl = providers.gradleProperty("badaBhaiWebUrl").orElse("https://invalid.example/bubble").get()
+            buildConfigField("String", "WEB_URL", "\"$webUrl\"")
+        }
     }
 }
 
 dependencies {
+    // Reads the screen on the phone itself. This model covers Hindi and English.
+    implementation("com.google.mlkit:text-recognition-devanagari:16.0.1")
     testImplementation("junit:junit:4.13.2")
 }

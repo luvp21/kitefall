@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { EMPTY_FACTS } from "./facts";
-import { describeCase, onlyKnownPrices, rupees, verdictCriteria } from "./verdict";
+import { describeCase, onlyKnownPrices, onlyRealSavings, rupees, verdictCriteria } from "./verdict";
 
 test("switch is not offered when there is nothing to switch to", () => {
   expect(verdictCriteria(false)).not.toHaveProperty("switch");
@@ -38,4 +38,17 @@ test("checks prices written in Hindi, Gujarati and Tamil digits too", () => {
   expect(onlyKnownPrices("१२९९ रुपये", [4500])).toBe(false);
   expect(onlyKnownPrices("૧૭૯૯", [1799])).toBe(true);
   expect(onlyKnownPrices("௧௭௯௯", [1799])).toBe(true);
+});
+
+test("catches a real price used as a false saving", () => {
+  expect(onlyRealSavings("boAt store par ₹1,199 mein mil raha hai, jo ₹1,199 kam hai", [600])).toBe(false);
+  expect(onlyRealSavings("₹१,१९९ कम है", [600])).toBe(false);
+  expect(onlyRealSavings("You save ₹1,199", [600])).toBe(false);
+  expect(onlyRealSavings("Ye 40% sasta hai", [600])).toBe(false);
+});
+
+test("accepts the true saving, and prices that are not savings", () => {
+  expect(onlyRealSavings("₹1,199 mein le lo, ₹600 bachenge", [600])).toBe(true);
+  expect(onlyRealSavings("It is ₹600 less at the boAt store for ₹1,199", [600])).toBe(true);
+  expect(onlyRealSavings("₹1,199 mein kaam ho jayega", [600])).toBe(true);
 });
