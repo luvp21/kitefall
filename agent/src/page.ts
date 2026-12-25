@@ -1,7 +1,7 @@
 import type { Page } from "playwright-core";
 import type { ElementFacts } from "./gate.ts";
 
-const MAX_ELEMENTS = 90;
+const MAX_ELEMENTS = 130;
 const MAX_TEXT = 9000;
 
 /** Describes the page in words and numbers every element the agent can use. */
@@ -12,7 +12,7 @@ export const readPage = (page: Page): Promise<string> => page.evaluate(({ maxEle
   for (const element of document.querySelectorAll<HTMLElement>(usable)) {
     if (lines.length >= maxElements) break;
     const box = element.getBoundingClientRect();
-    const isNear = box.bottom > 0 && box.top < innerHeight * 1.5 && box.width > 0 && box.height > 0;
+    const isNear = box.bottom > 0 && box.top < innerHeight * 3 && box.width > 0 && box.height > 0;
     if (!isNear || !element.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || element.matches(":disabled")) continue;
     const field = element as HTMLInputElement;
     const label = (field.labels?.[0]?.innerText || element.getAttribute("aria-label") || element.innerText || field.placeholder || field.name || element.title || "").replace(/\s+/g, " ").trim().slice(0, 100);
@@ -24,6 +24,7 @@ export const readPage = (page: Page): Promise<string> => page.evaluate(({ maxEle
     else if (element instanceof HTMLSelectElement) state = `(chosen: "${element.selectedOptions[0]?.label ?? ""}", options: ${[...element.options].slice(0, 40).map((option) => option.label).join(" | ")})`;
     else if (field.type === "password") state = "(private)";
     else if (element.tagName === "INPUT" || element.tagName === "TEXTAREA") state = `(has: "${field.value.slice(0, 200)}")`;
+    else if (element instanceof HTMLAnchorElement && label.length > 15 && element.href.startsWith("http")) state = `→ ${element.href.split("/ref=")[0].slice(0, 160)}`;
     lines.push(`[${number}] ${element.getAttribute("role") ?? element.tagName.toLowerCase()} ${label} ${state}`.trimEnd());
   }
   const main = document.querySelector<HTMLElement>("main,[role=main]") ?? document.body;

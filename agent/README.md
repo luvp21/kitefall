@@ -8,7 +8,8 @@ It is an early version for Ubuntu.
 ## Set up
 
 1. Install Node.js 24 or later, Google Chrome and Bubblewrap (`sudo apt install bubblewrap`).
-2. In the project root, copy `.env.example` to `.env` and add your `SARVAM_API_KEY`.
+2. In the project root, copy `.env.example` to `.env` and add your `SARVAM_API_KEY`. `SERPAPI_API_KEY` is optional and gives him
+   Google search and Indian prices.
 3. In this folder, run:
 
    ```bash
