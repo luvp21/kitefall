@@ -1,10 +1,11 @@
 import { Volume2 } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { Composer } from "../shared/Composer";
+import { YourStep } from "../shared/YourStep";
 import { State } from "../shared/parts";
 import { noteAfter, post } from "../shared/agent";
 import { timeTaken, clock } from "../shared/format";
-import { type Given, type Task, isOver } from "../shared/types";
+import { type Given, type Task, hasOpenStep, isOver, shownStatus } from "../shared/types";
 import { useMic } from "../shared/useMic";
 import type { Act } from "./App";
 import { TaskWindow } from "./TaskWindow";
@@ -57,6 +58,7 @@ export function Live({ tasks, said, say, act, onOpen }: Props) {
   const shown = current.slice(0, SHOWN_AT_ONCE);
   const queued = current.slice(SHOWN_AT_ONCE);
   const isHome = shown.length === 0;
+  const left = tasks.filter(hasOpenStep).slice(-RECENT).reverse();
   const stage = useRef<HTMLElement>(null);
   const strings = useRef<HTMLCanvasElement>(null);
   const latest = useRef(shown);
@@ -91,11 +93,14 @@ export function Live({ tasks, said, say, act, onOpen }: Props) {
       <div className="dock">
         {said && <p className="said" role="status" lang="hi" key={said}><Volume2 size={18} strokeWidth={1.5} aria-hidden="true" />{said}</p>}
         {queued.length > 0 && <p className="queue"><State status="queued" /> {queued.map(({ title }) => title).join(", ")}</p>}
-        <Composer mic={mic} onTalk={talk} onGive={give} placeholder={isHome ? "Say all of it at once. Kitefall sorts it into jobs." : "Hand over something else"} hasAutoFocus={isHome} />
+        <Composer mic={mic} onTalk={talk} onGive={give} placeholder={isHome ? "Say everything you keep putting off, all at once." : "Hand over something else"} hasAutoFocus={isHome} />
       </div>
-      {isHome && tasks.length > 0 && (
+      {isHome && left.length > 0 && (
+        <section className="left" aria-labelledby="left"><h2 id="left">Only these need you</h2>{left.map((task) => <YourStep key={task.id} task={task} hasTitle onTick={(isDone) => void act("/api/step", { id: task.id, isDone })} />)}</section>
+      )}
+      {isHome && left.length === 0 && tasks.length > 0 && (
         <ul className="recent" aria-label="Last tasks">
-          {tasks.slice(-RECENT).reverse().map((task) => <li key={task.id}><button type="button" onClick={() => onOpen(task.id)}><span>{task.title}</span><State status={task.status} time={task.startedAt ? clock(timeTaken(task)) : undefined} /></button></li>)}
+          {tasks.slice(-RECENT).reverse().map((task) => <li key={task.id}><button type="button" onClick={() => onOpen(task.id)}><span>{task.title}</span><State status={shownStatus(task)} time={task.startedAt ? clock(timeTaken(task)) : undefined} /></button></li>)}
         </ul>
       )}
     </main>

@@ -8,10 +8,10 @@ export function StepLine({ step, isOneLine = false, hasDetail = false }: { step:
   return <span className={isOneLine ? "step one" : "step"}><Icon size={16} strokeWidth={1.5} aria-hidden="true" /><span>{step.text}{hasDetail && step.detail && <code>{step.detail}</code>}</span></span>;
 }
 
-const STATES: Record<Status, [label: string, icon: typeof Globe]> = {
-  queued: ["Next in line", Clock3], working: ["Working", LoaderCircle], waiting: ["Needs you", Hand], done: ["Done", Check], failed: ["Didn’t finish", X], stopped: ["Stopped", Ban],
+const STATES: Record<Status | "yours", [label: string, icon: typeof Globe]> = {
+  queued: ["Next in line", Clock3], working: ["Working", LoaderCircle], waiting: ["Needs you", Hand], done: ["Done", Check], yours: ["Your turn", Hand], failed: ["Didn’t finish", X], stopped: ["Stopped", Ban],
 };
-export function State({ status, time }: { status: Status; time?: string }) {
+export function State({ status, time }: { status: Status | "yours"; time?: string }) {
   const [label, Icon] = STATES[status];
   return (
     <span className={`state ${status}`}>

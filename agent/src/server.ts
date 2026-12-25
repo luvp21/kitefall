@@ -4,13 +4,14 @@ import { z } from "zod";
 import { type Bridge, type Order, extensionId, handedTab } from "./handed-tab.ts";
 import { listen } from "./listen.ts";
 import type { Health } from "./machine.ts";
-import type { Settings } from "./settings.ts";
+import { type Details, canKeep, details } from "./details.ts";
+import { type Settings, settingsUpdate } from "./settings.ts";
 import type { Upcoming } from "./routines.ts";
 import { type Task, type Tasks, isOver } from "./tasks.ts";
 
 const MAX_BODY = 8_000_000;
 const APP = new URL("../ui/", import.meta.url);
-const APP_PATHS = ["/", "/tasks"];
+const APP_PATHS = ["/", "/tasks", "/you"];
 /** Built files have plain names, so nothing outside the app's folder can be asked for. */
 const assetPath = /^\/assets\/[\w-]+(?:\.[\w-]+)*\.(js|css|woff2|svg|png|jpg)$/;
 const TYPES: Record<string, string> = { js: "text/javascript", css: "text/css", woff2: "font/woff2", svg: "image/svg+xml", png: "image/png", jpg: "image/jpeg" };
@@ -21,7 +22,8 @@ const messageBody = z.object({ text: z.string().trim().min(1).max(8000), isSpoke
 const panelBody = z.object({ panel: z.string().min(1).max(40) });
 const tabReply = z.object({ id: z.string(), value: z.unknown().optional(), problem: z.string().max(500).optional() });
 const answerBody = z.object({ id: z.string(), answer: z.string().trim().min(1).max(4000) });
-const voiceBody = z.object({ isOn: z.boolean() });
+const stepBody = z.object({ id: z.string(), isDone: z.boolean() });
+const detailsBody = z.object({ details });
 const idBody = z.object({ id: z.string() });
 const idsBody = z.object({ ids: z.array(z.string()).max(1000) });
 const fileBody = z.object({ id: z.string(), file: z.string().min(1).max(500) });
@@ -59,11 +61,11 @@ async function readJson<T>(request: IncomingMessage, schema: z.ZodType<T, unknow
 export type Given = { now: string[]; later: string[] };
 type Options = {
   give: (text: string, isSpoken: boolean) => Promise<Given>; later: { list: () => Upcoming[]; remove: (id: string) => void }; page: (id: string, number: number) => Promise<Buffer | null>;
-  port: number; tasks: Tasks; bridge: Bridge; machine: () => Promise<Health>; voice: { settings: () => Settings; set: (isOn: boolean) => Promise<Settings> }; shot: (id: string) => Promise<Buffer | null>; showFile: (file: string) => Promise<boolean>;
+  port: number; tasks: Tasks; bridge: Bridge; machine: () => Promise<Health>; settings: { get: () => Settings; set: (update: Partial<Settings>) => Promise<Settings> }; mine: Details; shot: (id: string) => Promise<Buffer | null>; showFile: (file: string) => Promise<boolean>;
 };
 
 /** The control page. Only this laptop can open it, and only this page and our own extension can give orders. */
-export async function createControl({ give, later, page, port, tasks, bridge, machine, voice, shot, showFile }: Options) {
+export async function createControl({ give, later, page, port, tasks, bridge, machine, settings, mine, shot, showFile }: Options) {
   const extension = `chrome-extension://${await extensionId()}`;
   const panels = new Map<string, ServerResponse>();
   /** Chrome doesn't say who opens a live connection, so a panel first proves who it is and gets a ticket. */
@@ -99,7 +101,15 @@ export async function createControl({ give, later, page, port, tasks, bridge, ma
       return { ok: bridge.reply(await readJson(request, tabReply)) };
     },
     "/api/answer": async (request) => { const { id, answer } = await readJson(request, answerBody); return { ok: tasks.answer(id, answer) }; },
-    "/api/voice": async (request) => { const settings = await voice.set((await readJson(request, voiceBody)).isOn); tell("settings", settings); return { ok: true }; },
+    "/api/settings": async (request) => { tell("settings", await settings.set(await readJson(request, settingsUpdate))); return { ok: true }; },
+    "/api/step": async (request) => { const { id, isDone } = await readJson(request, stepBody); return { ok: tasks.tickStep(id, isDone) }; },
+    "/api/details": async (request) => {
+      const { details: list } = await readJson(request, detailsBody);
+      const secret = list.find((item) => !canKeep(item));
+      if (secret) throw new BadRequest(`“${secret.label}” isn’t saved. Passwords, cards and ID numbers stay with you.`);
+      await mine.set(list);
+      return { ok: true };
+    },
     "/api/stop": async (request) => ({ ok: tasks.stop((await readJson(request, idBody)).id) }),
     "/api/not-later": async (request) => { later.remove((await readJson(request, idBody)).id); return { ok: true }; },
     "/api/again": async (request) => ({ ok: tasks.again((await readJson(request, idBody)).id) }),
@@ -125,7 +135,7 @@ export async function createControl({ give, later, page, port, tasks, bridge, ma
       if (ticket && !panel) { response.writeHead(403).end(); return; }
       response.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store" });
       response.write(`event: tasks\ndata: ${JSON.stringify(brief(tasks.list()))}\n\n`);
-      response.write(`event: settings\ndata: ${JSON.stringify(voice.settings())}\n\n`);
+      response.write(`event: settings\ndata: ${JSON.stringify(settings.get())}\n\n`);
       response.write(`event: later\ndata: ${JSON.stringify(later.list())}\n\n`);
       watchers.add(response);
       if (panel) panels.set(panel, response);
@@ -141,6 +151,7 @@ export async function createControl({ give, later, page, port, tasks, bridge, ma
       else response.writeHead(204).end();
       return;
     }
+    if (request.method === "GET" && pathname === "/api/details") { json(200, mine.list()); return; }
     if (request.method === "GET" && pathname === "/api/page") {
       const picture = await page(searchParams.get("id") ?? "", Number(searchParams.get("n")));
       if (picture) response.writeHead(200, { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=3600" }).end(picture);

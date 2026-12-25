@@ -54,6 +54,15 @@
 .window footer { flex: none; padding: 12px 16px; }
 .window footer p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 
+.window .view { min-height: 88px; }
+.window footer h3 { margin-bottom: 4px; font-size: 22px; line-height: 28px; letter-spacing: -.025em; }
+.due { flex: none; color: var(--kite); }
+.left { width: min(640px, 100%); margin-top: 32px; }
+.left h2 { font-size: 15px; line-height: 20px; }
+.left .last-step b { color: var(--ink); }
+.is-home .left .last-step { background: rgb(255 255 255 / .6); }
+.is-home .left .last-step[data-done="true"] { background: var(--done-soft); }
+
 .stage.is-home { justify-content: center; align-items: center; padding-bottom: 14vh; }
 .is-home h1 { font-size: clamp(32px, 4vw, 52px); line-height: 1.08; letter-spacing: -.035em; text-align: center; }
 .is-home .dock { width: 100%; padding-top: 32px; }
@@ -87,6 +96,15 @@ button.title { display: block; max-width: 100%; padding: 0; border: 0; backgroun
 .none { display: grid; justify-items: center; align-content: center; gap: 12px; min-height: 76vh; text-align: center; }
 .none .figure { width: 280px; height: 220px; --hairline-plate: var(--paper); --hairline-stroke: var(--ink); }
 .none .btn { margin-top: 12px; }
+
+/* You */
+.you { max-width: 720px; }
+.details { display: grid; gap: 8px; margin: 32px 0 0; padding: 0; list-style: none; }
+.details li { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 40px; gap: 8px; }
+.you input { min-width: 0; height: 40px; padding: 0 14px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--surface); box-sizing: border-box; }
+.details input:first-child { border-color: transparent; background: none; padding-left: 0; font-weight: 500; }
+.details input:first-child:hover, .details input:first-child:focus { padding-left: 14px; border-color: var(--line-2); background: var(--surface); }
+.buttons { display: flex; align-items: center; gap: 8px; margin-top: 16px; }
 
 /* One task, in the drawer */
 .detail { display: flex; flex-direction: column; min-height: 100%; padding: 12px 24px 0; box-sizing: border-box; }

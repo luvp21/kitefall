@@ -5,10 +5,11 @@ import { obey } from "../../../agent/extension/tab.js";
 import { Composer } from "../shared/Composer";
 import { Mark } from "../shared/Mark";
 import { ChecksView } from "../shared/Bench";
+import { YourStep } from "../shared/YourStep";
 import { noteAfter, post, useAgent, useNow, useWindowPicture } from "../shared/agent";
 import { clock, timeTaken } from "../shared/format";
 import { Ask, State, StepLine } from "../shared/parts";
-import { type Given, type Order, type Task, isActive, isOver } from "../shared/types";
+import { type Given, type Order, type Task, isActive, isOver, shownStatus } from "../shared/types";
 import { useMic } from "../shared/useMic";
 import { useHandedTab } from "./useHandedTab";
 
@@ -32,10 +33,10 @@ function Job({ task, act }: { task: Task; act: (path: string, body: unknown) => 
     <article className="job" data-status={task.status} ref={card}>
       <header>
         <h2>{task.title}</h2>
-        <State status={task.status} time={task.startedAt ? clock(timeTaken(task, now)) : undefined} />
+        <State status={shownStatus(task)} time={task.startedAt ? clock(timeTaken(task, now)) : undefined} />
         {!isOver(task) && <button className="round small" type="button" onClick={() => act("/api/stop", { id: task.id })} aria-label={`Stop “${task.title}”`} title="Stop"><Square size={12} strokeWidth={1.75} fill="currentColor" /></button>}
       </header>
-      {isOver(task) ? <p>{task.result?.summary || "You stopped this one."}</p> : (
+      {isOver(task) ? <><p>{task.result?.summary || "You stopped this one."}</p><YourStep task={task} onTick={(isDone) => act("/api/step", { id: task.id, isDone })} /></> : (
         <>
           {picture && <img src={picture} alt="" />}
           {!picture && task.bench?.checks && <ChecksView checks={task.bench.checks} isBrief />}

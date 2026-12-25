@@ -40,6 +40,8 @@ button, input, textarea { font: inherit; color: inherit; }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 0 14px; border: 0; border-radius: 18px; background: var(--well); color: var(--ink); font-weight: 500; white-space: nowrap; cursor: pointer; transition: background-color var(--quick), transform var(--quick) var(--ease); }
 .btn:hover { background: #e2e8ed; }
 .btn:active { transform: scale(.98); }
+.btn.dark { background: var(--ink); color: #fff; }
+.btn.dark:hover { background: #2a3947; }
 .btn.yes { background: var(--kite); color: #fff; }
 .btn.yes:hover { background: #bf360d; }
 .ask { display: grid; gap: 12px; padding: 14px 16px; }
@@ -48,6 +50,19 @@ button, input, textarea { font: inherit; color: inherit; }
 .ask input { flex: 1; min-width: 0; min-height: 36px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 18px; background: #fff; }
 
 .ask pre { max-height: 120px; margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--well); color: var(--ink-2); font: 12px/18px var(--code); white-space: pre-wrap; overflow-wrap: anywhere; overflow-y: auto; }
+
+/* The small step that is left to the user */
+.last-step { display: flex; align-items: flex-start; gap: 12px; margin-top: 10px; padding: 12px 14px; border-radius: 12px; background: var(--kite-soft); transition: background-color var(--slow) var(--ease); }
+.last-step > button { position: relative; display: grid; place-items: center; flex: none; width: 22px; height: 22px; margin-top: -1px; padding: 0; border: 1.5px solid var(--kite); border-radius: 50%; background: #fff; color: transparent; cursor: pointer; transition: background-color var(--soft), border-color var(--soft), color var(--soft); }
+.last-step > button::after { content: ""; position: absolute; inset: -11px; }
+.last-step > button:hover { color: var(--kite); }
+.last-step > div { min-width: 0; }
+.last-step b { font-weight: 500; color: #8f2b0c; }
+.last-step p, .window footer .last-step p { display: block; padding: 0; margin: 0; overflow: visible; overflow-wrap: anywhere; }
+.last-step[data-done="true"] { background: var(--done-soft); }
+.last-step[data-done="true"] b { color: var(--done); }
+.last-step[data-done="true"] p { color: var(--ink-2); text-decoration: line-through; text-decoration-thickness: 1px; }
+.last-step[data-done="true"] > button { border-color: var(--done); background: var(--done); color: #fff; }
 
 /* Files, tests and output of a job that works in the folder */
 .bench { display: flex; flex-direction: column; height: 100%; background: var(--surface); }
@@ -92,7 +107,7 @@ button, input, textarea { font: inherit; color: inherit; }
 .step.one span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .state { display: inline-flex; vertical-align: middle; align-items: center; gap: 6px; flex: none; color: var(--ink-2); white-space: nowrap; }
 .state.done { color: var(--done); }
-.state.waiting { color: var(--kite); font-weight: 500; }
+.state.waiting, .state.yours { color: var(--kite); font-weight: 500; }
 @keyframes turn { to { rotate: 1turn; } }
 .state .spin { animation: turn 1.1s linear infinite; }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }

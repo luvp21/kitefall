@@ -24,3 +24,20 @@ export function longTime(ms: number): string {
 }
 const NEXT = new Intl.DateTimeFormat("en-IN", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 export const comingUp = (at: number) => NEXT.format(at);
+
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
+/** 21 days as "3 weeks", the way people say it. */
+export function putOff(days: number): string {
+  if (days >= 365) return plural(Math.round(days / 365), "year");
+  if (days >= 60) return plural(Math.round(days / 30), "month");
+  if (days >= 14) return plural(Math.round(days / 7), "week");
+  return plural(days, "day");
+}
+/** How near the last date is. Null once it no longer matters. */
+export function dueIn(due: string | null, now = Date.now()): string | null {
+  if (!due) return null;
+  const days = Math.round((startOfDay(Date.parse(`${due}T00:00`)) - startOfDay(now)) / DAY_MS);
+  if (days < 0) return "Past its last date";
+  if (days === 0) return "Last date today";
+  return days === 1 ? "Last date tomorrow" : `Last date in ${days} days`;
+}

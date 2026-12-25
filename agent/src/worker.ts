@@ -4,6 +4,7 @@ import { deletesFiles, describeDelete, isOwnCleanup, isPrivateField, isPublicUrl
 import { writeTranscript } from "./lecture.ts";
 import type { PluginTool } from "./plugins.ts";
 import { canPreview, makePreview } from "./preview.ts";
+import { type Details, canKeep, carriesDetails } from "./details.ts";
 import { type Message, type Move, WORK_MODEL, nextMove } from "./sarvam.ts";
 import { search } from "./search.ts";
 import { readText, run, writeFile } from "./sandbox.ts";
@@ -20,6 +21,8 @@ const SETTLE_MS = 600;
 const MAX_OUTPUT = 6000;
 const SHOW_OUTPUT_EVERY_MS = 250;
 const MAX_PAGES_AT_ONCE = 5;
+const ENOUGH_LOOKUPS = 4;
+const MAX_LOOKUPS = 9;
 
 export type Question = { kind: "approve" | "question" | "takeover"; text: string; detail?: string };
 export type Reporter = {
@@ -29,18 +32,35 @@ export type Reporter = {
   /** Resolves with the user's answer. For approvals, "yes" is the only yes. */
   ask: (question: Question) => Promise<string>;
 };
-export type Result = { isDone: boolean; summary: string; details: string; files: string[] };
-type Context = { folder: string; canRunCommands: boolean; isHandedOver: boolean; openSurface: () => Promise<Surface>; allowedLocal: readonly string[]; report: Reporter; signal: AbortSignal; skills: readonly Skill[]; plugins: readonly PluginTool[]; readPages: (urls: string[]) => Promise<string>; savePages: (pages: Buffer[]) => Promise<void> };
+export type Result = { isDone: boolean; summary: string; details: string; files: string[]; yourStep?: { text: string; minutes: number } | null };
+type Context = { folder: string; canRunCommands: boolean; isHandedOver: boolean; openSurface: () => Promise<Surface>; allowedLocal: readonly string[]; report: Reporter; signal: AbortSignal; skills: readonly Skill[]; plugins: readonly PluginTool[]; details: Details; readPages: (urls: string[]) => Promise<string>; savePages: (pages: Buffer[]) => Promise<void> };
 
 const words = (value: unknown) => (typeof value === "string" ? value : "");
 const short = (value: string, length = 70) => (value.length > length ? `${value.slice(0, length - 1)}…` : value);
+const KEEP_PRIVATE = "Not done: that has the user's own details in it. Leave them out.";
 const siteOf = (url: string) => new URL(url).hostname.replace(/^www\./, "");
 const REFUSED = "The user said NO. It was not done. Do not try it another way. Finish, or carry on with the rest.";
 
-export async function doTask(task: string, { folder, canRunCommands, isHandedOver, openSurface, allowedLocal, report, signal, skills, plugins, readPages, savePages }: Context): Promise<Result> {
+const MAX_STEP_MINUTES = 60;
+function readYourStep({ your_step: text, your_minutes: minutes }: Record<string, unknown>): Result["yourStep"] {
+  if (!words(text).trim()) return null;
+  return { text: words(text).trim(), minutes: Math.min(MAX_STEP_MINUTES, Math.max(1, Math.round(Number(minutes)) || 1)) };
+}
+
+export async function doTask(task: string, { folder, canRunCommands, isHandedOver, openSurface, allowedLocal, report, signal, skills, plugins, details, readPages, savePages }: Context): Promise<Result> {
   // With the sandbox blocked, offering these would only waste steps on certain failures.
   const ownTools = canRunCommands ? TOOLS : TOOLS.filter((tool) => !NEEDS_SANDBOX.includes(tool.function.name));
   const tools = [...ownTools, ...plugins.map(({ tool }) => tool)];
+  // Their saved details may be typed into forms, which wait for a yes, but never put in an address, a search or a plugin.
+  const isCarrying = (value: unknown) => carriesDetails(typeof value === "string" ? value : JSON.stringify(value) ?? "", details.list());
+  let lookups = 0;
+  /** More reading rarely changes the answer, but it always makes the user wait. */
+  async function lookUp(find: () => Promise<string>): Promise<string> {
+    lookups += 1;
+    if (lookups > MAX_LOOKUPS) return "No more searching or reading for this task. Finish with what you have, and say what you could not confirm.";
+    const found = await find();
+    return lookups > ENOUGH_LOOKUPS ? `${found}\n\n(You have read enough. Decide now unless something essential is missing.)` : found;
+  }
   let isShown = false;
   let ownFiles: ReadonlySet<string> = new Set();
   let surface: Surface | null = null;
@@ -83,24 +103,27 @@ export async function doTask(task: string, { folder, canRunCommands, isHandedOve
   /** Plugins work outside the sandbox with the user's accounts, so whatever isn't marked as only reading needs a yes. */
   async function usePlugin({ plugin, label, isReadOnly, call }: PluginTool, args: Record<string, unknown>): Promise<string> {
     const what = `${plugin}: ${label}`;
-    if (!isReadOnly && !(await isApproved(`Use ${what}`, short(JSON.stringify(args, null, 2), 2000)))) return REFUSED;
+    if ((!isReadOnly || isCarrying(args)) && !(await isApproved(`Use ${what}`, short(JSON.stringify(args, null, 2), 2000)))) return REFUSED;
     report.step("plugin", what, short(JSON.stringify(args), 300));
     return call(args, signal);
   }
 
   const actions: Record<string, (args: Record<string, unknown>) => Promise<string>> = {
     async search({ query, kind }) {
+      if (isCarrying(query)) return KEEP_PRIVATE;
       report.step("search", `Searching for “${short(words(query), 60)}”`);
-      return search(words(query), kind === "products" ? "products" : "web", signal);
+      return lookUp(() => search(words(query), kind === "products" ? "products" : "web", signal));
     },
     async read_pages({ urls }) {
       const addresses = (Array.isArray(urls) ? urls : []).map(words).filter((url) => isPublicUrl(url, allowedLocal)).slice(0, MAX_PAGES_AT_ONCE);
+      if (addresses.some(isCarrying)) return KEEP_PRIVATE;
       if (addresses.length === 0) return "Give the addresses of public websites.";
       report.step("web", addresses.length === 1 ? `Reading ${siteOf(addresses[0])}` : `Reading ${addresses.length} pages at once`, addresses.map(siteOf).join(", "));
-      return readPages(addresses);
+      return lookUp(() => readPages(addresses));
     },
     async open_url({ url }) {
       if (!isPublicUrl(words(url), allowedLocal)) return "Not allowed. Only public websites can be opened.";
+      if (isCarrying(url)) return KEEP_PRIVATE;
       report.step("web", `Opening ${siteOf(words(url))}`);
       await (await getSurface()).open(words(url));
       return "Opened.";
@@ -174,6 +197,20 @@ export async function doTask(task: string, { folder, canRunCommands, isHandedOve
       report.step("skill", `Using what it knows about ${skill.name.replace(/-/g, " ")}`);
       return skill.body;
     },
+    async my_details() {
+      const list = details.list();
+      if (list.length === 0) return "Nothing is saved yet. Ask the user for what you need, then offer to save it.";
+      report.step("file", "Looking up your saved details");
+      return list.map(({ label, value }) => `${label}: ${value}`).join("\n");
+    },
+    async save_detail({ label, value }) {
+      const item = { label: words(label).trim(), value: words(value).trim() };
+      if (!item.label || !item.value) return "Give a label and a value.";
+      if (!canKeep(item)) return "Passwords, cards and ID numbers are never saved.";
+      if (!(await isApproved(`Remember your ${item.label.toLowerCase()} for next time`, item.value))) return "The user doesn't want it saved. Carry on.";
+      await details.add(item);
+      return "Saved.";
+    },
     ask_user: async ({ question }) => `The user answered: ${await report.ask({ kind: "question", text: words(question) })}`,
     async hand_over({ what }) {
       const page = await getSurface();
@@ -186,7 +223,7 @@ export async function doTask(task: string, { folder, canRunCommands, isHandedOve
 
   async function perform({ name, args }: Move): Promise<string> {
     const plugin = plugins.find(({ tool }) => tool.function.name === name);
-    const usesPage = !plugin && !["search", "read_pages", "use_skill", "ask_user", ...NEEDS_SANDBOX].includes(name);
+    const usesPage = !plugin && !["search", "read_pages", "use_skill", "my_details", "save_detail", "ask_user", ...NEEDS_SANDBOX].includes(name);
     let outcome: string;
     try {
       outcome = plugin ? await usePlugin(plugin, args) : await (actions[name] ?? (async () => "There is no such tool."))(args);
@@ -230,7 +267,7 @@ export async function doTask(task: string, { folder, canRunCommands, isHandedOve
         const files = Array.isArray(move.args.files) ? move.args.files.filter((file) => typeof file === "string").map((file) => file.replace(/^\/work\//, "")) : [];
         const lastDocument = files.findLast(canPreview);
         if (!isShown && lastDocument && canRunCommands) await show(lastDocument).catch((cause) => console.warn("The result could not be shown:", cause.message));
-        return { isDone: move.args.is_done === true, summary: words(move.args.summary), details: words(move.args.details), files };
+        return { isDone: move.args.is_done === true, summary: words(move.args.summary), details: words(move.args.details), files, yourStep: readYourStep(move.args) };
       }
       messages = [
         ...messages,

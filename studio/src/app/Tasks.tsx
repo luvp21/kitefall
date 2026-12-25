@@ -5,9 +5,10 @@ import { Settle } from "@lucasmarkes/hairline/react";
 import { X } from "lucide-react";
 import { useMemo } from "react";
 import { useNow } from "../shared/agent";
-import { clock, comingUp, longTime, timeTaken, when } from "../shared/format";
+import { YourStep } from "../shared/YourStep";
+import { clock, comingUp, longTime, putOff, timeTaken, when } from "../shared/format";
 import { Ask, State, StepLine } from "../shared/parts";
-import { type Later, type Task, isOver } from "../shared/types";
+import { type Later, type Task, hasOpenStep, isOver, shownStatus } from "../shared/types";
 import type { Act } from "./App";
 import type { Place } from "./usePlace";
 
@@ -21,7 +22,7 @@ function Current({ task, act, onOpen }: { task: Task; act: Act; onOpen: () => vo
   const step = task.steps.at(-1);
   return (
     <li data-status={task.status}>
-      <div className="row"><button className="title" type="button" onClick={onOpen}>{task.title}</button>{step && <StepLine step={step} isOneLine />}<State status={task.status} time={task.startedAt ? clock(timeTaken(task, now)) : undefined} /></div>
+      <div className="row"><button className="title" type="button" onClick={onOpen}>{task.title}</button>{step && <StepLine step={step} isOneLine />}<State status={shownStatus(task)} time={task.startedAt ? clock(timeTaken(task, now)) : undefined} /></div>
       {task.question && <Ask key={task.question.text} question={task.question} onAnswer={(answer) => void act("/api/answer", { id: task.id, answer })} />}
     </li>
   );
@@ -34,7 +35,10 @@ export function Tasks({ tasks, later, place, act }: { tasks: Task[]; later: Late
   const current = tasks.filter((task) => !isOver(task));
   const past = useMemo(() => tasks.filter(isOver).reverse(), [tasks]);
   const rows = past.filter((task) => (FILTERS[filter] ?? FILTERS.all)(task) && matches(task, words));
-  const week = past.filter((task) => task.status === "done" && Date.now() - (task.endedAt ?? 0) < WEEK_MS);
+  const week = past.filter((task) => shownStatus(task) === "done" && Date.now() - (task.endedAt ?? 0) < WEEK_MS);
+
+  const left = tasks.filter(hasOpenStep);
+  const daysPutOff = week.reduce((sum, task) => sum + task.putOffDays, 0);
 
   if (tasks.length + later.length === 0) {
     return (
@@ -48,8 +52,9 @@ export function Tasks({ tasks, later, place, act }: { tasks: Task[]; later: Late
   }
   return (
     <main className="page">
-      <h1>{week.length > 0 ? `${week.length} ${week.length === 1 ? "task" : "tasks"} finished this week` : "Your tasks"}</h1>
-      {week.length > 0 && <p className="lead">Kitefall worked {longTime(week.reduce((sum, task) => sum + timeTaken(task), 0))} on them.</p>}
+      <h1>{week.length > 0 ? `${week.length} ${week.length === 1 ? "thing" : "things"} off your mind this week` : "Your tasks"}</h1>
+      {week.length > 0 && <p className="lead">{daysPutOff > 0 && `You had put them off for ${putOff(daysPutOff)} in all. `}Kitefall took {longTime(week.reduce((sum, task) => sum + timeTaken(task), 0))}.</p>}
+      {left.length > 0 && <section className="left"><h2>Only these need you</h2>{left.map((task) => <YourStep key={task.id} task={task} hasTitle onTick={(isDone) => void act("/api/step", { id: task.id, isDone })} />)}</section>}
       {current.length > 0 && <section className="now"><h2>Now</h2><ul>{current.map((task) => <Current key={task.id} task={task} act={act} onOpen={() => open(task.id)} />)}</ul></section>}
       {later.length > 0 && (
         <section className="now"><h2>Later</h2><ul>{later.map((item) => (
@@ -73,7 +78,7 @@ export function Tasks({ tasks, later, place, act }: { tasks: Task[]; later: Late
           columns={[
             { key: "title", header: "Task", width: proportional(5), renderCell: (task: Task) => <button className="title" type="button" onClick={() => open(task.id)}>{task.title}</button> },
             { key: "result", header: "Result", width: proportional(8), renderCell: (task: Task) => <span className="muted">{task.result?.summary || "Stopped before it was done"}</span> },
-            { key: "status", header: "Status", width: pixel(132), renderCell: (task: Task) => <State status={task.status} /> },
+            { key: "status", header: "Status", width: pixel(132), renderCell: (task: Task) => <State status={shownStatus(task)} /> },
             { key: "took", header: "Took", width: pixel(72), align: "end", renderCell: (task: Task) => <span className="num muted">{clock(timeTaken(task))}</span> },
             { key: "when", header: "When", width: pixel(168), align: "end", renderCell: (task: Task) => <span className="num muted">{when(task.addedAt)}</span> },
           ]}

@@ -3,6 +3,8 @@ import { mkdir, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, sep } from "node:path";
 import { type Chrome, type Window, openChrome } from "./browser.ts";
+import { createCheckIn, needsUser } from "./checkin.ts";
+import { openDetails } from "./details.ts";
 import { createBridge } from "./handed-tab.ts";
 import { openHistory } from "./history.ts";
 import { listen } from "./listen.ts";
@@ -20,7 +22,7 @@ import { loadSkills } from "./skills.ts";
 import { splitTasks } from "./split.ts";
 import { type Source, type Task, createTasks, isOver } from "./tasks.ts";
 import { openLine, readAccount } from "./twilio.ts";
-import { composeLine, createSpeaker, speak } from "./voice.ts";
+import { composeLine, composeReminder, createSpeaker, speak } from "./voice.ts";
 import { doTask } from "./worker.ts";
 
 const SHOT_EVERY_MS = 700;
@@ -42,6 +44,7 @@ const getChrome = () => (chrome ??= openChrome({
 
 const history = await openHistory(join(home, "history"));
 const settings = await openSettings(join(home, "settings.json"));
+const details = await openDetails(join(home, "details.json"));
 const speaker = createSpeaker();
 const account = readAccount(env);
 const [plugins, skills] = await Promise.all([openPlugins(join(home, "plugins.json")), loadSkills()]);
@@ -59,7 +62,7 @@ async function openWindowFor({ id, slot }: Task) {
 
 const tasks = createTasks(
   (task, report, signal) => doTask(`${task.title}\n${task.details}`, {
-    folder, canRunCommands, allowedLocal, report, signal, skills, isHandedOver: task.tab !== null,
+    folder, canRunCommands, allowedLocal, report, signal, skills, details, isHandedOver: task.tab !== null,
     // A page the user handed over is worked on alone, so its text can never reach their other accounts.
     plugins: task.tab ? [] : plugins.tools,
     readPages: async (urls) => (await getChrome()).readPages(urls), savePages: (pages) => history.savePages(task.id, pages),
@@ -99,14 +102,36 @@ async function tellHowItWent(all: readonly Task[], news: readonly Task[]) {
   const line = await composeLine(all, news);
   const recording = await speak(line, isForPhone ? "mp3" : "wav");
   if (isForPhone) { await phone?.sendVoice(recording); return; }
-  await speaker.play(recording, () => { const { isVoiceOn } = settings.get(); if (isVoiceOn) control.showSaid(line); return isVoiceOn; });
+  await playLine(line, recording);
 }
+const playLine = (line: string, recording: Buffer) => speaker.play(recording, () => { const { isVoiceOn } = settings.get(); if (isVoiceOn) control.showSaid(line); return isVoiceOn; });
+
+/** The daily nudge. It stays quiet when nothing is waiting for the user. */
+async function remind() {
+  const open = needsUser(tasks.list());
+  if (open.length === 0) return;
+  phone?.remind(open);
+  if (!settings.get().isVoiceOn) return;
+  const line = await composeReminder(open);
+  await playLine(line, await speak(line, "wav"));
+}
+const checkIn = createCheckIn(() => void remind().catch((cause) => console.error("The check-in failed:", cause)));
+checkIn.setTime(settings.get().checkInAt);
 const tellIfSettled = watchSettled((all, news) => void tellHowItWent(all, news).catch((cause) => console.error("It could not be said out loud:", cause)), history.past);
 const readMachine = watchMachine();
 const control = await createControl({
   give: (text, isSpoken) => give(text, isSpoken, "laptop"), later: routines, page: history.page,
   port, tasks, bridge, machine: async () => ({ ...await readMachine(), canRunCommands }),
-  voice: { settings: settings.get, set: (isVoiceOn) => { if (!isVoiceOn) speaker.hush(); return settings.set({ isVoiceOn }); } },
+  mine: details,
+  settings: {
+    get: settings.get,
+    async set(update) {
+      if (update.isVoiceOn === false) speaker.hush();
+      const now = await settings.set(update);
+      if (update.checkInAt !== undefined) checkIn.setTime(now.checkInAt);
+      return now;
+    },
+  },
   shot: lastPicture, showFile,
 });
 
@@ -148,6 +173,7 @@ async function close() {
   control.stop();
   phone?.stop();
   routines.stop();
+  checkIn.stop();
   await plugins.close();
   speaker.hush();
   for (const { id } of tasks.list()) tasks.stop(id);

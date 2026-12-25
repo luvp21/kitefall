@@ -1,9 +1,10 @@
 import { Square } from "lucide-react";
 import { useNow, useWindowPicture } from "../shared/agent";
 import { Bench, hasBench } from "../shared/Bench";
-import { clock, timeTaken } from "../shared/format";
+import { YourStep } from "../shared/YourStep";
+import { clock, dueIn, putOff, timeTaken } from "../shared/format";
 import { Ask, Kept, State, StepLine } from "../shared/parts";
-import { type Task, isActive, isOver } from "../shared/types";
+import { type Task, hasOpenStep, isActive, isOver, shownStatus } from "../shared/types";
 import type { Act } from "./App";
 
 const LINES = 12;
@@ -14,7 +15,8 @@ const OUTPUT_LINES = 5;
 export function TaskWindow({ task, act, onOpen }: { task: Task; act: Act; onOpen: (id: string) => void }) {
   const picture = useWindowPicture(task.id, isActive(task));
   const now = useNow(isActive(task));
-  const step = task.steps.at(-1);
+  const lastStep = task.steps.at(-1);
+  const step = task.result?.yourStep;
   // What was made matters more than the website it came from.
   const isOnBench = Boolean(task.bench?.pages || task.bench?.draft) || (!picture && hasBench(task.bench));
   const isThinking = task.status === "working" && task.bench?.draft === "";
@@ -24,7 +26,8 @@ export function TaskWindow({ task, act, onOpen }: { task: Task; act: Act; onOpen
     <article className="window" data-window={task.id} data-status={task.status}>
       <header>
         <h2><button type="button" onClick={() => onOpen(task.id)}>{task.title}</button></h2>
-        <State status={task.status} time={time} />
+        {!isOver(task) && dueIn(task.due) && <span className="muted due">{dueIn(task.due)}</span>}
+        <State status={shownStatus(task)} time={time} />
         {!isOver(task) && <button className="round small" type="button" onClick={() => void act("/api/stop", { id: task.id })} aria-label={`Stop “${task.title}”`} title="Stop"><Square size={12} strokeWidth={1.75} fill="currentColor" /></button>}
       </header>
       <div className="view" data-asks={Boolean(task.question)}>
@@ -35,7 +38,7 @@ export function TaskWindow({ task, act, onOpen }: { task: Task; act: Act; onOpen
           : <ol className="lines">{task.steps.slice(output ? -LINES_WITH_OUTPUT : -LINES).map((line) => <li key={line.at + line.text}><StepLine step={line} /></li>)}{task.steps.length === 0 && !isOver(task) && <li className="quiet">{task.status === "queued" ? "Starts when a place frees up." : "Reading the job…"}</li>}{output && <li><pre className="peek">{output}</pre></li>}</ol>}
         {task.question && <Ask key={task.question.text} question={task.question} onAnswer={(answer) => void act("/api/answer", { id: task.id, answer })} />}
       </div>
-      {(isOver(task) || picture || isOnBench || isThinking) && <footer>{isOver(task) ? <p>{task.result?.summary || "You stopped this one."}</p> : isThinking ? <span className="step thinking">Thinking it through…</span> : step ? <StepLine step={step} isOneLine /> : <span className="step">Getting started</span>}</footer>}
+      {(isOver(task) || picture || isOnBench || isThinking) && <footer>{isOver(task) ? <>{task.status === "done" && task.putOffDays > 0 && <h3>Put off {putOff(task.putOffDays)}. {step && hasOpenStep(task) ? `Down to ${step.minutes} ${step.minutes === 1 ? "minute" : "minutes"}.` : <>Done in <span className="num">{time}</span>.</>}</h3>}<p>{task.result?.summary || "You stopped this one."}</p><YourStep task={task} onTick={(isDone) => void act("/api/step", { id: task.id, isDone })} /></> : isThinking ? <span className="step thinking">Thinking it through…</span> : lastStep ? <StepLine step={lastStep} isOneLine /> : <span className="step">Getting started</span>}</footer>}
     </article>
   );
 }

@@ -8,6 +8,7 @@ import { QUESTIONS, RULES } from "@/content/home";
 import handed from "../../public/shots/handed.webp";
 import panel from "../../public/shots/panel.webp";
 import tasks from "../../public/shots/tasks.webp";
+import yours from "../../public/shots/yours.webp";
 import css from "./home.module.css";
 
 export default function Home() {
@@ -23,6 +24,11 @@ export default function Home() {
       </Flight>
 
       <Said />
+
+      <section className="container">
+        <div className={css.split}><h2>Two months late, five minutes left</h2><p className="lead">Some things only you can do. Kitefall gets everything ready, leaves you one small step, and brings it up each evening until you tick it off.</p></div>
+        <Image className={css.wide} src={yours} alt="A finished letter to a landlord, marked: put off 2 months, down to 5 minutes, with one step left to tick" sizes="(max-width: 90rem) 100vw, 1312px" />
+      </section>
 
       <section className={`${css.rules} container`}>
         <div className={css.split}><h2>It stops where it matters</h2><p className="lead">You just saw it wait for your yes. That rule is in the code, so a page can’t talk Kitefall out of it.</p></div>

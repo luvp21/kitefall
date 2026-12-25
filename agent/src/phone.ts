@@ -29,10 +29,13 @@ const howToAnswer: Record<Question["kind"], string> = {
 const askText = ({ title }: Task, { kind, text, detail }: Question) => `✋ *${title}*\n${kind === "approve" ? `${text}?` : text}${detail ? `\n\n${detail}` : ""}\n\n${howToAnswer[kind]}`;
 const resultText = ({ title, status, result }: Task) => {
   const files = result?.files.length ? `\n\nFiles: ${result.files.join(", ")}` : "";
-  return `${status === "done" ? "✅" : "⚠️"} *${title}*\n${result?.summary ?? ""}${result?.details ? `\n\n${result.details}` : ""}${files}`;
+  const step = result?.yourStep ? `\n\n👉 *Bas tumhare ${result.yourStep.minutes} minute:* ${result.yourStep.text}` : "";
+  return `${status === "done" ? "✅" : "⚠️"} *${title}*\n${result?.summary ?? ""}${result?.details ? `\n\n${result.details}` : ""}${files}${step}`;
 };
 const STATUS_WORDS: Record<Task["status"], string> = { queued: "line mein hai", working: "chal raha hai", waiting: "tumhari haan chahiye", done: "ho gaya", failed: "poora nahi hua", stopped: "roka gaya" };
 
+/** "2 ho gaya" ticks off the second thing on the last reminder. */
+const TICKED = /^(\d{1,2})?\s*(ho gaya|hogaya|kar diya|done|हो गया|कर दिया)$/u;
 type Asked = { id: string; question: Question; at: number | null };
 type Options = {
   line: Line; share: Share; tasks: () => Tasks; past: readonly Task[];
@@ -45,6 +48,7 @@ export function createPhone({ line, share, tasks, past, shot, listen, give }: Op
   let told: ReadonlySet<string> = new Set(past.map(({ id }) => id));
   let asked: Asked | null = null;
   let alreadyAsked: readonly Question[] = [];
+  let reminded: readonly string[] = [];
   let isStopped = false;
 
   const say = (text: string, link?: string | null) => line.send(text, link ?? undefined).catch((cause) => console.error("WhatsApp could not send that:", cause.message));
@@ -104,6 +108,16 @@ export function createPhone({ line, share, tasks, past, shot, listen, give }: Op
     return answer !== null && tasks().answer(id, answer);
   }
 
+  async function takeTick(text: string): Promise<boolean> {
+    const match = TICKED.exec(plain(text));
+    if (!match || reminded.length === 0) return false;
+    if (!match[1] && reminded.length > 1) { await say("Kaunsa? Number ke saath bhejo, jaise *1 ho gaya*."); return true; }
+    const id = reminded[Number(match[1] ?? 1) - 1];
+    const task = tasks().list().find((item) => item.id === id);
+    await say(task && tasks().tickStep(task.id, true) ? `🎉 *${task.title}* ab poora ho gaya.` : "Us number pe kuch baaki nahi hai.");
+    return true;
+  }
+
   async function handle(incoming: Incoming) {
     const voice = await incoming.voice();
     const text = voice ? await listen(voice.audio, voice.type) : incoming.text;
@@ -115,6 +129,7 @@ export function createPhone({ line, share, tasks, past, shot, listen, give }: Op
       return;
     }
     if (takeAnswer(text, incoming.sentAt)) return;
+    if (await takeTick(text)) return;
     if (readAnswer(text)) { await say("Abhi koi sawaal khula nahi hai."); return; }
     const titles = await give(text, Boolean(voice));
     const heard = voice ? `🎙️ “${text}”\n\n` : "";
@@ -140,6 +155,12 @@ export function createPhone({ line, share, tasks, past, shot, listen, give }: Op
 
   return {
     review,
+    /** The daily nudge, as a numbered list. */
+    remind(open: readonly Task[]) {
+      reminded = open.map(({ id }) => id);
+      const lines = open.map(({ title, question, result, due }, index) => `${index + 1}. *${title}*${due ? ` (last date ${due})` : ""}\n${question ? `Tumhare jawab ka intezaar: ${question.text}` : `${result?.yourStep?.text} (${result?.yourStep?.minutes} min)`}`);
+      void say(`Bas itna baaki hai:\n\n${lines.join("\n\n")}\n\nJo ho jaaye, uska number bhejo: *1 ho gaya*`);
+    },
     /** Sends a spoken summary, for people who sent a voice note. */
     sendVoice: async (recording: Buffer) => { const link = share.put(recording, "audio/mpeg"); if (link) await say("", link); },
     start: () => void pollForever(),

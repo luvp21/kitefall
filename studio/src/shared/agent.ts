@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { Given, Health, Later, Order, Settings, Task } from "./types";
+import type { Detail, Given, Health, Later, Order, Settings, Task } from "./types";
 
 const RECONNECT_MS = 1500;
 const SAID_LASTS_MS = 12_000;
@@ -24,6 +24,12 @@ export const pageAddress = (id: string, number: number, at: number) => `${BASE}/
 export async function loadTask(id: string): Promise<Task> {
   const response = await fetch(`${BASE}/api/task?id=${encodeURIComponent(id)}`);
   if (!response.ok) throw new Error("That task isn’t here any more.");
+  return response.json();
+}
+
+export async function loadDetails(): Promise<Detail[]> {
+  const response = await fetch(`${BASE}/api/details`);
+  if (!response.ok) throw new Error("Your details could not be loaded.");
   return response.json();
 }
 

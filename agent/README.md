@@ -47,7 +47,8 @@ npm run tools
 ### Teach it something new
 
 - **Skills:** put a folder with a `SKILL.md` in `~/.kitefall/skills`. It is the open [Agent Skills](https://agentskills.io) format, so
-  skills made for other agents can work here too. `agent/skills` has the built-in ones: slides, study notes and data reports.
+  skills made for other agents can work here too. `agent/skills` has the built-in ones: forms, letters, decisions, calls and visits, trips, study
+  notes, slides and data reports.
 - **Plugins:** Kitefall can use [MCP](https://modelcontextprotocol.io) servers. List them in `~/.kitefall/plugins.json`, in the format other apps
   use, then restart:
 
@@ -57,6 +58,16 @@ npm run tools
 
   Plugins run outside the sandbox with whatever access you give them, so add only ones you trust. Kitefall asks before it uses
   any plugin tool that isn't marked as only reading.
+
+### What only you can do
+
+Kitefall can't call your dentist or sign a letter. It gets the number, timings, papers and words ready, and leaves you one small step.
+The job says "Your turn" until you tick it, and never counts as done before that. Open steps come up once a day, at 7 pm
+unless you change it on the You page. On WhatsApp, answer *1 ho gaya*.
+
+Save your name, address and college on the **You** page and forms fill themselves. These stay in `~/.kitefall/details.json`, readable
+only by you, and are sent to Sarvam only for a job that needs them. Contact details and full addresses are never put into a web address or a search. Passwords, cards and ID
+numbers are refused.
 
 ### Do it later, or every day
 

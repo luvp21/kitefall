@@ -1,7 +1,8 @@
 # Kitefall
 
 Let go of everything you've been putting off. Say it once, in Hindi, Hinglish or English, and Kitefall does up to four jobs at
-once on your own laptop. It asks before anything final.
+once on your own laptop. It asks before anything final. When only you can finish something, it prepares the rest, leaves
+you one small step, and reminds you each evening until it is done.
 
 - **`agent/`** runs on your Ubuntu laptop: it splits what you said into jobs, works in Chrome and a sandboxed folder, and keeps
   the history. Start with [its README](agent/README.md).

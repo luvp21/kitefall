@@ -3,9 +3,10 @@ import { FolderOpen, RotateCcw, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { loadTask, useNow, useWindowPicture } from "../shared/agent";
 import { Bench, hasBench } from "../shared/Bench";
-import { clock, timeTaken, when } from "../shared/format";
+import { YourStep } from "../shared/YourStep";
+import { clock, putOff, timeTaken, when } from "../shared/format";
 import { Ask, Kept, State, StepLine } from "../shared/parts";
-import { type Task, isActive, isOver } from "../shared/types";
+import { type Task, isActive, isOver, shownStatus } from "../shared/types";
 import type { Act } from "./App";
 
 function Detail({ task, act, say, onClose }: { task: Task; act: Act; say: (text: string) => void; onClose: () => void }) {
@@ -22,12 +23,13 @@ function Detail({ task, act, say, onClose }: { task: Task; act: Act; say: (text:
   return (
     <div className="detail">
       <header>
-        <State status={task.status} time={task.startedAt ? clock(timeTaken(task, now)) : undefined} />
+        <State status={shownStatus(task)} time={task.startedAt ? clock(timeTaken(task, now)) : undefined} />
         <button className="round" type="button" onClick={onClose} aria-label="Close"><X size={18} strokeWidth={1.75} /></button>
       </header>
       <h2>{task.title}</h2>
-      <p className="muted">{when(task.addedAt)}{task.tab && `, on ${new URL(task.tab.site).hostname}`}{task.note.from === "phone" && ", from WhatsApp"}</p>
+      <p className="muted">{when(task.addedAt)}{task.tab && `, on ${new URL(task.tab.site).hostname}`}{task.note.from === "phone" && ", from WhatsApp"}{task.putOffDays > 0 && `, put off for ${putOff(task.putOffDays)}`}</p>
       {task.result?.summary && <p className="summary">{task.result.summary}</p>}
+      <YourStep task={task} onTick={(isDone) => void act("/api/step", { id: task.id, isDone })} />
       {task.result?.details && <Kept text={task.result.details} />}
       {task.question && <Ask key={task.question.text} question={task.question} onAnswer={(answer) => void act("/api/answer", { id: task.id, answer })} />}
       {picture && <img className="last" src={picture} alt={isFinished ? "The window as Kitefall left it" : "The window right now"} />}

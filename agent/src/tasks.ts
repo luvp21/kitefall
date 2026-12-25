@@ -15,7 +15,11 @@ export type Source = (typeof sources)[number];
 export type Note = { id: string; text: string; from: Source; isSpoken: boolean };
 export type Task = {
   id: string; title: string; details: string; note: Note; tab: HandedTab | null; status: Status; slot: number | null;
-  steps: { kind: StepKind; text: string; detail?: string; at: number }[]; bench: Bench | null; question: Question | null; result: Result | null; addedAt: number; startedAt: number | null; endedAt: number | null;
+  steps: { kind: StepKind; text: string; detail?: string; at: number }[]; bench: Bench | null;
+  /** How long the user says they have been putting it off, and its last date. */
+  putOffDays: number; due: string | null;
+  /** When the user ticked off the small step that was left to them. */
+  stepDoneAt: number | null; question: Question | null; result: Result | null; addedAt: number; startedAt: number | null; endedAt: number | null;
 };
 export type Work = (task: Task, report: Reporter, signal: AbortSignal) => Promise<Result>;
 
@@ -80,11 +84,11 @@ export function createTasks(work: Work, onChange: (tasks: readonly Task[]) => vo
 
   return {
     list: () => tasks,
-    add(items: readonly { title: string; details: string }[], { said = "", tab = null, from = "laptop", isSpoken = false }: { said?: string; tab?: HandedTab | null; from?: Source; isSpoken?: boolean } = {}): string[] {
+    add(items: readonly { title: string; details: string; putOffDays?: number; due?: string | null }[], { said = "", tab = null, from = "laptop", isSpoken = false }: { said?: string; tab?: HandedTab | null; from?: Source; isSpoken?: boolean } = {}): string[] {
       const note = { id: crypto.randomUUID(), text: said, from, isSpoken };
       const addedAt = Date.now();
-      const added = items.map(({ title, details }): Task => ({
-        id: crypto.randomUUID(), title, details, note, tab, status: "queued", slot: null, steps: [], bench: null, question: null, result: null, addedAt, startedAt: null, endedAt: null,
+      const added = items.map(({ title, details, putOffDays = 0, due = null }): Task => ({
+        id: crypto.randomUUID(), title, details, note, tab, status: "queued", slot: null, steps: [], bench: null, putOffDays, due, stepDoneAt: null, question: null, result: null, addedAt, startedAt: null, endedAt: null,
       }));
       tasks = [...tasks, ...added];
       onChange(tasks);
@@ -101,6 +105,12 @@ export function createTasks(work: Work, onChange: (tasks: readonly Task[]) => vo
       if (!task || isOver(task)) return false;
       if (task.status === "queued") change(id, { status: "stopped", endedAt: Date.now() });
       stops.get(id)?.abort(new Error("Stopped by the user"));
+      return true;
+    },
+    /** Ticks off the small step that was left to the user, or takes the tick back. */
+    tickStep(id: string, isDone: boolean): boolean {
+      if (!get(id)?.result?.yourStep) return false;
+      change(id, { stepDoneAt: isDone ? Date.now() : null });
       return true;
     },
     /** Does a finished task again from the start. A handed-over tab can't be used twice, so those are given again by hand. */

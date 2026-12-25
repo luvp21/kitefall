@@ -11,7 +11,7 @@ const shown: string[] = [];
 const tasks = createTasks(async (_, report) => { report.step("file", "Writing a.txt"); return { isDone: true, summary: "ok", details: "", files: ["a.txt"] }; }, () => {});
 const control = await createControl({
   give: async (text) => { tasks.add([{ title: text, details: text }], { said: text }); return { now: [text], later: [] }; }, later: { list: () => [], remove: () => {} }, page: async () => null,
-  voice: { settings: () => ({ isVoiceOn: false }), set: async (isVoiceOn) => ({ isVoiceOn }) },
+  settings: { get: () => ({ isVoiceOn: false, checkInAt: "" }), set: async (update) => ({ isVoiceOn: false, checkInAt: "", ...update }) }, mine: { list: () => [], set: async (list) => list, add: async (item) => [item] },
   port: PORT, tasks, bridge: createBridge(() => false), machine: async () => ({ cpu: 1, memoryGb: 1, totalGb: 2, cores: 2, canRunCommands: true }),
   shot: async (id) => (id === "known" ? Buffer.from("jpg") : null), showFile: async (file) => { shown.push(file); return true; },
 });
