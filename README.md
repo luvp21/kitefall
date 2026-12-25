@@ -16,6 +16,9 @@ question for the break.
 Everything you put off hangs over you as a kite, and finishing it cuts the string. There are no points or streaks to lose, and
 [the reasons are in the research](docs/why-kites.md).
 
+A whole list to type into some website? Show it once. Type one row yourself while Kitefall watches, and it types the others, from a
+sheet or from a photo of a handwritten register. In our own test, 21 students went into a practice site in 13 seconds.
+
 A paper form? Take a photo, even a crooked one. Kitefall gives it back flat, clean and filled in, ready to print and sign.
 
 A bill or a page of handwritten notes? Drop in a photo. Kitefall reads it, checks that the amounts add up and leaves you one step,

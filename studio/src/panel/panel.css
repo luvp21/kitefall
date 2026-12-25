@@ -29,6 +29,28 @@ kbd { display: inline-block; padding: 0 4px; border-radius: 5px; background: var
 .hand { padding: 12px 16px; border-radius: 12px; box-shadow: var(--edge); transition: background-color var(--soft); }
 .hand[data-on="true"] { background: var(--surface); }
 .hand p { margin-top: 8px; color: var(--ink-2); font-size: 14px; line-height: 20px; }
+.hand .wide { width: 100%; margin-top: 12px; }
+
+.show-once .reading { display: flex; align-items: center; gap: 8px; color: var(--ink-2); }
+.show-once dl { display: grid; margin: 0 16px 16px; }
+.show-once dl div { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.show-once dl div:last-child { border-bottom: 1px solid var(--line); }
+.show-once dt { color: var(--ink-2); overflow-wrap: anywhere; }
+.show-once dd { min-width: 0; margin: 0; overflow-wrap: anywhere; user-select: all; }
+.show-once dd small { display: block; color: var(--ink-2); font-size: 13px; line-height: 20px; }
+.show-once .noted { gap: 4px; padding-top: 0; color: var(--ink-2); }
+.show-once .noted li { overflow-wrap: anywhere; animation: rise var(--soft) var(--ease); }
+.show-once .noted b { color: var(--ink); }
+.show-once .left-over { margin: 0 8px 8px; padding: 12px; border-radius: 8px; background: var(--kite-soft); }
+.show-once .left-over ul { display: grid; gap: 4px; margin: 4px 0 0; padding: 0; list-style: none; }
+.show-once .left-over li { overflow-wrap: anywhere; }
+.whole-list { margin: 0 16px 16px; }
+.whole-list summary { padding: 4px 0; border-radius: 4px; font-weight: 500; cursor: pointer; }
+.whole-list div { max-height: 240px; margin-top: 8px; border-radius: 8px; box-shadow: var(--edge); overflow: auto; scrollbar-width: thin; }
+.whole-list table { border-collapse: collapse; font-size: 14px; line-height: 20px; white-space: nowrap; }
+.whole-list :is(th, td) { padding: 8px 12px; border-bottom: 1px solid var(--line); text-align: left; }
+.whole-list th { position: sticky; top: 0; background: var(--well); color: var(--ink-2); font-weight: 500; }
+.show-once .choices { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 16px 16px; }
 .ring { grid-template-columns: 112px minmax(0, 1fr); }
 @media (max-width: 30rem) { .ring { grid-template-columns: minmax(0, 1fr); } }
 

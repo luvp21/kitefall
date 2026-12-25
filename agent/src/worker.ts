@@ -1,3 +1,4 @@
+import type { Rows } from "./batch/desk.ts";
 import { setTimeout } from "node:timers/promises";
 import { type Bench, describeChange, lastLines, readChecks } from "./bench.ts";
 import { type Check, checkWork, tellFixes } from "./crew/checker.ts";
@@ -55,6 +56,8 @@ export type Reporter = {
   /** Shows the plan, the helpers and the check on the board. */
   crew: (part: Partial<Pick<Task, "plan" | "helpers" | "check">>) => void;
   used: (tokens: number) => void;
+  /** Shows how far a list is that is typed into a page. */
+  rows: (rows: Rows) => void;
   /** What the user said about this job since the last time it was asked. */
   hear: () => readonly string[];
   /** Resolves with the user's answer. For approvals, "yes" is the only yes. */
@@ -399,7 +402,7 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
   async function firstLook(): Promise<string> {
     if (!isHandedOver) return "";
     const page = await getSurface();
-    return `\n\nThe user is looking at this page and means it when they say "this" or "yahan". Work here. Only this website can be opened.\n${await page.read()}`;
+    return `\n\nThe user is looking at this page and means it when they say "this" or "yahan". Work here. Only this website can be opened. If they want a whole list with many rows typed in here, don't do it row by row: finish at once with is_done false and tell them to press "Type a whole list here" in the side panel, where they show one row and the rest is typed for them.\n${await page.read()}`;
   }
 
   const readResult = (args: Record<string, unknown>): Result => ({

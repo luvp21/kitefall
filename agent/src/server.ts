@@ -2,6 +2,8 @@ import { readFile } from "node:fs/promises";
 import { type IncomingMessage, type ServerResponse, createServer } from "node:http";
 import { z } from "zod";
 import { MAX_FILE, MAX_FILES, attachedPath, readName, withFiles } from "./attached.ts";
+import type { Desk } from "./batch/desk.ts";
+import { CannotRepeat, shownStep } from "./batch/pattern.ts";
 import { type Bridge, type Order, extensionId, handedTab } from "./handed-tab.ts";
 import { listen } from "./listen.ts";
 import type { Health } from "./machine.ts";
@@ -30,6 +32,12 @@ const TITLE_LENGTH = 48;
 const messageBody = z.object({ text: z.string().trim().max(8000), files: z.array(z.string().regex(attachedPath)).max(MAX_FILES).default([]), isSpoken: z.boolean().default(false), minutes: z.number().int().min(1).max(90).nullish(), tab: handedTab.nullish() }).refine(({ text, files }) => text !== "" || files.length > 0);
 const panelBody = z.object({ panel: z.string().min(1).max(40) });
 const tabReply = z.object({ id: z.string(), value: z.unknown().optional(), problem: z.string().max(500).optional() });
+const listBody = z.object({ file: z.string().regex(attachedPath), name: z.string().trim().max(80).default("") });
+const shownBody = z.object({
+  id: z.uuid(), steps: z.array(shownStep).min(1).max(300), path: z.string().max(2000), tookMs: z.number().min(0),
+  saw: z.array(z.object({ text: z.string().max(200), isAfter: z.boolean() })).max(200),
+});
+const rowsBody = z.object({ id: z.uuid(), tab: handedTab });
 const wayBody = z.object({ id: z.uuid(), isKept: z.boolean() });
 const nameBody = z.object({ name: z.string().min(1).max(64) });
 const tellBody = z.object({ id: z.uuid(), text: z.string().trim().min(1).max(2000) });
@@ -53,6 +61,11 @@ const brief = (list: readonly Task[]) => {
 const titleOf = (text: string) => (text.length > TITLE_LENGTH ? `${text.slice(0, TITLE_LENGTH)}…` : text);
 
 class BadRequest extends Error {}
+/** What went wrong with a list is written for the user, so they get to read it. */
+function tellPlainly(cause: unknown): never {
+  if (!(cause instanceof CannotRepeat)) console.error("The list:", cause);
+  throw new BadRequest((cause as Error).message);
+}
 
 /** Headers can only hold plain letters, so names in other scripts come encoded. */
 function decodeName(header: string | string[] | undefined): string {
@@ -88,11 +101,11 @@ type Bell = { get: () => Ring | null; answer: (heard: Heard) => Promise<boolean>
 type Learned = { list: () => Promise<{ ways: readonly Way[]; knowHow: KnowHow[] }>; settle: (taskId: string, isKept: boolean) => Promise<boolean>; forgetWay: (id: string) => Promise<void>; forgetKnowHow: (name: string) => Promise<void> };
 type Options = {
   give: (text: string, isSpoken: boolean, files: readonly string[]) => Promise<Given>; /** Keeps a file from the user, and returns where it is. */ attach: (name: string, data: Buffer) => Promise<string>; later: { list: () => Upcoming[]; remove: (id: string) => void }; page: (id: string, number: number) => Promise<Buffer | null>;
-  moments: Pick<Moments, "sites" | "opened" | "meet">; port: number; tasks: Tasks; bridge: Bridge; machine: () => Promise<Health>; settings: { get: () => Settings; set: (update: Partial<Settings>) => Promise<Settings> }; mine: Details; tell: (id: string, text: string) => boolean; learned: Learned; ring: Bell; lift: Lifter; tandem: Pair; shot: (id: string) => Promise<Buffer | null>; showFile: (file: string) => Promise<boolean>; openList: (task: Task) => Promise<boolean>;
+  moments: Pick<Moments, "sites" | "opened" | "meet">; port: number; tasks: Tasks; bridge: Bridge; desk: Pick<Desk, "open" | "learn" | "start">; machine: () => Promise<Health>; settings: { get: () => Settings; set: (update: Partial<Settings>) => Promise<Settings> }; mine: Details; tell: (id: string, text: string) => boolean; learned: Learned; ring: Bell; lift: Lifter; tandem: Pair; shot: (id: string) => Promise<Buffer | null>; showFile: (file: string) => Promise<boolean>; openList: (task: Task) => Promise<boolean>;
 };
 
 /** The control page. Only this laptop can open it, and only this page and our own extension can give orders. */
-export async function createControl({ give, attach, later, page, moments, port, tasks, bridge, machine, settings, mine, tell: tellTask, learned, ring, lift, tandem, shot, showFile, openList }: Options) {
+export async function createControl({ give, attach, later, page, moments, port, tasks, bridge, desk, machine, settings, mine, tell: tellTask, learned, ring, lift, tandem, shot, showFile, openList }: Options) {
   const extension = `chrome-extension://${await extensionId()}`;
   const panels = new Map<string, ServerResponse>();
   /** Chrome doesn't say who opens a live connection, so a panel first proves who it is and gets a ticket. */
@@ -135,6 +148,22 @@ export async function createControl({ give, attach, later, page, moments, port, 
     "/api/tab": async (request) => {
       if (request.headers.origin !== extension) throw new BadRequest("Only the extension can answer for a tab");
       return { ok: bridge.reply(await readJson(request, tabReply)) };
+    },
+    // A list, typed into the handed-over tab the way the user shows. Only the extension can show anything.
+    "/api/list": async (request) => {
+      if (request.headers.origin !== extension) throw new BadRequest("Only the extension can type a list");
+      const { file, name } = await readJson(request, listBody);
+      return desk.open(file, name).catch(tellPlainly);
+    },
+    "/api/shown": async (request) => {
+      if (request.headers.origin !== extension) throw new BadRequest("Only the extension can show a row");
+      const { id, ...shown } = await readJson(request, shownBody);
+      return desk.learn(id, shown).catch(tellPlainly);
+    },
+    "/api/rows": async (request) => {
+      if (request.headers.origin !== extension) throw new BadRequest("Only the extension can type a list");
+      const { id, tab } = await readJson(request, rowsBody);
+      try { return { added: desk.start(id, tab) }; } catch (cause) { return tellPlainly(cause); }
     },
     // The extension compares addresses in Chrome and only says which plan came up, so no browsing ever arrives here.
     "/api/sites": async (request) => {

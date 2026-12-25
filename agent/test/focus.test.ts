@@ -5,7 +5,7 @@ import type { Question, Reporter } from "../src/worker.ts";
 
 function setUp(isHolding: boolean) {
   const asked: Question[] = [];
-  const report: Reporter = { step: () => {}, show: () => {}, list: () => {}, crew: () => {}, used: () => {}, hear: () => [], ask: async (question) => { asked.push(question); return "yes"; } };
+  const report: Reporter = { step: () => {}, show: () => {}, list: () => {}, crew: () => {}, used: () => {}, rows: () => {}, hear: () => [], ask: async (question) => { asked.push(question); return "yes"; } };
   return { asked, ask: keepGoing(report, () => isHolding).ask };
 }
 

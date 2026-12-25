@@ -8,13 +8,16 @@ import { CheckedLine, Helpers, Learned, PlanLine } from "../shared/Crew";
 import { RingCard } from "../shared/RingCard";
 import { Mark } from "../shared/Mark";
 import { ChecksView } from "../shared/Bench";
+import { RowsView } from "../shared/Rows";
 import { YourStep } from "../shared/YourStep";
 import { noteAfter, post, useAgent, useNow, useWindowPicture } from "../shared/agent";
 import { clock, timeTaken } from "../shared/format";
 import { Ask, State, StepLine } from "../shared/parts";
 import { type Given, type Order, type Task, isActive, isOver, linesOf, shownStatus } from "../shared/types";
 import { useMic } from "../shared/useMic";
+import { AddList, ShowOnceCard } from "./ShowOnce";
 import { useHandedTab } from "./useHandedTab";
+import { useShowOnce } from "./useShowOnce";
 
 const BOARD = "http://127.0.0.1:4747/";
 const TALK_IS_FRESH_MS = 4000;
@@ -40,12 +43,12 @@ function Job({ task, act }: { task: Task; act: (path: string, body: unknown) => 
         <State status={shownStatus(task)} time={task.startedAt ? clock(timeTaken(task, now)) : undefined} />
         {!isOver(task) && <button className="round small" type="button" onClick={() => act("/api/stop", { id: task.id })} aria-label={`Stop “${task.title}”`} title="Stop"><Square size={12} strokeWidth={1.75} fill="currentColor" /></button>}
       </header>
-      {isOver(task) ? <><p>{task.result?.summary || (task.wasCutOff ? "Kitefall was closed in the middle of this one." : "You stopped this one.")}</p><CheckedLine check={task.check} /><Learned task={task} act={act} /><YourStep task={task} onTick={(isDone) => act("/api/step", { id: task.id, isDone })} /></> : (
+      {isOver(task) ? <><p>{task.result?.summary || (task.wasCutOff ? "Kitefall was closed in the middle of this one." : "You stopped this one.")}</p>{task.rows && <RowsView rows={task.rows} tookMs={timeTaken(task)} isBrief />}<CheckedLine check={task.check} /><Learned task={task} act={act} /><YourStep task={task} onTick={(isDone) => act("/api/step", { id: task.id, isDone })} /></> : (
         <>
           {task.plan && <PlanLine plan={task.plan} />}
           {picture && <img src={picture} alt="" />}
           {!picture && task.bench?.checks && <ChecksView checks={task.bench.checks} isBrief />}
-          {isHelped && task.helpers ? <Helpers helpers={task.helpers} now={now} isBrief /> : <ol>{linesOf(task).slice(picture ? -1 : -STEPS).map((step) => <li key={step.at + step.text}><StepLine step={step} /></li>)}{task.steps.length === 0 && <li className="step">{task.status === "queued" ? "Starts when a place frees up." : "Reading the job…"}</li>}</ol>}
+          {task.rows ? <RowsView rows={task.rows} /> : isHelped && task.helpers ? <Helpers helpers={task.helpers} now={now} isBrief /> : <ol>{linesOf(task).slice(picture ? -1 : -STEPS).map((step) => <li key={step.at + step.text}><StepLine step={step} /></li>)}{task.steps.length === 0 && <li className="step">{task.status === "queued" ? "Starts when a place frees up." : "Reading the job…"}</li>}</ol>}
         </>
       )}
       {task.question && <Ask key={task.question.text} question={task.question} onAnswer={(answer) => act("/api/answer", { id: task.id, answer })} />}
@@ -64,6 +67,7 @@ export function Panel({ windowId }: { windowId: number }) {
   const act = (path: string, body: unknown) => void post(path, body).catch((cause: Error) => setNote(cause.message));
 
   const attached = useAttached(setNote);
+  const show = useShowOnce({ tab, panel, say: setNote });
 
   async function give(text: string): Promise<boolean> {
     try {
@@ -104,7 +108,8 @@ export function Panel({ windowId }: { windowId: number }) {
       {ring && <RingCard key={ring.id} ring={ring} act={act} />}
       <main>
         {isOnline === false && <section className="hello"><h1>Kitefall isn’t running</h1><p>Start it on this laptop and this panel connects by itself.</p></section>}
-        {isOnline && current.length + finished.length === 0 && <section className="hello"><h1>What have you been putting off?</h1><p>Press <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>B</kbd> on any page and say it. Press again to send.</p></section>}
+        {isOnline && <ShowOnceCard show={show} />}
+        {isOnline && show.phase.name === "idle" && current.length + finished.length === 0 && <section className="hello"><h1>What have you been putting off?</h1><p>Press <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>B</kbd> on any page and say it. Press again to send.</p></section>}
         {isOnline && current.map((task) => <Job key={task.id} task={task} act={act} />)}
         {isOnline && finished.length > 0 && <section className="finished" aria-label="Finished">{finished.map((task) => <Job key={task.id} task={task} act={act} />)}</section>}
       </main>
@@ -113,6 +118,7 @@ export function Panel({ windowId }: { windowId: number }) {
         <div className="hand" data-on={isHanded}>
           <Switch label="Work on this page" labelPosition="start" labelSpacing="spread" width="100%" value={isHanded} onChange={(isOn) => void hand(isOn)} isDisabled={!tab} description={tab ? new URL(tab.site).hostname : "Open a website to hand it over"} />
           {isHanded && <p>Kitefall can use this site as you, and sends its text to Sarvam. Keep this panel open.</p>}
+          {isHanded && isOnline && <AddList show={show} />}
         </div>
         <Composer mic={mic} attached={attached} onTalk={() => void talk()} onGive={give} placeholder={isHanded ? "What should it do here?" : "Hand something over"} />
       </footer>

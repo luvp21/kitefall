@@ -1,6 +1,7 @@
 /* Shared by the app and the side panel */
 @import "./tokens.css";
 @import "./crew.css";
+@import "./rows.css";
 html, body { overflow-x: clip; }
 body { margin: 0; background: var(--page); color: var(--ink); font: 400 15px/22px var(--type); font-synthesis: none; -webkit-font-smoothing: antialiased; caret-color: var(--kite); }
 ::selection { background: var(--select); color: var(--ink); }
@@ -49,10 +50,11 @@ button, input, textarea { font: inherit; color: inherit; }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; box-sizing: border-box; min-height: 36px; padding: 0 16px; border: 0; border-radius: 9px; background: var(--hover); color: var(--ink); font-weight: 500; text-decoration: none; white-space: nowrap; cursor: pointer; transition: background-color var(--quick), transform var(--quick) var(--ease); }
 .btn:hover { background: var(--line-2); }
 .btn:active { transform: scale(.98); }
-.btn.dark { background: var(--ink); color: var(--page); }
-.btn.dark:hover { background: var(--ink-hover); }
-.btn.yes { background: var(--kite); color: var(--on-kite); }
-.btn.yes:hover { background: var(--kite-press); }
+.btn:disabled { background: var(--well); color: var(--ink-3); cursor: default; }
+.btn.dark:not(:disabled) { background: var(--ink); color: var(--page); }
+.btn.dark:hover:not(:disabled) { background: var(--ink-hover); }
+.btn.yes:not(:disabled) { background: var(--kite); color: var(--on-kite); }
+.btn.yes:hover:not(:disabled) { background: var(--kite-press); }
 .field, .ask input, .ring input, .ring textarea { box-sizing: border-box; min-width: 0; min-height: 36px; line-height: 22px; padding: 6px 12px; border: 1px solid var(--line-2); border-radius: 9px; background: var(--surface); }
 .ask { display: grid; gap: 12px; padding: 16px; }
 .ask p { font-size: 16px; font-weight: 500; overflow-wrap: anywhere; }

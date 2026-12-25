@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { dirname, join, sep } from "node:path";
 import { type Chrome, type Window, openChrome } from "./browser.ts";
 import { createCheckIn, needsUser, openSteps } from "./checkin.ts";
+import { createDesk } from "./batch/desk.ts";
 import { openDetails } from "./details.ts";
 import { openKnowHow } from "./know-how.ts";
 import { createLearning } from "./learning.ts";
@@ -17,7 +18,7 @@ import { BUILT_IN_SKILLS, HOME as home, OWN_SKILLS } from "./paths.ts";
 import { type Language, inWords, languageOf } from "./language.ts";
 import { carryFiles, keepAttached, onlyFiles } from "./attached.ts";
 import { createPhone } from "./phone.ts";
-import { canSandbox } from "./sandbox.ts";
+import { canSandbox, readText, writeFile } from "./sandbox.ts";
 import { watchMachine } from "./machine.ts";
 import { type Given, createControl } from "./server.ts";
 import { canCarryOn, tellEarlier, tellProgress } from "./crew/handoff.ts";
@@ -52,6 +53,7 @@ const QUIET_SECONDS = 90;
 /** "Now turn that into slides" may come much later the same day. */
 const REMEMBERED_MS = 12 * 60 * 60_000;
 const MAX_RECENT = 8;
+const MAX_COPIES = 50;
 /** Work that was cut off longer ago than this is left alone, as the user may have done it by now. */
 const CARRIES_ON_WITHIN_MS = 6 * 60 * 60_000;
 const { env } = process;
@@ -101,7 +103,7 @@ const earlierOf = ({ after }: Task) => after.flatMap((id) => tasks.list().find((
 
 const tasks = createTasks(
   // Skills are read for every job, as the last one may have added one.
-  async (task, report, signal) => doTask(`${task.title}\n${task.details}`, {
+  async (task, report, signal) => (task.rows ? desk.run(task, report, signal) : doTask(`${task.title}\n${task.details}`, {
     folder, said: task.note.text, language: task.note.language, canRunCommands,
     others: tasks.list().filter(({ id, note }) => note.id === task.note.id && id !== task.id).map(({ title }) => title),
     earlier: tellEarlier(earlierOf(task)) + tellProgress(task), trusted: earlierOf(task).flatMap(({ list }) => (list ?? []).map(({ url }) => url)).join(" "),
@@ -111,10 +113,20 @@ const tasks = createTasks(
     readPages: async (urls) => (await getChrome()).readPages(urls), savePages: (pages) => history.savePages(task.id, pages),
     openTabs: async (urls) => { if (tandem.isHolding()) return false; await openInOrder(task.id, urls); return true; },
     openSurface: async () => (task.tab ? bridge.controlTab(task.tab, signal) : openWindowFor(task)),
-  }).finally(() => keepLastPicture(task.id)),
+  })).finally(() => keepLastPicture(task.id)),
   (list) => { history.save(list); control.showTasks(list); phone?.review(list); tellIfSettled(list); tellIfCut(list); keepLastDates(list); if (isTickedElsewhere(list)) lift.stop(); },
   history.past,
 );
+/** Gives a file of ours a free name in the work folder. */
+async function saveNew(path: string, content: string): Promise<string | null> {
+  const stem = path.replace(/\.\w+$/, "");
+  for (let copy = 1; copy <= MAX_COPIES; copy++) {
+    const name = copy === 1 ? path : path.replace(stem, `${stem} ${copy}`);
+    if (await readText(folder, name) === null) return (await writeFile(folder, name, content)).code === 0 ? name : null;
+  }
+  return null;
+}
+const desk = createDesk({ folder, bridge, add: tasks.add, save: saveNew });
 const routines = await openRoutines(join(home, "later.json"), ({ title, details, said, from, isOnce, language }) => tasks.add([{ title, details }], { said, from, isRoutine: !isOnce, language }), (item, at) => ringer.add(item, at), (list) => control.showLater(list));
 /** A step with a last date comes back by itself before that date, until it is ticked. */
 function keepLastDates(list: readonly Task[]) {
@@ -372,7 +384,7 @@ function showCuts(kites: Kite[]) {
 const readMachine = watchMachine();
 const control = await createControl({
   give: (text, isSpoken, files) => give(text, isSpoken, "laptop", files), attach: (name, data) => keepAttached(folder, name, data), later: { list: routines.list, remove: (id) => { const step = routines.list().find((item) => item.id === id)?.step; routines.remove(id); ringer.drop(id); if (step) tasks.stopReminding(step.taskId); } }, page: history.page,
-  moments, port, tasks, bridge, machine: async () => ({ ...await readMachine(), canRunCommands, system: SYSTEM }),
+  moments, port, tasks, bridge, desk, machine: async () => ({ ...await readMachine(), canRunCommands, system: SYSTEM }),
   mine: details, tell: tellTask,
   learned: { list: async () => ({ ways: ways.list(), knowHow: await knowHow.list() }), settle: learning.settle, forgetWay: ways.forget, forgetKnowHow: knowHow.forget },
   ring: {

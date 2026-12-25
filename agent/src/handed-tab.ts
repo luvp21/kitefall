@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { setTimeout as wait } from "node:timers/promises";
 import { z } from "zod";
+import type { PageState } from "./batch/ending.ts";
+import type { Target } from "./batch/pattern.ts";
 import { type Surface, noProblem, someFacts } from "./surface.ts";
 
 const REPLY_TIMEOUT_MS = 30_000;
@@ -18,6 +20,19 @@ type Reply = { id: string; value?: unknown; problem?: string };
 
 const elementFacts = z.object({ tag: z.string(), type: z.string(), label: z.string(), form: z.object({ isSearch: z.boolean(), fields: z.number() }).nullable() }).nullable();
 const problem = z.string().nullish();
+
+const foundPlace = z.object({ value: z.string(), isTicked: z.boolean(), options: z.array(z.string()) }).nullable();
+const pageState = z.object({ path: z.string(), page: z.number(), typed: z.number(), notices: z.array(z.string()), invalid: z.string() });
+export type Found = z.infer<typeof foundPlace>;
+/** A page that a list is typed into. A place is found first, and what comes next happens there. What went wrong comes back as words. */
+export type RowPage = {
+  find: (target: Target) => Promise<Found>;
+  put: (action: "fill" | "choose", value: string, isQuick: boolean) => Promise<string | null>;
+  tap: (action: "click" | "enter", isQuick: boolean) => Promise<string | null>;
+  state: () => Promise<PageState>;
+  open: (url: string) => Promise<void>;
+  clear: () => Promise<void>;
+};
 
 /** Chrome derives an extension's ID from its public key, so no other extension can pass as ours. */
 export async function extensionId(): Promise<string> {
@@ -51,6 +66,12 @@ export function createBridge(tellPanel: (panel: string, order: Order) => boolean
     }
   }
 
+  const sender = (tab: HandedTab, signal?: AbortSignal) => (name: string, ...args: unknown[]) => deliver(tab, panelWaitMs, signal, name, args);
+  const openIn = (tab: HandedTab, send: ReturnType<typeof sender>) => async (url: string) => {
+    if (new URL(url).origin !== tab.site) throw new Error(`Only ${tab.site} was handed over`);
+    await send("open", url);
+  };
+
   return {
     reply(answer: Reply): boolean {
       const resolve = waiting.get(answer.id);
@@ -59,7 +80,7 @@ export function createBridge(tellPanel: (panel: string, order: Order) => boolean
     },
     /** Once the signal says stop, no further order reaches the tab. */
     controlTab(tab: HandedTab, signal?: AbortSignal): Surface {
-      const send = (name: string, ...args: unknown[]) => deliver(tab, panelWaitMs, signal, name, args);
+      const send = sender(tab, signal);
       return {
         read: async () => z.string().parse(await send("read")),
         facts: async (number) => someFacts(elementFacts.parse(await send("facts", number))),
@@ -70,13 +91,22 @@ export function createBridge(tellPanel: (panel: string, order: Order) => boolean
           noProblem(failed);
           return wasSent;
         },
-        open: async (url) => {
-          if (new URL(url).origin !== tab.site) throw new Error(`Only ${tab.site} was handed over`);
-          await send("open", url);
-        },
+        open: openIn(tab, send),
         scroll: async () => { await send("scroll"); },
         handOver: async (isUsing) => { if (isUsing) await send("show"); },
         release: async () => { await deliver(tab, 0, undefined, "clear", []); },
+      };
+    },
+    /** The same tab, for typing a list into it the way the user showed. */
+    typeInTab(tab: HandedTab, signal?: AbortSignal): RowPage {
+      const send = sender(tab, signal);
+      return {
+        find: async (target) => foundPlace.parse(await send("find", target)),
+        put: async (action, value, isQuick) => problem.parse(await send("put", action, value, isQuick)) ?? null,
+        tap: async (action, isQuick) => problem.parse(await send("tap", action, isQuick)) ?? null,
+        state: async () => pageState.parse(await send("state")),
+        open: openIn(tab, send),
+        clear: async () => { await deliver(tab, 0, undefined, "clear", []); },
       };
     },
   };

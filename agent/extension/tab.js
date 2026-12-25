@@ -1,7 +1,10 @@
 // Carries out the agent's orders in the one tab the user handed over.
+import { PRIVATE_WORDS } from "./private.js";
+import { findIn, stateIn, stopWatchingIn, watchIn } from "./watch.js";
 import { chooseIn, clearCursorIn, factsIn, fillIn, holdFormsIn, pointIn, pressIn, readPageIn, scrollIn, wasHeldIn } from "./inpage.js";
 
 const SETTLE_MS = 700;
+const TAP_MS = 150;
 const LOAD_LIMIT_MS = 10_000;
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 /** What each element was called when the user was asked about it. */
@@ -39,6 +42,26 @@ export async function obey({ tabId, site, name, args }) {
       // The page may have moved on, and then nothing was held back.
       const wasHeld = !isAllowed && await inPage(wasHeldIn).catch(() => false);
       return { wasSent: !wasHeld, failed: problem };
+    },
+    // The next four are for "show it once". After the first few rows nobody needs to follow the kite any more.
+    watch: () => inPage(watchIn, [PRIVATE_WORDS]),
+    unwatch: () => inPage(stopWatchingIn),
+    state: () => inPage(stateIn),
+    async find(target) {
+      const found = await inPage(findIn, [target]);
+      if (found) checked.set(`${tabId}:1`, (await inPage(factsIn, [1]))?.label ?? "");
+      return found;
+    },
+    async put(action, value, isQuick) {
+      const lost = isQuick ? null : await inPage(pointIn, [1]);
+      return lost ?? inPage(action === "choose" ? chooseIn : fillIn, [1, value]);
+    },
+    async tap(action, isQuick) {
+      const lost = isQuick ? null : await inPage(pointIn, [1]);
+      if (lost) return lost;
+      const problem = await inPage(pressIn, [1, action, checked.get(`${tabId}:1`) ?? ""]);
+      await wait(TAP_MS);
+      return problem;
     },
     scroll: () => inPage(scrollIn),
     clear: () => inPage(clearCursorIn),

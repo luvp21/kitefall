@@ -1,3 +1,4 @@
+import type { Rows } from "./batch/desk.ts";
 import type { Bench } from "./bench.ts";
 import type { Check } from "./crew/checker.ts";
 import type { Helper } from "./crew/helpers.ts";
@@ -38,6 +39,8 @@ export type Task = {
   tokens: number;
   /** Pages it opened for the user, in the order to look at them. */
   list: Listed[] | null;
+  /** A list it types into a page, row by row. */
+  rows: Rows | null;
   /** How long the user says they have been putting it off, and its last date. */
   putOffDays: number; due: string | null;
   /** Runs by itself on a schedule, so it was never something they put off. */
@@ -47,9 +50,9 @@ export type Task = {
 };
 export type Work = (task: Task, report: Reporter, signal: AbortSignal) => Promise<Result>;
 
-type Item = { title: string; details: string; putOffDays?: number; due?: string | null; /** Its number in the message, and the numbers of the jobs it needs. */ key?: number; needs?: readonly number[]; after?: readonly string[] };
+type Item = { title: string; details: string; putOffDays?: number; due?: string | null; rows?: Rows | null; /** Its number in the message, and the numbers of the jobs it needs. */ key?: number; needs?: readonly number[]; after?: readonly string[] };
 type From = { said?: string; tab?: HandedTab | null; from?: Source; isSpoken?: boolean; isRoutine?: boolean; language?: Language };
-const FRESH = { status: "queued", slot: null, steps: [], bench: null, plan: null, helpers: null, check: null, after: [], wasCutOff: false, offer: null, learned: null, tokens: 0, list: null, stepDoneAt: null, question: null, result: null, startedAt: null, endedAt: null } satisfies Partial<Task>;
+const FRESH = { status: "queued", slot: null, steps: [], bench: null, plan: null, helpers: null, check: null, after: [], wasCutOff: false, offer: null, learned: null, tokens: 0, list: null, rows: null, stepDoneAt: null, question: null, result: null, startedAt: null, endedAt: null } satisfies Partial<Task>;
 
 export const isOver = ({ status }: Pick<Task, "status">) => status === "done" || status === "failed" || status === "stopped";
 
@@ -71,6 +74,7 @@ export function createTasks(work: Work, onChange: (tasks: readonly Task[]) => vo
     step: (kind, text, detail) => change(id, { steps: [...(get(id)?.steps ?? []), { kind, text, ...(detail ? { detail } : {}), at: Date.now() }].slice(-KEPT_STEPS) }),
     show: (part) => change(id, { bench: { change: null, checks: null, output: "", pages: null, draft: null, ...get(id)?.bench, ...part } }),
     list: (list) => change(id, { list }),
+    rows: (rows) => change(id, { rows }),
     crew: (part) => change(id, part),
     used: (tokens) => change(id, { tokens: (get(id)?.tokens ?? 0) + tokens }),
     hear: () => { const said = inbox.get(id) ?? []; inbox.delete(id); return said; },
@@ -131,8 +135,8 @@ export function createTasks(work: Work, onChange: (tasks: readonly Task[]) => vo
       const addedAt = Date.now();
       const ids = items.map(() => crypto.randomUUID());
       const idOf = (key: number) => ids[items.findIndex((item) => item.key === key)];
-      const added = items.map(({ title, details, putOffDays = 0, due = null, needs = [], after = [] }, index): Task => ({
-        ...FRESH, id: ids[index], title, details, note, tab, putOffDays, due, isRoutine, addedAt, after: [...after, ...needs.map(idOf).filter((id) => id && id !== ids[index])],
+      const added = items.map(({ title, details, putOffDays = 0, due = null, rows = null, needs = [], after = [] }, index): Task => ({
+        ...FRESH, id: ids[index], title, details, note, tab, putOffDays, due, rows, isRoutine, addedAt, after: [...after, ...needs.map(idOf).filter((id) => id && id !== ids[index])],
       }));
       tasks = [...tasks, ...added];
       onChange(tasks);

@@ -26,6 +26,7 @@ export const QUESTIONS = [
   { ask: "Does it use my everyday Chrome?", answer: "Jobs run in a separate Chrome profile. Your own tabs are off limits until you hand one over from the side panel." },
   { ask: "Can it catch me when I drift off?", answer: "Yes. Say “when I next open YouTube, remind me about my assignment”. It asks at that moment, with a small first step ready." },
   { ask: "Can it read a photo or a scan?", answer: "Yes, print and handwriting, in 22 Indian languages and English. Hand it a photo of a bill and it finds the amount and the last date." },
+  { ask: "Can it type a whole list into a website?", answer: "Yes. Type one row yourself while it watches, check what it understood, and it types the rest. The list can be a sheet or a photo of a handwritten one." },
   { ask: "Can it fill in a paper form?", answer: "Yes. Take a photo and it gives you a clean, filled-in PDF. ID numbers and the signature are left for you to write by hand." },
   { ask: "What leaves my laptop?", answer: "Your voice, and the pages and files it reads, go to Sarvam to decide the next step. Sarvam keeps photos and scans for 45 days by default. Your history stays with you." },
   { ask: "Is it finished?", answer: "No, it’s an early version that you build from source. Check its answers before you rely on them." },

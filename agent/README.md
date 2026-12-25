@@ -85,6 +85,27 @@ box and tick box, and writes your answers on a clean copy as a PDF. The photo it
   goes to Sarvam to work out the answers.
 - Up to 10 pages. Look it over before you sign: a line it doesn't recognise stays empty.
 
+### Show it once, and it types the whole list
+
+For the job everybody puts off: a list on one side, a website that wants it one row at a time on the other. In the
+[side panel](#add-the-side-panel-to-your-own-chrome), turn on **Work on this page** and press **Type a whole list here**.
+
+1. Add the list: Excel, OpenDocument, CSV, a table in Word, a PDF, or a photo of a list on paper.
+2. Type any one row yourself, until it's saved. Kitefall watches the page and notes what you do.
+3. It shows you what it understood: which column goes where, what it changes on the way ("as a date", "only the first word",
+   "F is Female"), what stays the same for every row, and which rows it can't do. Nothing is typed before you say yes.
+4. It types the others. The first two are slow enough to follow, and the rest go as fast as the website lets them.
+
+A row only counts once the website answers the way it did for yours. If the site refuses one, Kitefall leaves it for you with the site's
+own words, and carries on. It asks you if the very first row fails, or three in a row. At the end there is a copy of your list
+that says what became of every row.
+
+It works with pages that reload and pages that don't, pop-ups, linked dropdowns such as state and city, and search boxes with a
+list below. It can't pick dates in a calendar that only has buttons, type passwords or ID numbers, or repeat a payment. Up to 500 rows at a time.
+
+To try it without touching a real website, run `npm run practice` in this folder. It opens a make-believe college office, and the list for it is
+in `practice/students.csv`. Two of its rows are wrong on purpose.
+
 ### Last dates come back by themselves
 
 When a job ends with something only you can do and there is a last date for it, such as a bill or a form, Kitefall reminds you at 10 am the
@@ -271,6 +292,9 @@ Files go in `~/Kitefall`. To use another folder, set `KITEFALL_FOLDER`. Run `npm
 
 - **Your yes is enforced in code.** Final buttons, promises such as "I agree" and form submissions wait for you, and a
   page can't send a form behind an innocent-looking button.
+- **Watching you type one row** only happens after you add a list, only on the site you handed over, and an orange frame shows it. What is in
+  a private field is never read. A sheet stays on this laptop. Sarvam gets a photo of a list, and if a dropdown uses other words
+  than your list, the options and the entries of the columns that could fit.
 - **Passwords, card details and ID numbers** are never typed by the agent, on websites or on paper forms, and it can't ask you for them.
   You fill them in yourself. Signatures too.
 - **Commands run in a sandbox** that sees only the work folder. It has no internet, no home folder and no keys.

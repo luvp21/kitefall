@@ -5,6 +5,7 @@ import { loadTask, useNow, useWindowPicture } from "../shared/agent";
 import { Bench, hasBench } from "../shared/Bench";
 import { CheckList, Facts, Learned } from "../shared/Crew";
 import { Order } from "../shared/Order";
+import { RowsView } from "../shared/Rows";
 import { YourStep } from "../shared/YourStep";
 import { clock, putOff, timeTaken, when } from "../shared/format";
 import { Ask, Kept, State, StepLine } from "../shared/parts";
@@ -52,7 +53,8 @@ function Detail({ task, act, say, onClose }: { task: Task; act: Act; say: (text:
           <button className="btn" type="button" onClick={() => void act("/api/open-list", { id: task.id })}><AppWindow size={16} strokeWidth={1.75} aria-hidden="true" />{task.list.length === 1 ? "Open it" : "Open all as tabs"}</button>
         </section>
       )}
-      {task.result?.details && <Kept text={task.result.details} />}
+      {task.rows && <RowsView rows={task.rows} tookMs={isFinished ? timeTaken(task) : undefined} />}
+      {!task.rows && task.result?.details && <Kept text={task.result.details} />}
       {task.question && <Ask key={task.question.text} question={task.question} onAnswer={(answer) => void act("/api/answer", { id: task.id, answer })} />}
       {!isFinished && <Tell task={task} act={act} />}
       {picture && <img className="last" src={picture} alt={isFinished ? "The window as Kitefall left it" : "The window right now"} />}

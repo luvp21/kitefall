@@ -1,5 +1,6 @@
 import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { savedRows } from "./batch/desk.ts";
 import { z } from "zod";
 import { handedTab } from "./handed-tab.ts";
 import { lineMarks } from "./bench.ts";
@@ -31,6 +32,7 @@ const savedTask = z.object({
   steps: z.array(z.object({ kind: z.enum(stepKinds), text: z.string(), detail: z.string().optional(), at: z.number() })),
   bench: savedBench.nullable().default(null),
   list: z.array(listed).nullable().default(null),
+  rows: savedRows.nullable().default(null),
   plan: savedPlan.nullable().default(null), helpers: z.array(savedHelper).nullable().default(null), check: savedCheck.nullable().default(null),
   after: z.array(z.string()).default([]), wasCutOff: z.boolean().default(false), offer: z.object({ text: z.string(), words: z.string(), isStanding: z.boolean(), replaces: z.string().nullable() }).nullable().default(null), learned: z.string().nullable().default(null), tokens: z.number().default(0),
   question: z.unknown(), result: z.object({ isDone: z.boolean(), summary: z.string(), details: z.string().default(""), files: z.array(z.string()), yourStep: z.object({ text: z.string(), minutes: z.number(), lastDate: z.string().nullable().default(null) }).nullable().default(null) }).nullable(),

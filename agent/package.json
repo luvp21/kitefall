@@ -10,6 +10,7 @@
   "scripts": {
     "tools": "sh sandbox/setup.sh",
     "start": "node --env-file=../.env src/main.ts",
+    "practice": "node practice/site.ts",
     "test": "node --test 'test/**/*.test.ts'",
     "typecheck": "tsc --noEmit"
   },

@@ -25,7 +25,7 @@ function start(moves: Parameters<typeof script>[0], more: Partial<Reporter> = {}
   const checks: Check[] = [];
   const asked: string[] = [];
   const report: Reporter = {
-    step: (_, text) => { steps.push(text); }, show: () => {}, list: () => {}, used: () => {}, hear: () => [],
+    step: (_, text) => { steps.push(text); }, show: () => {}, list: () => {}, used: () => {}, rows: () => {}, hear: () => [],
     crew: ({ check }) => { if (check) checks.push(check); }, ask: async ({ text }) => { asked.push(text); return "no"; }, ...more,
   };
   const result = doTask(job, {

@@ -3,6 +3,7 @@ import { useNow, useWindowPicture } from "../shared/agent";
 import { Bench, hasBench } from "../shared/Bench";
 import { CheckList, CheckedLine, Helpers, Learned, PlanLine } from "../shared/Crew";
 import { Order } from "../shared/Order";
+import { RowsView } from "../shared/Rows";
 import { YourStep } from "../shared/YourStep";
 import { clock, dueIn, putOff, timeTaken } from "../shared/format";
 import { Ask, Kept, State, StepLine } from "../shared/parts";
@@ -45,6 +46,7 @@ export function TaskWindow({ task, act, onOpen, isStarted, isHeld, waitsFor }: {
           : isWithHelpers && task.helpers ? <Helpers helpers={task.helpers} now={now} />
           : isOnBench && task.bench
           ? <Bench id={task.id} bench={task.bench} />
+          : task.rows ? <RowsView rows={task.rows} tookMs={isOver(task) ? timeTaken(task) : undefined} />
           : picture ? <img src={picture} alt="" />
           : task.list ? <Order isSmall list={task.list} onTick={(index, isDone) => void act("/api/listed", { id: task.id, index, isDone })} />
           : isOver(task) && task.result?.details ? <Kept text={task.result.details} />
