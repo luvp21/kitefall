@@ -79,10 +79,10 @@ function howLong(days: number, script: 1 | 2): string {
 /** Said out loud when the user cuts one. Written here and never by a model, so it can't invent praise. */
 export function cutLine({ hungDays, isComeback }: Kite, reached: Goal | null): string {
   return [
-    "काई पो छे!",
+    "Cut loose!",
     isComeback ? "वापसी हो तो ऐसी, पहली पतंग कट गई।" : hungDays > 0 ? `${howLong(hungDays, 1)} से लटका था, कट गया।` : "कट गया।",
     reached && `इस हफ़्ते की ${reached.goal} पतंगें पूरी।${reached.treat ? ` अब इनाम का time: ${reached.treat}।` : ""}`,
   ].filter(Boolean).join(" ");
 }
 /** The same for WhatsApp. */
-export const writtenCut = ({ title, hungDays }: Pick<Kite, "title" | "hungDays">) => `🪁 *Kai po che!* ${title}\n${hungDays > 0 ? `${howLong(hungDays, 2)} se latka tha, ab kat gaya.` : "Kat gaya."}`;
+export const writtenCut = ({ title, hungDays }: Pick<Kite, "title" | "hungDays">) => `🪁 *Cut loose!* ${title}\n${hungDays > 0 ? `${howLong(hungDays, 2)} se latka tha, ab kat gaya.` : "Kat gaya."}`;

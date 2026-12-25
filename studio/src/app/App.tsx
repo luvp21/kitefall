@@ -12,10 +12,11 @@ import { TaskDetail } from "./TaskDetail";
 import { Tasks } from "./Tasks";
 import { You } from "./You";
 import { usePlace } from "./usePlace";
+import type { Look } from "./useLook";
 
 const NOTE_LASTS_MS = 7000;
 
-export function App() {
+export function App({ look, setLook }: { look: Look; setLook: (look: Look) => void }) {
   const place = usePlace();
   const { tasks, later, health, settings, said, lift, ring, cut, nextCut, tandem, isOnline } = useAgent();
   const [note, setNote] = useState<string | null>(null);
@@ -33,7 +34,7 @@ export function App() {
   const isYouPage = place.path === "/you";
   const isSkyPage = place.path === "/sky";
   const isLivePage = !isTasksPage && !isYouPage && !isSkyPage;
-  useEffect(() => { document.title = ring ? `🔔 ${ring.title}` : waiting > 0 ? `(${waiting}) needs you · Kitefall` : isYouPage ? "You · Kitefall" : isSkyPage ? "Your sky · Kitefall" : isTasksPage ? "Tasks · Kitefall" : "Kitefall"; }, [waiting, isTasksPage, isYouPage, isSkyPage, ring?.title]);
+  useEffect(() => { document.title = ring ? `Now: ${ring.title}` : waiting > 0 ? `(${waiting}) needs you · Kitefall` : isYouPage ? "You · Kitefall" : isSkyPage ? "Your sky · Kitefall" : isTasksPage ? "Tasks · Kitefall" : "Kitefall"; }, [waiting, isTasksPage, isYouPage, isSkyPage, ring?.title]);
 
   const link = (path: string, label: string, count = 0) => (
     <a href={path} aria-current={place.path === path ? "page" : undefined} onClick={(event) => { if (event.metaKey || event.ctrlKey) return; event.preventDefault(); place.go(path); }}>
@@ -42,7 +43,7 @@ export function App() {
   );
   const openId = place.get("task");
   return (
-    <div className={isLivePage ? "app is-live" : "app"}>
+    <div className="app" data-page={isLivePage ? "live" : place.path.slice(1)}>
       <header className="top">
         <Brand />
         <nav aria-label="Main">{link("/", "Live", isLivePage ? 0 : waiting)}{link("/tasks", "Tasks")}{link("/sky", "Sky")}{link("/you", "You")}</nav>
@@ -55,10 +56,10 @@ export function App() {
         ? <p className="banner">macOS didn’t start Kitefall’s sandbox, so it can’t run commands or write files. Restart Kitefall to try again.</p>
         : <p className="banner">Ubuntu is blocking Kitefall’s sandbox, so it can’t run commands or write files yet. <a href="https://github.com/luvp21/bada-bhai/tree/main/agent#allow-the-sandbox-ubuntu-only" target="_blank" rel="noreferrer">See the one-time fix</a></p>)}
       {ring && <RingCard key={ring.id} ring={ring} act={act} />}
-      {isYouPage && <You settings={settings} act={act} say={say} />}
+      {isYouPage && <You settings={settings} act={act} say={say} look={look} setLook={setLook} />}
       {tasks && isSkyPage && <Sky tasks={tasks} settings={settings} place={place} act={act} />}
       {cut && <CutScene key={cut.kites[0].id} cut={cut} onOver={nextCut} />}
-      {tasks && !isYouPage && !isSkyPage && (isTasksPage ? <Tasks tasks={tasks} later={later} place={place} act={act} /> : <Live tasks={tasks} said={said} lift={lift} tandem={tandem} say={say} act={act} onOpen={(id) => place.set("task", id)} />)}
+      {tasks && !isYouPage && !isSkyPage && (isTasksPage ? <Tasks tasks={tasks} later={later} place={place} act={act} /> : <Live tasks={tasks} said={said} lift={lift} tandem={tandem} say={say} act={act} onOpen={(id) => place.set("task", id)} onAll={() => place.go("/tasks")} />)}
       {tasks && <TaskDetail task={tasks.find(({ id }) => id === openId) ?? null} act={act} say={say} onClose={() => place.set("task", null)} />}
       <p className="toast" role="status" data-shown={Boolean(note) || isOnline === false}>{isOnline === false ? "Lost touch with Kitefall. Trying again…" : note}</p>
       <span className="sr" aria-live="polite">{tasks?.some(isActive) ? "" : "Nothing is running"}</span>

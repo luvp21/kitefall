@@ -1,5 +1,5 @@
-import "@fontsource-variable/instrument-sans/index.css";
-import "@fontsource-variable/figtree/index.css";
+import "@fontsource-variable/anek-latin/index.css";
+import "@fontsource-variable/anek-devanagari/index.css";
 import "../shared/base.css";
 import "./panel.css";
 

@@ -26,7 +26,7 @@ import { openSettings } from "./settings.ts";
 import { CHROME, OPEN_FOLDER, SYSTEM, isMac } from "./system.ts";
 import { type Kite, cutLine, kitesOf, reachedGoal, watchCuts } from "./sky.ts";
 import { watchSettled } from "./settle.ts";
-import { shareOut } from "./share-out.ts";
+import { keepOwn, shareOut } from "./share-out.ts";
 import { openShare } from "./share.ts";
 import { loadSkills } from "./skills.ts";
 import { splitTasks } from "./split.ts";
@@ -98,7 +98,8 @@ async function give(text: string, isSpoken: boolean, from: Source): Promise<Give
 
 /** Finds the jobs in a message, and keeps the ones for another time. */
 async function sortOut(text: string, from: Source) {
-  const jobs = (await splitTasks(text)).map((job) => ({ ...job, time: readGivenWhen(job) }));
+  const { own, handed } = keepOwn(text, await splitTasks(text));
+  const jobs = handed.map((job) => ({ ...job, time: readGivenWhen(job) }));
   const now = jobs.filter(({ time }) => !time);
   for (const { title, details, time, reminder } of jobs) if (time) routines.add({ title, details, said: text, from, reminder, ...time });
   const later = jobs.flatMap(({ title, time }) => {
@@ -106,7 +107,7 @@ async function sortOut(text: string, from: Source) {
     const next = routines.list().find((item) => item.title === title && item.when === time.when)?.next;
     return [`${title} (${next ? clockWords.format(next) : "later"}${time.isOnce ? "" : ", repeats"})`];
   });
-  return { now, later };
+  return { own: own.map((job) => ({ ...job, time: null })), now, later };
 }
 
 const lastPicture = async (id: string) => shots.get(id) ?? history.picture(id);
@@ -168,15 +169,15 @@ const tandem = createTandem({
 });
 /** One message with the whole pile: Kitefall takes what is boring, and the user gets one job to start on. */
 async function startTandem(text: string, minutes: number): Promise<Given> {
-  const { now, later } = await sortOut(text, "laptop");
-  if (now.length === 0) return { now: [], later };
-  const { yours, ours } = await shareOut(now);
+  const { own, now, later } = await sortOut(text, "laptop");
+  const { yours, ours } = shareOut({ own, handed: now });
+  if (yours.length + ours.length === 0) return { now: [], later };
   // They start on the first one. The others wait on their list.
   const [first] = yours.map((job) => ({ taskId: tasks.leave(job), title: job.title }));
   tandem.start(minutes, first ?? null);
   if (ours.length > 0) tasks.add(ours, { said: text });
   if (first) startLift(first.taskId);
-  return { now: now.map(({ title }) => title), later };
+  return { now: [...yours, ...ours].map(({ title }) => title), later };
 }
 /** Another round, with whatever is still left for the user. */
 function goAgain() {

@@ -1,0 +1,126 @@
+/* Home: what you say on the left, what still hangs over you on the right */
+.stage { position: relative; display: flex; flex: 1; flex-direction: column; box-sizing: border-box; min-height: 0; padding: 16px 24px 24px; }
+.stage.is-home { display: grid; grid-template: minmax(32px, 5fr) auto auto minmax(32px, 6fr) / minmax(0, 1fr) minmax(0, 480px); column-gap: 80px; width: 100%; max-width: 1248px; margin: 0 auto; padding-block: 0; }
+.is-home > h1 { grid-area: 2 / 1; max-width: 11em; font-size: clamp(40px, 4.8vw, 64px); line-height: 1; letter-spacing: -.03em; }
+.is-home > .dock { grid-area: 3 / 1; justify-items: stretch; padding-top: 32px; }
+.is-home .composer[data-tools="true"] textarea { min-height: 72px; }
+.dock { position: relative; display: grid; justify-items: center; gap: 12px; flex: none; padding-top: 44px; }
+.dock > * { width: min(640px, 100%); }
+.dock .queue, .dock .said { width: auto; max-width: 640px; }
+.is-home .dock .said { justify-self: start; }
+.queue { display: flex; gap: 8px; color: var(--ink-2); }
+.said { display: flex; align-items: flex-start; gap: 8px; padding: 8px 16px 8px 12px; border-radius: 12px; background: var(--ink); color: var(--page); font-size: 16px; line-height: 24px; animation: rise var(--slow) var(--ease); }
+.said svg { flex: none; margin-top: 4px; }
+.together { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.together button { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: var(--ink-2); white-space: nowrap; cursor: pointer; transition: background-color var(--quick), color var(--quick); }
+.together button:hover { background: var(--hover); color: var(--ink); }
+.together button[aria-pressed="true"] { background: var(--ink); color: var(--page); font-weight: 500; }
+
+/* The thread the last small steps are tied to. Row height and first row match Pile.tsx. */
+.pile { position: relative; grid-area: 1 / 2 / -1 / -1; box-sizing: border-box; padding-top: 60px; }
+.thread { position: absolute; top: 0; left: 0; overflow: visible; }
+.thread path { fill: none; stroke: var(--thread); stroke-width: 1.5; stroke-linecap: round; }
+.pile > h2, .pile > p, .pile > ul, .pile > .more { margin-left: 80px; }
+.pile > h2 { height: 44px; line-height: 24px; }
+.pile[data-empty="true"] { padding-top: 204px; }
+.pile[data-empty="true"] > h2 { height: auto; margin-bottom: 8px; font-size: 22px; line-height: 28px; letter-spacing: -.01em; }
+.pile > p { max-width: 24em; color: var(--ink-2); font-size: 17px; line-height: 26px; }
+.pile ol, .pile ul { margin-block: 0; padding: 0; list-style: none; }
+.pile ol li { position: relative; display: grid; grid-template-columns: 64px minmax(0, 1fr) auto auto; align-items: center; height: 112px; }
+.pile ol .cloth { display: block; justify-self: start; }
+.pile ol li > div { min-width: 0; margin: 0 16px; }
+.pile ol b, .pile ol p { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pile ol b { font-size: 17px; line-height: 24px; }
+.pile ol p { color: var(--ink-2); }
+.pile ol li > div > span { color: var(--ink-3); font-size: 14px; line-height: 20px; }
+.pile ol .round { margin-left: 4px; width: 36px; height: 36px; color: var(--ink-2); }
+.pile ol .round:hover { color: var(--done); }
+.pile .more { padding: 0; border: 0; background: none; color: var(--ink-2); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; cursor: pointer; }
+.pile .more:hover { color: var(--ink); }
+.pile ul li + li { border-top: 1px solid var(--line); }
+.pile ul button { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
+.pile ul button > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pile ul button:hover > span:first-child { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+
+/* The live board. The strings wear their two colours here. */
+.strings { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--thread); outline: 0 solid var(--kite); pointer-events: none; }
+.board { position: relative; display: grid; flex: 1; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 24px 72px; min-height: 0; }
+.board[data-count="1"] { grid-template-columns: minmax(0, 1080px); justify-content: center; }
+.board[data-count="3"] > :last-child { grid-column: 1 / -1; justify-self: center; width: calc(50% - 36px); }
+.window { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-radius: 12px; background: var(--surface); box-shadow: var(--lift); overflow: hidden; animation: rise var(--slow) var(--ease) backwards; transition: box-shadow var(--soft) var(--ease); }
+.window:nth-child(2) { animation-delay: 60ms; } .window:nth-child(3) { animation-delay: 120ms; } .window:nth-child(4) { animation-delay: 180ms; }
+.window[data-status="waiting"] { box-shadow: 0 0 0 2px var(--kite), var(--lift); }
+.window header { display: flex; align-items: center; gap: 8px; flex: none; height: 44px; padding: 0 8px 0 16px; }
+.window header .state { margin-right: 8px; }
+.window header:has(.small) .state { margin-right: 0; }
+.window h2 { flex: 1; }
+.window h2 button { display: block; max-width: 100%; padding: 0; border: 0; background: none; font: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.window h2 button:hover, button.title:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.due { flex: none; color: var(--kite-ink); }
+.held { flex: none; margin-right: 8px; }
+.view { position: relative; flex: 1; min-height: 0; background: var(--well); overflow: hidden; }
+.view img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.view .ask { position: absolute; inset: auto 12px 12px; border-radius: 12px; background: var(--float); box-shadow: var(--high); animation: rise var(--slow) var(--ease); }
+/* The question covers the bottom of the view, so what is behind it moves up. */
+/* In a small window the summary keeps its room and the picture gives way, unless a question sits on it. */
+.view[data-asks="true"] { min-height: 88px; }
+.view[data-asks="true"] .bench { height: 58%; }
+.lines { display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; box-sizing: border-box; height: 100%; margin: 0; padding: 16px; list-style: none; overflow: hidden; }
+.lines li { animation: rise var(--soft) var(--ease); }
+.lines li:last-child .step { color: var(--ink); }
+.view > .kept { box-sizing: border-box; height: 100%; margin: 0; padding: 8px 16px 16px; background: var(--surface); overflow-y: auto; scrollbar-width: thin; }
+.view > .kept li:first-child { border-top: 0; }
+.quiet { color: var(--ink-2); }
+.window footer { flex: none; padding: 12px 16px; }
+.window footer > p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.window footer h3 { margin-bottom: 4px; font-size: 22px; line-height: 28px; letter-spacing: -.01em; }
+
+/* Getting started: the kite climbs with every move */
+.lift { position: relative; display: grid; grid-template-columns: 112px minmax(0, 1fr); border-radius: 16px; background: var(--float); box-shadow: var(--lift); animation: rise var(--slow) var(--ease); }
+.climb { position: relative; border-radius: 16px 0 0 16px; background: var(--well); }
+.climb svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.climb .string { fill: none; stroke: var(--thread); stroke-width: 1.5; stroke-linecap: round; transition: d 1.1s var(--ease), opacity var(--soft); }
+.climb .flyer { transition: transform 1.1s var(--ease); }
+.lift[data-mood="over"] .flyer { transition: transform 2.6s cubic-bezier(.45, 0, .7, .4); }
+.lift[data-mood="over"] .string { opacity: 0; }
+.lift .words { min-height: 156px; box-sizing: border-box; padding: 20px; }
+.lift .words > p { color: var(--ink-2); }
+.lift h2 { margin: 4px 32px 8px 0; font-size: 22px; line-height: 28px; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.lift .words > .hears { display: flex; align-items: center; gap: 8px; color: var(--kite-ink); font-weight: 500; }
+.buttons { display: flex; align-items: center; gap: 8px; margin-top: 16px; }
+.lift .buttons { flex-wrap: wrap; }
+.lift .words > .round { position: absolute; top: 12px; right: 12px; }
+
+/* Together: the user on one side, Kitefall on the other, one clock between them and the time running along a thread */
+.tandem { position: relative; z-index: 1; flex: none; box-sizing: border-box; width: min(1080px, 100%); margin: 0 auto 20px; border-radius: 12px; background: var(--surface); box-shadow: var(--edge); }
+.tandem .row { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 24px; min-height: 76px; padding: 8px 20px; }
+.tandem .side { min-width: 0; } .tandem .side:last-child { text-align: right; }
+.tandem .side b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tandem .side span { color: var(--ink-2); }
+.tandem .side .asks { color: var(--kite-ink); font-weight: 500; }
+.tandem .clock { text-align: center; }
+.tandem .clock strong { display: block; font-size: 36px; font-weight: 500; line-height: 36px; letter-spacing: -.02em; }
+.tandem .clock button { padding: 0; border: 0; background: none; color: var(--ink-2); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; cursor: pointer; }
+.tandem .clock button:hover { color: var(--ink); }
+.tandem .passed { position: absolute; inset: auto 0 0; height: 2px; background: var(--ink); transform-origin: 0 50%; transition: transform 1s linear; }
+.tandem .knot { position: absolute; inset: auto 0 -3px; height: 8px; transition: transform 1s linear; pointer-events: none; }
+.tandem .knot::before { content: ""; position: absolute; left: -4px; width: 8px; height: 8px; border-radius: 1px; background: var(--ink); rotate: 45deg; }
+.tandem[data-phase="break"] :is(.passed, .knot::before) { background: var(--kite); }
+.tandem .sum { display: flex; align-items: center; gap: 16px; padding: 16px 20px; }
+.tandem .sum h2 { font-size: 22px; line-height: 28px; letter-spacing: -.01em; }
+.tandem .sum > div { flex: 1; min-width: 0; } .tandem .sum p { margin-top: 4px; color: var(--ink-2); }
+
+@media (max-width: 1080px) { .stage.is-home { column-gap: 48px; grid-template-columns: minmax(0, 1fr) minmax(0, 400px); } }
+@media (max-width: 900px) {
+  .app:has(.board) { height: auto; }
+  .stage { padding: 16px; }
+  .stage.is-home { display: block; padding: 48px 16px 64px; }
+  .pile { margin-top: 40px; }
+  .pile[data-empty="true"] { padding-top: 60px; } .pile[data-empty="true"] .thread { height: 160px; overflow: hidden; }
+  .strings { display: none; }
+  .board, .board[data-count="1"] { grid-template-columns: minmax(0, 1fr); grid-auto-rows: 320px; gap: 16px; }
+  .board[data-count="3"] > :last-child { width: 100%; }
+  .stage:not(.is-home) .dock { position: sticky; bottom: 16px; padding-top: 16px; }
+}
+@media (max-width: 520px) { .pile > h2, .pile > p, .pile > ul, .pile > .more { margin-left: 68px; } .pile ol li { grid-template-columns: 60px minmax(0, 1fr) auto auto; } .pile ol li > div { margin: 0 8px; } }
+@media (prefers-reduced-motion: reduce) { .lift, .said, .window { animation: none; } .climb .flyer, .climb .string { transition: none !important; } }

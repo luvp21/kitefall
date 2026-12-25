@@ -29,6 +29,8 @@ export type Health = { cpu: number; memoryGb: number; totalGb: number; cores: nu
 export type Order = { id: string; tabId: number; site: string; name: string; args: unknown[] };
 
 export const isOver = ({ status }: Task) => status === "done" || status === "failed" || status === "stopped";
+/** Five pages of one site read in a row are one line, not five. */
+export const linesOf = ({ steps }: Task) => steps.filter(({ text }, index) => text !== steps[index + 1]?.text);
 /** Done, except for one small thing only the user can do. */
 export const hasOpenStep = ({ result, stepDoneAt }: Task) => Boolean(result?.yourStep) && stepDoneAt === null;
 /** A job isn't called done while its last step is still open. */

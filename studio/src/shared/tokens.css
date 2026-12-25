@@ -1,0 +1,24 @@
+/* Hallmark · checked: app screen · genre: modern-minimal · theme: custom, grey kite paper and black ink · signature: one thread, held, pulled or cut */
+/* Every colour is written once, light first and then dark. Orange only ever means "you". */
+:root {
+  --page: light-dark(#f3f3f1, #121211); --surface: light-dark(#ffffff, #1c1c1b); --well: light-dark(#e9e9e6, #292927); --float: light-dark(#ffffff, #232322);
+  --ink: light-dark(#171716, #ededea); --ink-2: light-dark(#5b5b58, #a8a8a3); --ink-3: light-dark(#686864, #94948f); --ink-hover: light-dark(#363634, #cfcfca);
+  --line: light-dark(rgb(23 23 22 / .09), rgb(237 237 234 / .09)); --line-2: light-dark(rgb(23 23 22 / .17), rgb(237 237 234 / .18)); --hover: light-dark(rgb(23 23 22 / .05), rgb(237 237 234 / .07));
+  --thread: light-dark(#83837e, #77776f);
+  --kite: light-dark(#d63f12, #e8501f); --kite-press: light-dark(#bd360d, #d6440f); --kite-ink: light-dark(#b7360c, #ff8a5f); --kite-soft: light-dark(#fbe9e1, #3a2017); --on-kite: #ffffff;
+  --done: light-dark(#1c7a4a, #62c192); --done-soft: light-dark(#e3f2e9, #18301f); --done-ink: light-dark(#0f4d2d, #a5e0c1);
+  --bad: light-dark(#a3213c, #f28d9c); --bad-soft: light-dark(#fae7ea, #391a20); --bad-ink: light-dark(#7a1a2f, #f7bcc5);
+  --select: light-dark(#f7cbb9, #6b2c14); --veil: rgb(18 18 17 / .93); --scrim: light-dark(rgb(23 23 22 / .28), rgb(0 0 0 / .55)); --paper: #ffffff; --on-paper: #171716;
+  --mark-1: #f0683d; --mark-2: #d63f12; --mark-3: #a82e0b;
+  --yours-1: light-dark(#d63f12, #ea5220); --yours-2: light-dark(#f7a384, #f9ab8d); --yours-3: #fff1ea;
+  --ours-1: light-dark(#3a3a37, #c4c4bd); --ours-2: light-dark(#8f8f89, #83837d); --ours-3: light-dark(#e4e4df, #f6f6f1);
+  --gold-1: light-dark(#dc9708, #efae1f); --gold-2: #ffd469; --gold-3: #fff6dc;
+  --stick: rgb(23 23 22 / .4); --crease: rgb(23 23 22 / .1);
+  --code: ui-monospace, "Ubuntu Mono", "DejaVu Sans Mono", monospace;
+  --type: "Anek Latin Variable", "Anek Devanagari Variable", system-ui, sans-serif;
+  --ease: cubic-bezier(.22, 1, .36, 1); --quick: 140ms; --soft: 200ms; --slow: 400ms;
+  --edge: 0 0 0 1px var(--line);
+  --lift: 0 0 0 1px var(--line), 0 1px 2px light-dark(rgb(23 23 22 / .05), rgb(0 0 0 / .3)), 0 12px 28px -12px light-dark(rgb(23 23 22 / .16), rgb(0 0 0 / .6));
+  --held: 0 0 0 1px var(--ink-3), 0 12px 28px -12px light-dark(rgb(23 23 22 / .24), rgb(0 0 0 / .7));
+  --high: 0 0 0 1px var(--line), 0 24px 56px -16px light-dark(rgb(23 23 22 / .32), rgb(0 0 0 / .8));
+}

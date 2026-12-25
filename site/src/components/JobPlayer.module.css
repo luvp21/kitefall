@@ -1,7 +1,7 @@
 .player { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 32px; align-items: start; margin-top: 56px; }
 .player img { border-radius: var(--radius-card); box-shadow: var(--shadow-shot); }
-.controls { display: flex; align-items: center; gap: 16px; margin-top: 24px; color: var(--color-ink-2); }
-.controls button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 112px; height: 44px; border: 0; border-radius: 22px; background: var(--color-ink); color: var(--color-paper); font-weight: 500; cursor: pointer; }
+.controls { display: flex; align-items: center; gap: var(--space-md); margin-top: var(--space-lg); color: var(--color-ink-2); }
+.controls button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 112px; height: 44px; border: 0; border-radius: var(--radius-control); background: var(--color-ink); color: var(--color-paper); font-weight: 500; cursor: pointer; }
 .controls button:hover { background: var(--color-ink-hover); }
 .controls input { flex: 1; min-width: 0; height: 44px; margin: 0; background: none; appearance: none; cursor: pointer; }
 .controls input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--color-ink) var(--part), var(--color-rule) var(--part)); }
@@ -10,11 +10,11 @@
 .controls input::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: var(--color-ink); }
 .steps { position: relative; max-height: 520px; border-block: 1px solid var(--color-rule); font-size: 15px; line-height: 20px; list-style: none; overflow-y: auto; }
 .steps li + li { border-top: 1px solid var(--color-rule); }
-.steps button { display: flex; justify-content: space-between; gap: 16px; width: 100%; min-height: 44px; padding: 12px; border: 0; background: none; text-align: left; cursor: pointer; }
+.steps button { display: flex; justify-content: space-between; gap: var(--space-md); width: 100%; min-height: 44px; padding: 12px; border: 0; background: none; text-align: left; cursor: pointer; }
 .steps button:hover { background: var(--color-paper-2); }
 .steps button:focus-visible { outline-offset: -2px; }
 .steps button[aria-current] { background: var(--color-surface); }
 .steps button[aria-current] > span { color: var(--color-ink); }
 .steps time { flex: none; color: var(--color-ink-2); font-variant-numeric: tabular-nums; }
 @media (max-width: 60rem) { .player { grid-template-columns: minmax(0, 1fr); margin-top: 32px; } .steps { max-height: 360px; } }
-@media (max-width: 30rem) { .controls { flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; } .controls input { order: 1; flex: 1 0 100%; } }
+@media (max-width: 30rem) { .controls { flex-wrap: wrap; justify-content: space-between; gap: 4px var(--space-md); } .controls input { order: 1; flex: 1 0 100%; } }

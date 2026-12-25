@@ -1,4 +1,5 @@
 import { Mic, X } from "lucide-react";
+import { MarkCloth } from "../shared/Mark";
 import { useNow } from "../shared/agent";
 import { clock } from "../shared/format";
 import type { Lift } from "../shared/types";
@@ -10,18 +11,15 @@ const GROUND = 126;
 const TOP = 22;
 const AWAY = "translate(620px, -520px) scale(1.4)";
 
-function Sky({ share, isOver }: { share: number; isOver: boolean }) {
+function Climb({ share, isOver }: { share: number; isOver: boolean }) {
   const y = GROUND - (GROUND - TOP) * share;
   const x = 34 + 20 * share;
   return (
-    <div className="sky" aria-hidden="true">
+    <div className="climb" aria-hidden="true">
       <svg viewBox="0 0 112 156" preserveAspectRatio="xMidYMax meet">
         <path className="string" d={`M20 156Q${10 + 34 * share} ${(156 + y) / 2 + 14} ${x + 8} ${y + 20}`} />
         <g className="flyer" style={{ transform: isOver ? AWAY : `translate(${x}px, ${y - 8}px)` }}>
-          <g className="sway">
-            <path d="M34 0 13 4 19 15Z" fill="#f0683d" /><path d="M34 0 30 21 19 15Z" fill="#d63f12" />
-            <path d="M13 4 9 26 19 15Z" fill="#d63f12" /><path d="M30 21 9 26 19 15Z" fill="#a82e0b" />
-          </g>
+          <g transform="translate(-2.8 -4.3) scale(1.71)"><MarkCloth /></g>
         </g>
       </svg>
     </div>
@@ -40,7 +38,7 @@ export function LiftCard({ lift, act }: { lift: Lift; act: Act }) {
   const isNews = line && line !== move?.say;
   return (
     <section className="lift" data-mood={mood} aria-label="Getting started">
-      <Sky share={moves.length > 0 ? at / moves.length : 0} isOver={isOver} />
+      <Climb share={moves.length > 0 ? at / moves.length : 0} isOver={isOver} />
       <div className="words">
         <p className="num">{isOver ? `${moves.length} moves` : move ? `Move ${at + 1} of ${moves.length}, about ${move.minutes} min` : goal.split("\n")[0]}</p>
         <h2 role="status">{isOver ? `Off it goes. Done in ${clock((endedAt ?? now) - startedAt)}.` : restUntil ? `Back in ${clock(Math.max(0, restUntil - now))}` : move?.text ?? "Making it small…"}</h2>

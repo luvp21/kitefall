@@ -36,15 +36,13 @@ export function Ask({ question, onAnswer }: { question: Question; onAnswer: (ans
   );
 }
 
-const LINK = /(https?:\/\/[^\s)>\]]+)/;
-/** The lines the agent kept. Web addresses in them become links. */
+const PIECES = /(https?:\/\/[^\s)>\]]+|`[^`]+`)/;
+function Piece({ text }: { text: string }) {
+  if (text.startsWith("`") && text.length > 2) return <code>{text.slice(1, -1)}</code>;
+  return text.startsWith("http") && URL.canParse(text) ? <a href={text} target="_blank" rel="noreferrer">{new URL(text).hostname.replace(/^www\./, "")}</a> : text;
+}
+/** The lines the agent kept. Web addresses in them become links, and commands are set as code. */
 export function Kept({ text }: { text: string }) {
   const lines = text.split("\n").map((line) => line.replace(/^\s*[-*•]\s*/, "").trim()).filter(Boolean);
-  return (
-    <ul className="kept">
-      {lines.map((line, index) => (
-        <li key={index}>{line.split(LINK).map((part, at) => (LINK.test(part) && URL.canParse(part) ? <a key={at} href={part} target="_blank" rel="noreferrer">{new URL(part).hostname.replace(/^www\./, "")}</a> : part))}</li>
-      ))}
-    </ul>
-  );
+  return <ul className="kept">{lines.map((line, index) => <li key={index}>{line.split(PIECES).map((part, at) => <Piece key={at} text={part} />)}</li>)}</ul>;
 }

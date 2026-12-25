@@ -116,10 +116,10 @@ the microphone off. Your answer goes to Sarvam. On Ubuntu, noticing a quiet lapt
 
 ### Your sky
 
-Everything you put off is a kite hanging over you, and the longer you have put it off, the bigger it gets. Finish it and the string is cut: *Kai po che!* The
+Everything you put off is a kite hanging over you, and the longer you have put it off, the bigger it gets. Finish it and it's cut loose. The
 kite falls, Kitefall tells you how long it hung and how little it took, and it's yours to keep on the **Sky** page.
 
-- Orange kites are the ones you cut yourself, and blue ones are Kitefall's. The first one after three or more quiet days is gold.
+- Orange kites are the ones you cut yourself, and plain paper ones are Kitefall's. The first one after three or more quiet days is gold.
 - **Easiest one to cut** picks the shortest thing left for you and gets you started on it.
 - Pick how many you want to cut this week, and your own treat for it. It's optional.
 - No points, ranks or streaks, and nothing is ever taken away. Jobs that run by themselves on a schedule don't count.

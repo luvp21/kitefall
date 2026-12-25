@@ -4,7 +4,7 @@ import { Bench, hasBench } from "../shared/Bench";
 import { YourStep } from "../shared/YourStep";
 import { clock, dueIn, putOff, timeTaken } from "../shared/format";
 import { Ask, Kept, State, StepLine } from "../shared/parts";
-import { type Task, hasOpenStep, isActive, isOver, shownStatus } from "../shared/types";
+import { type Task, hasOpenStep, isActive, isOver, linesOf, shownStatus } from "../shared/types";
 import type { Act } from "./App";
 
 const LINES = 12;
@@ -16,6 +16,7 @@ export function TaskWindow({ task, act, onOpen, isStarted, isHeld }: { task: Tas
   const picture = useWindowPicture(task.id, isActive(task));
   const now = useNow(isActive(task));
   const lastStep = task.steps.at(-1);
+  const steps = linesOf(task);
   const step = task.result?.yourStep;
   // What was made matters more than the website it came from.
   const isOnBench = Boolean(task.bench?.pages || task.bench?.draft) || (!picture && hasBench(task.bench));
@@ -35,7 +36,7 @@ export function TaskWindow({ task, act, onOpen, isStarted, isHeld }: { task: Tas
           ? <Bench id={task.id} bench={task.bench} />
           : picture ? <img src={picture} alt="" />
           : isOver(task) && task.result?.details ? <Kept text={task.result.details} />
-          : <ol className="lines">{task.steps.slice(output ? -LINES_WITH_OUTPUT : -LINES).map((line) => <li key={line.at + line.text}><StepLine step={line} /></li>)}{task.steps.length === 0 && !isOver(task) && <li className="quiet">{task.status === "queued" ? "Starts when a place frees up." : "Reading the job…"}</li>}{output && <li><pre className="peek">{output}</pre></li>}</ol>}
+          : <ol className="lines">{steps.slice(output ? -LINES_WITH_OUTPUT : -LINES).map((line) => <li key={line.at + line.text}><StepLine step={line} /></li>)}{task.steps.length === 0 && <li className="quiet">{isOver(task) ? "Stopped before the first step" : task.status === "queued" ? "Starts when a place frees up" : "Reading the job…"}</li>}{output && <li><pre className="peek">{output}</pre></li>}</ol>}
         {task.question && !isHeld && <Ask key={task.question.text} question={task.question} onAnswer={(answer) => void act("/api/answer", { id: task.id, answer })} />}
       </div>
       {(isOver(task) || picture || isOnBench || isThinking) && <footer>{isOver(task) ? <>{task.status === "done" && task.putOffDays > 0 && <h3>Put off {putOff(task.putOffDays)}. {step && hasOpenStep(task) ? `Down to ${step.minutes} ${step.minutes === 1 ? "minute" : "minutes"}.` : <>Done in <span className="num">{time}</span>.</>}</h3>}<p>{task.result?.summary || "You stopped this one."}</p><YourStep task={task} onTick={(isDone) => void act("/api/step", { id: task.id, isDone })} onStart={isStarted ? undefined : () => void act("/api/lift", { order: "start", id: task.id })} /></> : isThinking ? <span className="step thinking">Thinking it through…</span> : lastStep ? <StepLine step={lastStep} isOneLine /> : <span className="step">Getting started</span>}</footer>}

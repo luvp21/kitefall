@@ -43,7 +43,7 @@ export function Tasks({ tasks, later, place, act }: { tasks: Task[]; later: Late
   if (tasks.length + later.length === 0) {
     return (
       <main className="page none">
-        <Settle className="figure" theme="light" />
+        <Settle className="figure" theme="auto" />
         <h1>Nothing here yet</h1>
         <p>Every job you hand over is kept here, with what was done and when.</p>
         <button className="btn yes" type="button" onClick={() => place.go("/")}>Hand something over</button>
@@ -54,7 +54,7 @@ export function Tasks({ tasks, later, place, act }: { tasks: Task[]; later: Late
     <main className="page">
       <h1>{week.length > 0 ? `${week.length} ${week.length === 1 ? "thing" : "things"} off your mind this week` : "Your tasks"}</h1>
       {week.length > 0 && <p className="lead">{daysPutOff > 0 && `You had put them off for ${putOff(daysPutOff)} in all. `}Kitefall took {longTime(week.reduce((sum, task) => sum + timeTaken(task), 0))}.</p>}
-      {left.length > 0 && <section className="left"><h2>Only these need you</h2>{left.map((task) => <YourStep key={task.id} task={task} hasTitle onTick={(isDone) => void act("/api/step", { id: task.id, isDone })} />)}</section>}
+      {left.length > 0 && <section className="left"><h2>Only these need you</h2><div>{left.map((task) => <YourStep key={task.id} task={task} hasTitle onTick={(isDone) => void act("/api/step", { id: task.id, isDone })} />)}</div></section>}
       {current.length > 0 && <section className="now"><h2>Now</h2><ul>{current.map((task) => <Current key={task.id} task={task} act={act} onOpen={() => open(task.id)} />)}</ul></section>}
       {later.length > 0 && (
         <section className="now"><h2>Later</h2><ul>{later.map((item) => (
@@ -74,7 +74,7 @@ export function Tasks({ tasks, later, place, act }: { tasks: Task[]; later: Late
         </div>
         <Table
           data={rows} idKey="id" hasHover textOverflow="truncate" density="spacious"
-          emptyState={<p className="muted empty">{past.length === 0 ? "Finished tasks land here." : "No task matches that."}</p>}
+          emptyState={<p className="muted empty">{past.length === 0 ? "Finished tasks land here" : "No task matches that"}</p>}
           columns={[
             { key: "title", header: "Task", width: proportional(5), renderCell: (task: Task) => <button className="title" type="button" onClick={() => open(task.id)}>{task.title}</button> },
             { key: "result", header: "Result", width: proportional(8), renderCell: (task: Task) => <span className="muted">{task.result?.summary || "Stopped before it was done"}</span> },

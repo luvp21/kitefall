@@ -1,0 +1,21 @@
+/* A reminder that is due. It drops in over whatever is on the screen. */
+.ring { position: fixed; z-index: 30; top: 68px; inset-inline: 16px; display: grid; grid-template-columns: 148px minmax(0, 1fr); max-width: 620px; margin-inline: auto; border-radius: 16px; background: var(--float); box-shadow: var(--high); animation: ring-in var(--slow) var(--ease); }
+.ring .side { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 148px; border-radius: 16px 0 0 16px; background: var(--well); text-align: center; }
+.ring .side svg:not(.code) { color: var(--kite-ink); transform-origin: 50% 10%; animation: ring-bell .9s ease-in-out 3; }
+.ring .side b { font-size: 32px; line-height: 36px; letter-spacing: -.02em; }
+.ring .side span { color: var(--ink-2); }
+.ring .code { width: 124px; height: 124px; border-radius: 8px; background: var(--paper); fill: var(--on-paper); }
+.ring .words { position: relative; min-width: 0; padding: 20px; }
+.ring h2 { margin-right: 36px; font-size: 22px; line-height: 28px; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.ring .words > p { margin-top: 4px; color: var(--ink-2); overflow-wrap: anywhere; }
+.ring .words a:not(.btn) { color: var(--ink); white-space: nowrap; }
+.ring .words > .hears { display: flex; align-items: center; gap: 8px; color: var(--kite-ink); font-weight: 500; }
+.ring .buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.ring form { display: flex; gap: 8px; margin-top: 12px; }
+.ring input { flex: 1; }
+.ring textarea { display: block; width: 100%; margin-top: 12px; resize: none; field-sizing: content; }
+.ring .words > .round { position: absolute; top: 12px; right: 12px; }
+@keyframes ring-in { from { opacity: 0; transform: translateY(-12px); } }
+@keyframes ring-bell { 0%, 60%, 100% { transform: rotate(0); } 12%, 36% { transform: rotate(13deg); } 24%, 48% { transform: rotate(-13deg); } }
+@media (max-width: 30rem) { .ring { grid-template-columns: minmax(0, 1fr); } .ring .side { min-height: 84px; padding-block: 12px; border-radius: 16px 16px 0 0; } }
+@media (prefers-reduced-motion: reduce) { .ring, .ring .side svg { animation: none !important; } }

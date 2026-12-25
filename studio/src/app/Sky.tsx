@@ -12,7 +12,7 @@ const IN_THE_AIR = 6;
 const SHOWN_CUT = 48;
 const GOALS = [3, 5, 10];
 /** Spread over the width, one high and one low, so the names have room. */
-const spotsFor = (count: number): Spot[] => Array.from({ length: count }, (_, index) => ({ x: ((index + 0.5) / count) * 100, y: index % 2 ? 27 : 7 }));
+const spotsFor = (count: number): Spot[] => Array.from({ length: count }, (_, index) => ({ x: ((index + 0.5) / count) * 100, y: index % 2 ? 36 : 15 }));
 const total = (kites: readonly CutKite[], read: (kite: CutKite) => number) => kites.reduce((sum, kite) => sum + read(kite), 0);
 const kitesWord = (count: number) => `${count} ${count === 1 ? "kite" : "kites"}`;
 
@@ -30,7 +30,7 @@ function Week({ kites, settings, act }: { kites: CutKite[]; settings: Settings; 
         <p className="muted">You pick the number, and what you get for it. If it doesn’t work out, nothing is lost.</p>
         <form onSubmit={onTreat}>
           <div className="buttons" role="group" aria-label="Goal for the week">{GOALS.map((goal) => <button className={goal === weekGoal ? "btn dark" : "btn"} type="button" key={goal} aria-pressed={goal === weekGoal} onClick={() => { save({ weekGoal: goal }); setIsChanging(true); }}>{goal} kites</button>)}{weekGoal > 0 && <button className="btn" type="button" onClick={() => { save({ weekGoal: 0 }); setIsChanging(false); }}>No goal</button>}</div>
-          {weekGoal > 0 && <div className="buttons"><input value={wish} onChange={(event) => setWish(event.target.value)} aria-label="Your treat" placeholder="Then I get… biryani on Friday" maxLength={60} autoFocus /><button className="btn dark" type="submit">Save</button></div>}
+          {weekGoal > 0 && <div className="buttons"><input className="field" value={wish} onChange={(event) => setWish(event.target.value)} aria-label="Your treat" placeholder="Then I get… biryani on Friday" maxLength={60} autoFocus /><button className="btn dark" type="submit">Save</button></div>}
         </form>
       </section>
     );

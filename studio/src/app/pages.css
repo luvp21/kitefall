@@ -1,0 +1,67 @@
+/* Pages you read: tasks, you, and one task in the drawer */
+.page { box-sizing: border-box; width: 100%; max-width: 1248px; margin: 0 auto; padding: 56px 24px 96px; }
+.page h1 { font-size: 40px; line-height: 44px; letter-spacing: -.025em; }
+.page .lead { max-width: 60ch; margin-top: 8px; color: var(--ink-2); font-size: 17px; line-height: 26px; }
+.page section { margin-top: 48px; }
+.page h2 { font-size: 18px; line-height: 24px; }
+.empty { padding: 48px 0; text-align: center; }
+.tools { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.tools h2 { margin-right: auto; }
+button.title { display: block; max-width: 100%; padding: 0; border: 0; background: none; font-weight: 500; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+
+/* One list recipe: rows in a card, a hairline between them */
+.now ul, .left > div, .details { margin: 12px 0 0; padding: 0; border-radius: 12px; background: var(--surface); box-shadow: var(--edge); list-style: none; }
+.now li + li, .left .last-step + .last-step, .details li + li { border-top: 1px solid var(--line); }
+.left .last-step { align-items: center; margin: 0; padding: 12px 20px; border-radius: 0; background: none; }
+.now .row { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 8fr) 132px; align-items: center; gap: 24px; min-height: 52px; padding: 0 20px; }
+.now .state { justify-self: end; }
+.now .ask { display: flex; align-items: center; justify-content: space-between; margin: 0 8px 8px; padding: 12px; border-radius: 8px; background: var(--kite-soft); }
+.name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.now .time { display: flex; align-items: center; justify-content: flex-end; gap: 4px; color: var(--ink-2); white-space: nowrap; }
+.now .row:has(.time) { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr) auto; padding-right: 12px; }
+.none { display: grid; justify-items: center; align-content: center; gap: 12px; min-height: 76vh; text-align: center; }
+.none .figure { width: 280px; height: 220px; --hairline-plate: var(--page); --hairline-stroke: var(--ink); }
+.none .btn { margin-top: 12px; }
+
+/* You: what it is on the left, the setting on the right */
+.setting { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 64px; padding-top: 40px; border-top: 1px solid var(--line); }
+.page .setting { margin-top: 40px; }
+.setting > div > p { margin-top: 4px; color: var(--ink-2); }
+.setting .details, .setting > .buttons { margin-top: 0; }
+.setting > .buttons { align-self: start; flex-wrap: wrap; }
+.details li { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 40px; align-items: center; min-height: 52px; padding: 0 8px; }
+.details input { box-sizing: border-box; min-width: 0; height: 36px; padding: 0 12px; border: 0; border-radius: 8px; background: none; transition: background-color var(--quick); }
+.details input:hover { background: var(--hover); }
+.details input:focus-visible { outline-offset: -2px; }
+.details input::placeholder { color: var(--ink-3); opacity: 1; }
+.details .round { color: var(--ink-3); } .details .round:hover { color: var(--ink); }
+
+/* One task, in the drawer */
+.detail { display: flex; flex-direction: column; box-sizing: border-box; min-height: 100%; padding: 12px 24px 0; }
+.detail > header { display: flex; align-items: center; justify-content: space-between; margin-right: -12px; }
+.detail h2 { margin-top: 12px; font-size: 26px; line-height: 32px; letter-spacing: -.015em; overflow-wrap: anywhere; }
+.detail h2 + .muted { margin-top: 4px; }
+.detail .summary { margin-top: 20px; font-size: 17px; line-height: 26px; overflow-wrap: anywhere; }
+.detail .ask { margin-top: 20px; border-radius: 12px; background: var(--kite-soft); }
+.detail .last { display: block; width: 100%; margin-top: 20px; border-radius: 10px; outline: 1px solid var(--line); outline-offset: -1px; }
+.detail .bench { height: auto; margin-top: 20px; border-radius: 10px; box-shadow: var(--edge); overflow: hidden; }
+.detail .change ol, .detail .output { max-height: 320px; }
+.detail .checks { max-height: none; }
+.detail section { margin-top: 28px; }
+.detail blockquote { margin: 8px 0 0; color: var(--ink-2); overflow-wrap: anywhere; }
+.files, .steps { margin: 8px 0 0; padding: 0; list-style: none; }
+.files button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
+.files span { overflow-wrap: anywhere; }
+.files button:hover span { text-decoration: underline; text-underline-offset: 3px; }
+.steps li { display: flex; justify-content: space-between; gap: 16px; padding: 4px 0; }
+.steps time { flex: none; color: var(--ink-3); }
+.detail footer { position: sticky; bottom: 0; display: flex; gap: 8px; margin: auto -24px 0; padding: 16px 24px; background: linear-gradient(transparent, var(--surface) 12px); }
+
+@media (max-width: 900px) {
+  .page { padding: 32px 16px 64px; }
+  .page h1 { font-size: 32px; line-height: 36px; }
+  .tools { flex-wrap: wrap; } .tools h2 { width: 100%; }
+  .setting { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .now .row { grid-template-columns: minmax(0, 1fr) auto; } .now .row .step { display: none; }
+  .left .last-step { flex-wrap: wrap; gap: 0 16px; } .left .last-step .meta { width: 100%; margin-left: 40px; }
+}

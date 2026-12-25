@@ -25,12 +25,11 @@ feeling at the start and at the end is what has to change.
 
 ## The part that is ours
 
-"Kai po che!" is what people shout on Gujarat's rooftops when they cut a kite's string. Here the kite you cut is the thing
-that was hanging over you. When it falls, Kitefall puts two numbers next to each other: how long it hung, and how little it
-took. *"The landlord's letter hung over you for 5 months. Your part was about 8 minutes."* We think that contrast is worth
+Something you keep putting off hangs over you. Here it really does, as a kite on a string, and finishing it cuts it loose.
+When it falls, Kitefall puts two numbers next to each other: how long it hung, and how little it took. *"The landlord's letter hung over you for 5 months. Your part was about 8 minutes."* We think that contrast is worth
 remembering the next time something feels too big.
 
-Kitefall also does much of the work itself, so blue and orange kites are kept apart. You always see which ones were yours.
+Kitefall also does much of the work itself, so its kites are plain paper and yours are orange. You always see which ones were yours.
 
 ## What is measured, and what isn't
 

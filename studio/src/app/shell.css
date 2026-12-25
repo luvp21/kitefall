@@ -1,0 +1,31 @@
+/* The frame around every page */
+.app { display: flex; flex-direction: column; min-height: 100dvh; background: var(--page); color: var(--ink); }
+.app:has(.board) { height: 100dvh; }
+.app[data-page="sky"] { color-scheme: dark; }
+.top { position: sticky; z-index: 5; top: 0; display: flex; align-items: center; gap: 24px; flex: none; box-sizing: border-box; height: 52px; padding: 0 16px 0 24px; border-bottom: 1px solid var(--line); background: var(--page); }
+.top nav { display: flex; gap: 4px; }
+.top nav a { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border-radius: 8px; color: var(--ink-2); text-decoration: none; transition: background-color var(--quick), color var(--quick); }
+.top nav a:hover { color: var(--ink); }
+.top nav a[aria-current] { background: var(--hover); color: var(--ink); font-weight: 500; }
+.count { display: grid; place-items: center; box-sizing: border-box; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 5px; background: var(--kite); color: var(--on-kite); font-size: 12px; line-height: 18px; font-weight: 500; }
+.tail { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.tail .round { width: 36px; height: 36px; color: var(--ink-2); }
+.tail .round:hover { color: var(--ink); }
+.machine { display: flex; align-items: center; gap: 16px; min-height: 24px; color: var(--ink-3); font-size: 14px; white-space: nowrap; }
+.machine b { color: var(--ink-2); font-weight: 500; }
+.banner { flex: none; padding: 8px 24px; background: var(--kite-soft); color: var(--kite-ink); text-align: center; }
+.banner a { color: inherit; font-weight: 500; text-underline-offset: 3px; }
+.toast { position: fixed; z-index: 30; left: 50%; bottom: 128px; max-width: min(560px, calc(100vw - 32px)); padding: 8px 16px; border-radius: 10px; background: var(--ink); color: var(--page); opacity: 0; translate: -50% 8px; pointer-events: none; transition: opacity var(--soft) var(--ease), translate var(--soft) var(--ease); }
+.toast[data-shown="true"] { opacity: 1; translate: -50% 0; }
+dialog::backdrop { background: var(--scrim) !important; }
+
+@media (max-width: 900px) {
+  .top { gap: 16px; padding: 0 12px 0 16px; }
+  .machine svg, .machine span + span { display: none; }
+}
+@media (max-width: 520px) {
+  .top { gap: 8px; }
+  .top .brand { font-size: 0; gap: 0; }
+  .machine { display: none; }
+  .top nav a { padding: 0 12px; }
+}

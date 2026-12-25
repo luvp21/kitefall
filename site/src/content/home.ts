@@ -1,3 +1,18 @@
+import type { Pattern } from "@/components/Kite";
+
+/** Things people put off, to cut loose at the end of the page. Places are parts of the area, in percent. */
+export const KITES: { name: string; putOff: string; pattern: Pattern; size: number; x: number; y: number }[] = [
+  { name: "Passport renewal", putOff: "5 months", pattern: "chevrons", size: 116, x: 16, y: 34 },
+  { name: "Résumé update", putOff: "3 weeks", pattern: "eyes", size: 88, x: 38, y: 62 },
+  { name: "Dentist appointment", putOff: "2 months", pattern: "moon", size: 104, x: 63, y: 30 },
+  { name: "Photo backup", putOff: "10 months", pattern: "half", size: 124, x: 85, y: 56 },
+];
+/** What Kitefall does about the parts that only the user can do. */
+export const TOGETHER = [
+  { id: "ring", title: "It asks two minutes early", text: "Say “call Mum at 8”. At 7:58 it asks whether to call now or send a message, then helps you do it." },
+  { id: "lift", title: "Small moves, one at a time", text: "Get me started cuts your step into tiny ones. Stuck? Say what’s in the way, and the move gets smaller." },
+  { id: "tandem", title: "25 minutes, both working", text: "Pick your one job. Kitefall takes the rest and saves its questions for your break." },
+] as const;
 export const RULES = [
   { name: "Does on its own", what: "Searches, reads pages, fills in forms, runs commands and writes files in one folder." },
   { name: "Asks you first", what: "Submits, sends, buys, deletes, or ticks “I agree”." },

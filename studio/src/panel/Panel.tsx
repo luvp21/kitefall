@@ -10,7 +10,7 @@ import { YourStep } from "../shared/YourStep";
 import { noteAfter, post, useAgent, useNow, useWindowPicture } from "../shared/agent";
 import { clock, timeTaken } from "../shared/format";
 import { Ask, State, StepLine } from "../shared/parts";
-import { type Given, type Order, type Task, isActive, isOver, shownStatus } from "../shared/types";
+import { type Given, type Order, type Task, isActive, isOver, linesOf, shownStatus } from "../shared/types";
 import { useMic } from "../shared/useMic";
 import { useHandedTab } from "./useHandedTab";
 
@@ -41,13 +41,16 @@ function Job({ task, act }: { task: Task; act: (path: string, body: unknown) => 
         <>
           {picture && <img src={picture} alt="" />}
           {!picture && task.bench?.checks && <ChecksView checks={task.bench.checks} isBrief />}
-          <ol>{task.steps.slice(picture ? -1 : -STEPS).map((step) => <li key={step.at + step.text}><StepLine step={step} /></li>)}{task.steps.length === 0 && <li className="step">{task.status === "queued" ? "Starts when a place frees up." : "Reading the job…"}</li>}</ol>
+          <ol>{linesOf(task).slice(picture ? -1 : -STEPS).map((step) => <li key={step.at + step.text}><StepLine step={step} /></li>)}{task.steps.length === 0 && <li className="step">{task.status === "queued" ? "Starts when a place frees up." : "Reading the job…"}</li>}</ol>
         </>
       )}
       {task.question && <Ask key={task.question.text} question={task.question} onAnswer={(answer) => act("/api/answer", { id: task.id, answer })} />}
     </article>
   );
 }
+
+/** The panel is short, so a question comes first, and then the job on a page the user handed over. */
+const urgencyOf = ({ status, tab }: Task) => (status === "waiting" ? 0 : tab ? 1 : 2);
 
 export function Panel({ windowId }: { windowId: number }) {
   const panel = `window-${windowId}`;
@@ -86,7 +89,7 @@ export function Panel({ windowId }: { windowId: number }) {
     return () => chrome.storage.session.onChanged.removeListener(onChanged);
   }, [windowId]);
 
-  const current = tasks?.filter((task) => !isOver(task)) ?? [];
+  const current = (tasks?.filter((task) => !isOver(task)) ?? []).toSorted((a, b) => urgencyOf(a) - urgencyOf(b));
   const finished = tasks?.filter(isOver).slice(-FINISHED).reverse() ?? [];
   return (
     <div className="panel">

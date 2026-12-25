@@ -3,8 +3,16 @@ const POINTS = 22;
 const SOLVE_TIMES = 14;
 const GRAVITY = 0.16;
 const FALL_MS = 1500;
-const INK = [21, 33, 46] as const;
-const KITE = [214, 63, 18] as const;
+const KNOT = 4.5;
+const COLOURS_LAST_MS = 1000;
+
+type Colours = { rest: number[]; pulled: number[] };
+/** The canvas wears both colours in its style, so the strings follow the look of the page. */
+function readColours(canvas: HTMLCanvasElement): Colours {
+  const { color, outlineColor } = getComputedStyle(canvas);
+  const toNumbers = (value: string) => (value.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+  return { rest: toNumbers(color), pulled: toNumbers(outlineColor) };
+}
 
 export type Anchor = { id: string; x: number; y: number; fromX: number; fromY: number; lane: Lane | null; state: "working" | "waiting" | "queued" | "over" };
 /** The gap between the windows. Strings stay inside it, so they are never lost behind a window. */
@@ -46,12 +54,12 @@ function move(line: Line, now: number) {
   }
 }
 
-function draw(pen: CanvasRenderingContext2D, line: Line, now: number) {
+function draw(pen: CanvasRenderingContext2D, line: Line, now: number, { rest, pulled }: Colours) {
   const { points, anchor, fellAt } = line;
   const left = fellAt === null ? 1 : Math.max(0, 1 - (now - fellAt) / FALL_MS);
   line.heat += ((anchor.state === "waiting" ? 1 : 0) - line.heat) * 0.08;
-  const colour = INK.map((value, index) => Math.round(value + (KITE[index] - value) * line.heat)).join(" ");
-  pen.strokeStyle = `rgb(${colour} / ${(0.62 + line.heat * 0.38) * left})`;
+  const colour = rest.map((value, index) => Math.round(value + (pulled[index] - value) * line.heat)).join(" ");
+  pen.strokeStyle = `rgb(${colour} / ${left})`;
   pen.lineWidth = 1.5 + line.heat * 0.5;
   pen.beginPath();
   pen.moveTo(points[0].x, points[0].y);
@@ -59,9 +67,14 @@ function draw(pen: CanvasRenderingContext2D, line: Line, now: number) {
   pen.lineTo(points[POINTS - 1].x, points[POINTS - 1].y);
   pen.stroke();
   if (fellAt !== null) return;
+  // The knot is a small kite.
+  const { x, y } = points[POINTS - 1];
   pen.fillStyle = `rgb(${colour})`;
   pen.beginPath();
-  pen.arc(points[POINTS - 1].x, points[POINTS - 1].y, 3.5, 0, Math.PI * 2);
+  pen.moveTo(x, y - KNOT);
+  pen.lineTo(x + KNOT, y);
+  pen.lineTo(x, y + KNOT * 1.25);
+  pen.lineTo(x - KNOT, y);
   pen.fill();
 }
 
@@ -72,6 +85,8 @@ export function flyStrings(canvas: HTMLCanvasElement, readAnchors: () => Anchor[
   const lines = new Map<string, Line>();
   let frame = 0;
   let steppedAt = 0;
+  let colours = readColours(canvas);
+  let colouredAt = 0;
 
   function update(now: number) {
     const anchors = readAnchors();
@@ -94,13 +109,14 @@ export function flyStrings(canvas: HTMLCanvasElement, readAnchors: () => Anchor[
     const scale = devicePixelRatio;
     if (canvas.width !== Math.round(width * scale) || canvas.height !== Math.round(height * scale)) [canvas.width, canvas.height] = [Math.round(width * scale), Math.round(height * scale)];
     update(now);
+    if (now - colouredAt > COLOURS_LAST_MS) [colours, colouredAt] = [readColours(canvas), now];
     // Steps are a fixed 60 a second, so the strings behave the same on every screen.
     if (now - steppedAt > 100) steppedAt = now - 17;
     while (now - steppedAt >= 16) { for (const line of lines.values()) move(line, isStill.matches ? 0 : now); steppedAt += 16; }
     pen!.setTransform(scale, 0, 0, scale, 0, 0);
     pen!.clearRect(0, 0, width, height);
     pen!.lineCap = "round";
-    for (const line of lines.values()) draw(pen!, line, now);
+    for (const line of lines.values()) draw(pen!, line, now, colours);
   }
   frame = requestAnimationFrame(tick);
   return () => cancelAnimationFrame(frame);

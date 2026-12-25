@@ -1,0 +1,35 @@
+/* Files, tests and output of a job that works in the folder */
+.bench { display: flex; flex-direction: column; height: 100%; background: var(--surface); }
+.change { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; margin: 0; }
+.change figcaption { display: flex; align-items: center; gap: 12px; flex: none; height: 36px; padding: 0 16px; border-block: 1px solid var(--line); color: var(--ink-2); }
+.change figcaption b { min-width: 0; overflow: hidden; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }
+.change figcaption .num { margin-left: auto; }
+.change ins, .change del { margin-left: 8px; text-decoration: none; }
+.change ins { color: var(--done); } .change del { color: var(--bad); }
+.change ol { flex: 1; min-height: 0; margin: 0; padding: 8px 0; list-style: none; overflow: auto; scrollbar-width: thin; font: 13px/20px var(--code); }
+.change li { display: grid; grid-template-columns: 44px 18px 1fr; min-width: max-content; padding-right: 16px; color: var(--ink-2); animation: rise var(--soft) var(--ease) backwards; }
+.change li > .num { padding-right: 12px; color: var(--ink-3); text-align: right; }
+.change li i { font-style: normal; }
+.change code { font: inherit; white-space: pre; tab-size: 2; }
+.change [data-mark="added"] { background: var(--done-soft); color: var(--done-ink); }
+.change [data-mark="removed"] { background: var(--bad-soft); color: var(--bad-ink); }
+.checks { flex: none; max-height: 50%; padding: 12px 16px; border-top: 1px solid var(--line); overflow-y: auto; scrollbar-width: thin; }
+.checks p { display: flex; align-items: center; gap: 8px; color: var(--bad); font-weight: 500; transition: color var(--slow); }
+.checks[data-good="true"] p { color: var(--done); }
+.checks ul { display: grid; gap: 4px; margin: 8px 0 0; padding: 0; list-style: none; }
+.checks li { display: flex; align-items: center; gap: 8px; padding: 4px 12px; border-radius: 6px; background: var(--bad-soft); color: var(--bad-ink); transition: background-color var(--slow) var(--ease), color var(--slow) var(--ease); }
+.checks li[data-good="true"] { background: var(--done-soft); color: var(--done-ink); }
+.checks li svg { flex: none; }
+.checks li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.draft { color-scheme: dark; display: flex; flex-direction: column; justify-content: flex-end; flex: 1; min-height: 0; margin: 0; padding: 16px; background: var(--page); color: var(--ink); font: 13px/20px var(--code); white-space: pre-wrap; overflow-wrap: anywhere; overflow: hidden; }
+.draft i { display: inline-block; width: 8px; height: 16px; margin-left: 2px; background: var(--kite); vertical-align: -3px; }
+.peek { margin: 0; padding: 12px; border-radius: 8px; background: var(--surface); color: var(--ink-2); font: 12px/18px var(--code); white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+.output { flex: 1; min-height: 0; margin: 0; padding: 16px; border-top: 1px solid var(--line); font: 13px/20px var(--code); white-space: pre-wrap; overflow-wrap: anywhere; overflow-y: auto; scrollbar-width: thin; }
+
+/* Whatever was made, laid out on the table */
+.pages { display: grid; flex: 1; gap: 12px; align-content: center; min-height: 0; margin: 0; padding: 16px; background: var(--well); list-style: none; overflow-y: auto; scrollbar-width: thin; }
+.pages[data-count="1"] { height: 100%; box-sizing: border-box; }
+.pages[data-count="2"], .pages[data-count="3"], .pages[data-count="4"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pages[data-count="5"] { grid-template-columns: repeat(3, minmax(0, 1fr)); align-content: start; grid-auto-rows: max-content; }
+.pages li { display: grid; place-items: start center; min-height: 0; animation: rise var(--slow) var(--ease) backwards; }
+.pages img, .view .pages img, .detail .pages img { display: block; width: auto; height: auto; max-width: 100%; max-height: 100%; border-radius: 4px; background: var(--paper); box-shadow: var(--lift); object-fit: contain; }

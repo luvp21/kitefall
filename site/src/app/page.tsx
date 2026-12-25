@@ -2,14 +2,23 @@ import Image from "next/image";
 import Link from "next/link";
 import { Board } from "@/components/Board";
 import { Flight } from "@/components/Flight";
+import { Loose } from "@/components/Loose";
 import { Said } from "@/components/Said";
-import { Sky } from "@/components/Sky";
-import { QUESTIONS, RULES } from "@/content/home";
+import { QUESTIONS, RULES, TOGETHER } from "@/content/home";
 import handed from "../../public/shots/handed.webp";
+import home from "../../public/shots/home.webp";
+import lift from "../../public/shots/lift.webp";
 import panel from "../../public/shots/panel.webp";
+import ring from "../../public/shots/ring.webp";
+import tandem from "../../public/shots/tandem.webp";
 import tasks from "../../public/shots/tasks.webp";
-import yours from "../../public/shots/yours.webp";
 import css from "./home.module.css";
+
+const CARDS = {
+  ring: { src: ring, alt: "A reminder card asking whether to call now or message, two minutes before the time" },
+  lift: { src: lift, alt: "A card showing move 2 of 3 with the buttons Did it and I’m stuck" },
+  tandem: { src: tandem, alt: "A 25 minute timer with your job on one side and Kitefall’s on the other" },
+};
 
 export default function Home() {
   return (
@@ -26,8 +35,13 @@ export default function Home() {
       <Said />
 
       <section className="container">
-        <div className={css.split}><h2>Two months late, five minutes left</h2><p className="lead">Some things only you can do. Kitefall gets everything ready, leaves you one small step, and brings it up each evening until you tick it off.</p></div>
-        <Image className={css.wide} src={yours} alt="A finished letter to a landlord, marked: put off 2 months, down to 5 minutes, with one step left to tick" sizes="(max-width: 90rem) 100vw, 1312px" />
+        <div className={css.split}><h2>Two months late, one minute left</h2><p className="lead">Some things only you can do. Kitefall gets everything ready, hangs up the one small step that’s left, and puts the quickest first.</p></div>
+        <Image className={css.wide} src={home} alt="Kitefall’s home screen with four small steps hanging on a thread, the quickest first: an internship form, 1 minute left, put off 2 months" sizes="(max-width: 90rem) 100vw, 1312px" />
+      </section>
+
+      <section className={`${css.together} container`}>
+        <h2>Starting is the hard part</h2>
+        <ul>{TOGETHER.map(({ id, title, text }) => <li key={id}><div><h3>{title}</h3><p>{text}</p></div><Image src={CARDS[id].src} alt={CARDS[id].alt} sizes="(max-width: 60rem) 100vw, 760px" /></li>)}</ul>
       </section>
 
       <section className={`${css.rules} container`}>
@@ -47,8 +61,8 @@ export default function Home() {
       </section>
 
       <section className="container">
-        <div className={css.split}><h2>Every job, kept</h2><p className="lead">What was done, how long it took, and the window as it was left. It stays on your laptop.</p></div>
-        <Image className={css.wide} src={tasks} alt="Kitefall’s task history, with one finished job open beside the list" sizes="(max-width: 90rem) 100vw, 1312px" />
+        <div className={css.split}><h2>Every job, kept</h2><p className="lead">What was done, how long it took, and what’s still yours. It stays on your laptop.</p></div>
+        <Image className={`${css.wide} ${css.fromLeft}`} src={tasks} alt="Kitefall’s task history, with the few steps that need you on top" sizes="(max-width: 90rem) 100vw, 1312px" />
       </section>
 
       <section className={`${css.questions} container`}>
@@ -56,10 +70,7 @@ export default function Home() {
         <div>{QUESTIONS.map(({ ask, answer }) => <details key={ask} name="questions"><summary>{ask}</summary><p>{answer}</p></details>)}</div>
       </section>
 
-      <section className={css.close}>
-        <Sky />
-        <div className="container"><h2>What have you been putting off?</h2><p className="actions"><Link className="btn btn--primary" href="/install">Install Kitefall</Link></p></div>
-      </section>
+      <Loose />
     </>
   );
 }

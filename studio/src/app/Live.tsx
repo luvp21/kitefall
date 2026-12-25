@@ -1,27 +1,21 @@
 import { Volume2 } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Composer } from "../shared/Composer";
-import { YourStep } from "../shared/YourStep";
 import { State } from "../shared/parts";
 import { noteAfter, post } from "../shared/agent";
-import { timeTaken, clock } from "../shared/format";
-import { type Given, type Lift, type Tandem, type Task, hasOpenStep, isLeftToUser, isOver, shownStatus } from "../shared/types";
+import { type Given, type Lift, type Tandem, type Task, isLeftToUser, isOver } from "../shared/types";
 import { useMic } from "../shared/useMic";
-import { flying } from "../../../agent/src/sky";
-import { Air } from "./Air";
 import type { Act } from "./App";
 import { LiftCard } from "./LiftCard";
+import { Pile } from "./Pile";
 import { TandemBand, TogetherSwitch } from "./TandemBand";
 import { TaskWindow } from "./TaskWindow";
 import { type Anchor, flyStrings } from "./strings";
 
 const SHOWN_AT_ONCE = 4;
 const STAYS_FOR_MS = 30 * 60_000;
-const RECENT = 3;
-const KNOT = 5;
+const KNOT = 6;
 const LANE_EDGE = 5;
-/** Either side of the question, clear of the words. */
-const HOME_SPOTS = [{ x: 9, y: 16 }, { x: 91, y: 12 }, { x: 15, y: 52 }, { x: 86, y: 50 }];
 
 /** Everything still going, plus the rest of the last message, until it is old news. */
 function pickCurrent(all: Task[]): Task[] {
@@ -59,15 +53,14 @@ function readAnchors(stage: HTMLElement, tasks: Task[], isFocus: boolean): Ancho
   });
 }
 
-type Props = { tasks: Task[]; said: string | null; lift: Lift | null; tandem: Tandem | null; say: (text: string | null) => void; act: Act; onOpen: (id: string) => void };
-export function Live({ tasks, said, lift, tandem, say, act, onOpen }: Props) {
+type Props = { tasks: Task[]; said: string | null; lift: Lift | null; tandem: Tandem | null; say: (text: string | null) => void; act: Act; onOpen: (id: string) => void; onAll: () => void };
+export function Live({ tasks, said, lift, tandem, say, act, onOpen, onAll }: Props) {
   const current = useMemo(() => pickCurrent(tasks), [tasks]);
   const shown = current.slice(0, SHOWN_AT_ONCE);
   const queued = current.slice(SHOWN_AT_ONCE);
   const isHome = shown.length === 0 && !tandem;
   const isFocus = tandem?.phase === "focus";
   const [minutes, setMinutes] = useState<number | null>(null);
-  const left = tasks.filter(hasOpenStep).slice(-RECENT).reverse();
   const stage = useRef<HTMLElement>(null);
   const strings = useRef<HTMLCanvasElement>(null);
   const latest = useRef({ shown, isFocus });
@@ -94,7 +87,6 @@ export function Live({ tasks, said, lift, tandem, say, act, onOpen }: Props) {
 
   return (
     <main className={isHome ? "stage is-home" : "stage"} ref={stage}>
-      {isHome && <Air kites={flying(tasks)} spots={HOME_SPOTS} />}
       {isHome ? <h1>What have you been putting off?</h1> : (
         <>
           {tandem && <TandemBand tandem={tandem} tasks={tasks} act={act} />}
@@ -106,17 +98,9 @@ export function Live({ tasks, said, lift, tandem, say, act, onOpen }: Props) {
         {lift && <LiftCard key={lift.startedAt} lift={lift} act={act} />}
         {said && !lift && <p className="said" role="status" lang="hi" key={said}><Volume2 size={18} strokeWidth={1.5} aria-hidden="true" />{said}</p>}
         {queued.length > 0 && <p className="queue"><State status="queued" /> {queued.map(({ title }) => title).join(", ")}</p>}
-        {!(isFocus && lift) && <Composer mic={mic} onTalk={talk} onGive={give} placeholder={minutes ? "Say the whole pile. Kitefall takes the boring ones." : isHome ? "Say everything you keep putting off, all at once." : "Hand over something else"} hasAutoFocus={isHome} />}
-        {!tandem && <TogetherSwitch minutes={minutes} onChange={setMinutes} />}
+        {!(isFocus && lift) && <Composer mic={mic} onTalk={talk} onGive={give} placeholder={minutes ? "Say the whole pile. Kitefall takes the boring ones" : isHome ? "Say it all at once, in Hindi or English" : "Hand over something else"} hasAutoFocus={isHome} tools={tandem || lift ? undefined : <TogetherSwitch minutes={minutes} onChange={setMinutes} />} />}
       </div>
-      {isHome && left.length > 0 && (
-        <section className="left" aria-labelledby="left"><h2 id="left">Only these need you</h2>{left.map((task) => <YourStep key={task.id} task={task} hasTitle onTick={(isDone) => void act("/api/step", { id: task.id, isDone })} onStart={lift?.taskId === task.id ? undefined : () => void act("/api/lift", { order: "start", id: task.id })} />)}</section>
-      )}
-      {isHome && left.length === 0 && tasks.length > 0 && (
-        <ul className="recent" aria-label="Last tasks">
-          {tasks.slice(-RECENT).reverse().map((task) => <li key={task.id}><button type="button" onClick={() => onOpen(task.id)}><span>{task.title}</span><State status={shownStatus(task)} time={task.startedAt ? clock(timeTaken(task)) : undefined} /></button></li>)}
-        </ul>
-      )}
+      {isHome && <Pile tasks={tasks} startedId={lift?.taskId} act={act} onOpen={onOpen} onAll={onAll} />}
     </main>
   );
 }

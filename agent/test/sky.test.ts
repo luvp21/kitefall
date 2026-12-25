@@ -68,9 +68,9 @@ test("the goal is reached once, by the cut that gets there", () => {
 
 test("says only what is true, and never scolds", () => {
   const [kite] = kitesOf([job("Form", { putOffDays: 60 })]);
-  assert.equal(cutLine(kite, null), "काई पो छे! 2 महीने से लटका था, कट गया।");
-  assert.equal(cutLine({ ...kite, hungDays: 0 }, null), "काई पो छे! कट गया।");
+  assert.equal(cutLine(kite, null), "Cut loose! 2 महीने से लटका था, कट गया।");
+  assert.equal(cutLine({ ...kite, hungDays: 0 }, null), "Cut loose! कट गया।");
   assert.match(cutLine({ ...kite, isComeback: true }, null), /वापसी/);
   assert.match(cutLine(kite, { goal: 5, treat: "Biryani" }), /5 पतंगें पूरी। अब इनाम का time: Biryani।$/);
-  assert.equal(writtenCut(kite), "🪁 *Kai po che!* Form\n2 mahine se latka tha, ab kat gaya.");
+  assert.equal(writtenCut(kite), "🪁 *Cut loose!* Form\n2 mahine se latka tha, ab kat gaya.");
 });

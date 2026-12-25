@@ -1,4 +1,4 @@
-import { X } from "lucide-react";
+import { Timer, X } from "lucide-react";
 import { useNow } from "../shared/agent";
 import { clock, putOff } from "../shared/format";
 import { type Tandem, type Task, hasOpenStep, isOver, workedOn } from "../shared/types";
@@ -40,6 +40,7 @@ export function TandemBand({ tandem, tasks, act }: { tandem: Tandem; tasks: Task
   const isFocus = phase === "focus";
   const length = (isFocus ? minutes : BREAK_MINUTES) * MINUTE;
   const left = Math.max(0, endsAt - now);
+  const passed = Math.min(1, 1 - left / length);
   return (
     <section className="tandem" data-phase={phase} aria-label={isFocus ? "Working together" : "Break"}>
       <div className="row">
@@ -53,7 +54,8 @@ export function TandemBand({ tandem, tasks, act }: { tandem: Tandem; tasks: Task
           {waiting > 0 && !isFocus ? <span className="asks">{waiting === 1 ? "One needs" : `${waiting} need`} your yes</span> : <span>Kitefall{waiting > 0 && `, ${waiting} saved for your break`}</span>}
         </div>
       </div>
-      <i className="passed" style={{ transform: `scaleX(${Math.min(1, 1 - left / length)})` }} aria-hidden="true" />
+      <i className="passed" style={{ transform: `scaleX(${passed})` }} aria-hidden="true" />
+      <i className="knot" style={{ transform: `translateX(${passed * 100}%)` }} aria-hidden="true" />
     </section>
   );
 }
@@ -63,7 +65,7 @@ export function TogetherSwitch({ minutes, onChange }: { minutes: number | null; 
   return (
     <div className="together" role="group" aria-label="Work together">
       {minutes === null
-        ? <button type="button" onClick={() => onChange(25)}>Work on it together, 25 min</button>
+        ? <button type="button" onClick={() => onChange(25)}><Timer size={16} strokeWidth={1.5} aria-hidden="true" />Work on it together, 25 min</button>
         : <>{LENGTHS.map((length) => <button type="button" key={length} aria-pressed={minutes === length} onClick={() => onChange(length)}>{length} min</button>)}<button type="button" onClick={() => onChange(null)}>Not now</button></>}
     </div>
   );

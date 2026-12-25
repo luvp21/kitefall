@@ -13,6 +13,7 @@ export function flyKite(area: HTMLElement): () => void {
   const knot = area.querySelector<HTMLElement>("[data-knot]");
   const pen = canvas?.getContext("2d");
   if (!kite || !canvas || !knot || !pen) return () => {};
+  const colour = getComputedStyle(canvas).color;
   const isStill = matchMedia("(prefers-reduced-motion: reduce)");
   const air = { x: 0, y: 0 };
   const place = { x: 0, y: 0, turn: 0 };
@@ -26,7 +27,7 @@ export function flyKite(area: HTMLElement): () => void {
     const box = area.getBoundingClientRect();
     const isPhone = box.width < PHONE_WIDTH;
     const end = knot!.getBoundingClientRect();
-    return { width: box.width, height: box.height, homeX: box.width * (isPhone ? 0.84 : 0.85), homeY: isPhone ? 128 : 196, endX: end.left - box.left, endY: end.top - box.top };
+    return { width: box.width, height: box.height, homeX: box.width * (isPhone ? 0.84 : 0.85), homeY: isPhone ? 108 : 184, endX: end.left - box.left, endY: end.top - box.top };
   }
   function start() {
     const { homeX, homeY, endX, endY } = measure();
@@ -72,7 +73,8 @@ export function flyKite(area: HTMLElement): () => void {
     const gone = letGoAt === null ? 0 : (now - letGoAt) / GONE_MS;
     pen!.setTransform(scale, 0, 0, scale, 0, 0);
     pen!.clearRect(0, 0, width, height);
-    pen!.strokeStyle = `rgb(21 33 46 / ${0.62 * Math.max(0, 1 - gone * 1.6)})`;
+    pen!.globalAlpha = Math.max(0, 1 - gone * 1.6);
+    pen!.strokeStyle = colour;
     pen!.lineWidth = 1.25;
     pen!.beginPath();
     pen!.moveTo(points[0].x, points[0].y);

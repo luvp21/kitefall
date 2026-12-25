@@ -1,8 +1,8 @@
-.command { position: relative; margin-top: 24px; border-radius: 12px; background: var(--color-code); color: var(--color-code-ink); }
+.command { position: relative; margin-top: var(--space-lg); border-radius: 12px; background: var(--color-code); color: var(--color-code-ink); }
 .command pre { margin: 0; }
-.command code { display: block; padding: 16px 116px 16px 20px; font: 0.9375rem/1.7 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.command code { display: block; padding: var(--space-md) 116px var(--space-md) 20px; font: 0.9375rem/1.7 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .command code span { display: block; padding-left: 1.4em; text-indent: -1.4em; }
 .command code span::before { content: "$ "; color: var(--color-code-mark); }
-.command button { position: absolute; top: 9px; right: 9px; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; border: 0; border-radius: 8px; background: var(--color-glass); color: inherit; font-size: 0.875rem; font-weight: 500; cursor: pointer; transition: background-color var(--dur-short); }
+.command button { position: absolute; top: 9px; right: 9px; display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border: 0; border-radius: 8px; background: var(--color-glass); color: inherit; font-size: 0.875rem; font-weight: 500; cursor: pointer; transition: background-color var(--dur-short); }
 .command button:hover { background: var(--color-glass-hover); }
 .command button:focus-visible { outline-color: var(--color-code-ink); outline-offset: -3px; }

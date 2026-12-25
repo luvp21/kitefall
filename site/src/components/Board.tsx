@@ -1,5 +1,5 @@
 "use client";
-import { ArrowUp, Mic, Pause, Play, RotateCcw } from "lucide-react";
+import { ArrowUp, Mic, Pause, Play, RotateCcw, Timer } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { NOTE } from "@/content/site";
 import { jobs } from "@/content/run";
@@ -86,7 +86,10 @@ export function Board() {
         <div className={css.composer} data-composer>
           <span className="sr">{NOTE}</span>
           <span className={css.said} aria-hidden="true">{isTyping ? NOTE.slice(0, typed) : "Hand over something else"}</span>
-          <span className={css.send} aria-hidden="true">{isTyping ? <ArrowUp size={18} strokeWidth={1.75} /> : <Mic size={18} strokeWidth={1.75} />}</span>
+          <span className={css.bar} aria-hidden="true">
+            <span><Timer size={16} strokeWidth={1.5} />Work on it together, 25 min</span>
+            <span className={css.send}>{isTyping ? <ArrowUp size={18} strokeWidth={1.75} /> : <Mic size={18} strokeWidth={1.75} />}</span>
+          </span>
         </div>
       </div>
     </div>
