@@ -1,0 +1,49 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { type ElementFacts, deletesFiles, isPrivateField, isPublicUrl, needsYes } from "../src/gate.ts";
+
+const element = (given: Partial<ElementFacts>): ElementFacts => ({ tag: "button", type: "button", label: "", form: null, ...given });
+const form = { isSearch: false, fields: 5 };
+const search = { isSearch: true, fields: 1 };
+
+test("asks before anything final", () => {
+  for (const label of ["Submit application", "Send", "Pay ₹499", "Buy now", "Delete repository", "Post", "Checkout", "जमा करें"]) {
+    assert.ok(needsYes("click", element({ label })), label);
+  }
+  assert.ok(needsYes("click", element({ type: "submit", label: "Next", form })), "an innocent label still submits a form");
+  assert.ok(needsYes("enter", element({ tag: "input", type: "text", label: "Email", form })), "Enter submits forms too");
+});
+
+test("asks before ticking a promise for the user", () => {
+  assert.ok(needsYes("click", element({ tag: "input", type: "checkbox", label: "I confirm the details are correct" })));
+  assert.equal(needsYes("click", element({ tag: "input", type: "radio", label: "Remote" })), null);
+});
+
+test("does not interrupt ordinary browsing", () => {
+  assert.equal(needsYes("click", element({ tag: "a", label: "How to send money abroad" })), null);
+  assert.equal(needsYes("click", element({ label: "Show more" })), null);
+  assert.equal(needsYes("enter", element({ tag: "input", type: "search", label: "Search", form: search })), null);
+  assert.equal(needsYes("click", element({ type: "submit", label: "Search", form: search })), null);
+  assert.equal(needsYes("enter", element({ tag: "textarea", type: "textarea", label: "Message", form })), null);
+});
+
+test("leaves passwords, cards and IDs to the user", () => {
+  for (const label of ["Enter OTP", "Card number", "CVV", "Aadhaar number", "PAN"]) assert.ok(isPrivateField({ type: "text", label }), label);
+  assert.ok(isPrivateField({ type: "password", label: "" }));
+  for (const label of ["Full name", "Company", "Spin the wheel"]) assert.ok(!isPrivateField({ type: "text", label }), label);
+});
+
+test("notices commands that delete files", () => {
+  for (const command of ["rm -rf build", "ls && rm a.txt", "find . -name '*.log' -delete", "python3 -c 'import shutil; shutil.rmtree(\"x\")'", "git reset --hard"]) {
+    assert.ok(deletesFiles(command), command);
+  }
+  for (const command of ["ls -la", "npm run format", "python3 -m unittest", "grep -rm1 term ."]) assert.ok(!deletesFiles(command), command);
+});
+
+test("only opens public websites", () => {
+  for (const url of ["https://github.com/sarvamai", "http://example.com", "https://8.8.8.8/"]) assert.ok(isPublicUrl(url), url);
+  for (const url of ["http://localhost:4747/api", "http://127.0.0.1:4747", "http://2130706433/", "http://0x7f.1/", "http://192.168.1.1", "http://[::1]/", "http://[::ffff:127.0.0.1]/", "file:///etc/passwd", "javascript:alert(1)", "http://router/", "http://a.localhost", "nonsense"]) {
+    assert.ok(!isPublicUrl(url), url);
+  }
+  assert.ok(isPublicUrl("http://127.0.0.1:3223/form.html", ["127.0.0.1:3223"]));
+});
