@@ -11,6 +11,7 @@ import android.os.Build
 import android.util.Log
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.webkit.PermissionRequest
@@ -63,9 +64,12 @@ class Panel(private val context: Context, screenHeight: Int, private val onClose
         }
     }
 
-    val isOpen get() = frame.isAttachedToWindow
+    val isOpen get() = frame.visibility == View.VISIBLE
 
     init {
+        // Stays attached and is only hidden, because a web view that is detached and attached again no longer draws.
+        frame.visibility = View.GONE
+        windows.addView(frame, params)
         load()
     }
 
@@ -73,7 +77,8 @@ class Panel(private val context: Context, screenHeight: Int, private val onClose
         if (hasFailed) load()
         if (isOpen) return
         params.height = sheetHeight
-        windows.addView(frame, params)
+        windows.updateViewLayout(frame, params)
+        frame.visibility = View.VISIBLE
     }
 
     fun showCart(shot: CleanShot) = tellPage(JSONObject().put("image", shot.dataUrl).put("hidden", shot.hiddenCount).toString())
@@ -82,12 +87,12 @@ class Panel(private val context: Context, screenHeight: Int, private val onClose
     fun close() {
         if (!isOpen) return
         tellPage("null")
-        windows.removeView(frame)
+        frame.visibility = View.GONE
         onClosed()
     }
 
     fun destroy() {
-        if (isOpen) windows.removeView(frame)
+        if (frame.isAttachedToWindow) windows.removeView(frame)
         web.destroy()
     }
 

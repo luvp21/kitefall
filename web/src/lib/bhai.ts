@@ -4,7 +4,7 @@ import { isHinglish, replyLanguage } from "./language";
 import { type Offer, betterValue, sameModelForLess } from "./offers";
 import { type ChatMessage, callTool, chat, decide, synthesize } from "./sarvam";
 import {
-  type Decision, type Verdict, describeCase, onlyKnownPrices, onlyRealSavings, rupees, savingOn, verdictCriteria, verdictSchema,
+  type Decision, type Verdict, describeCase, onlyKnownPrices, onlyRealSavings, rupees, savingOn, verdictCriteria, verdictSchema, withoutLabel,
 } from "./verdict";
 
 const EXTRACT_PROMPT = `You record purchase facts from a shopper's chat in Hindi, Hinglish or English.
@@ -84,13 +84,13 @@ export async function giveVerdict(messages: ChatMessage[], facts: Facts, offers:
     verdictCriteria(better !== null),
   );
   const verdict = verdictSchema.parse(choice);
-  const line = await chat(`${voiceFor(messages)}\n${TONE[verdict]} The conversation ends here, so ask nothing.\n\nWhat you know:\n${caseText}`, messages);
+  const line = withoutLabel(await chat(`${voiceFor(messages)}\n${TONE[verdict]} The conversation ends here, so ask nothing.\n\nWhat you know:\n${caseText}`, messages));
   const totalPrice = facts.priceInr && facts.extraInr ? facts.priceInr + facts.extraInr : null;
   const knownPrices = [facts.priceInr, facts.extraInr, totalPrice, sameForLess?.priceInr, alternative?.priceInr];
   const savings = [savingOn(sameForLess, facts.priceInr), savingOn(alternative, facts.priceInr)];
   // Numbers inside product names, such as "Airdopes 141", are fine to repeat.
   const nameNumbers = `${facts.product} ${sameForLess?.title} ${alternative?.title}`.match(/\d+/g)?.map(Number) ?? [];
-  const isUsable = !line.includes("?") && !WITHOUT_THINKING.test(line)
+  const isUsable = line !== "" && !line.includes("?") && !WITHOUT_THINKING.test(line)
     && onlyKnownPrices(line, [...knownPrices, ...savings, ...nameNumbers]) && onlyRealSavings(line, savings);
   return { verdict, confidence, sameForLess, alternative, line: isUsable ? line : fallbackLine(verdict, better) };
 }

@@ -60,6 +60,9 @@ export function describeCase(
   ].join("\n");
 }
 
+/** The model sometimes repeats the label it was given, as in "SWITCH. Le lo". Only capitals count, so "Wait, bhai" stays. */
+export const withoutLabel = (line: string) => line.replace(/^\W*(?:BUY|SWITCH|WAIT|SKIP)\b[\s.:!,–—*-]*/, "").trim();
+
 /** Rewrites digits from Indian scripts, such as ४५००, as 0-9. Each script lists its digits in order. */
 const toAsciiDigits = (text: string) =>
   text.replace(/\p{Nd}/gu, (digit) => {

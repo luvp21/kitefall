@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { EMPTY_FACTS } from "./facts";
-import { describeCase, onlyKnownPrices, onlyRealSavings, rupees, verdictCriteria } from "./verdict";
+import { describeCase, onlyKnownPrices, onlyRealSavings, rupees, verdictCriteria, withoutLabel } from "./verdict";
 
 test("switch is not offered when there is nothing to switch to", () => {
   expect(verdictCriteria(false)).not.toHaveProperty("switch");
@@ -51,4 +51,10 @@ test("accepts the true saving, and prices that are not savings", () => {
   expect(onlyRealSavings("₹1,199 mein le lo, ₹600 bachenge", [600])).toBe(true);
   expect(onlyRealSavings("It is ₹600 less at the boAt store for ₹1,199", [600])).toBe(true);
   expect(onlyRealSavings("₹1,199 mein kaam ho jayega", [600])).toBe(true);
+});
+
+test("removes a leaked verdict label but keeps ordinary words", () => {
+  expect(withoutLabel("SWITCH. Tum boAt store se le lo.")).toBe("Tum boAt store se le lo.");
+  expect(withoutLabel("**WAIT:** Ruk jao.")).toBe("Ruk jao.");
+  expect(withoutLabel("Wait, bhai.")).toBe("Wait, bhai.");
 });
