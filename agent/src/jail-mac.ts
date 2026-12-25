@@ -14,6 +14,8 @@ const SYSTEM_FOLDERS = ["/usr", "/bin", "/sbin", "/System", "/opt/homebrew", "/L
 const OUTSIDE = ["/bin/launchctl", "/usr/bin/open", "/usr/bin/osascript", "/usr/bin/security", "/usr/bin/at", "/usr/bin/crontab"];
 /** Short, because the name of a socket LibreOffice makes in it may have at most 104 characters. */
 const TEMPORARY = "/private/tmp/kitefall-";
+/** LibreOffice can't open Word files without this. Apps are opened through it, so only Kitefall's own preview command gets it, never one the agent wrote. */
+const OFFICE_RULE = '(allow mach-lookup (global-name "com.apple.coreservices.launchservicesd"))';
 const quote = (path: string) => `"${path.replace(/[\\"]/g, "\\$&")}"`;
 const parentsOf = (path: string): string[] => (path === "/" ? [] : [dirname(path), ...parentsOf(dirname(path))]);
 
@@ -53,7 +55,7 @@ const ownSockets = (temporary: string) => `(allow system-socket (socket-domain A
 const real = (path: string): Promise<string> => realpath(path, "utf8").catch(() => path);
 
 /** Starts a command in macOS's own sandbox, with a folder for temporary files that is removed afterwards. */
-export async function startOnMac(folder: string, nodeHome: string, command: string, args: readonly string[]): Promise<Jailed> {
+export async function startOnMac(folder: string, nodeHome: string, command: string, args: readonly string[], isPreview: boolean): Promise<Jailed> {
   const [work, temporary] = await Promise.all([realpath(folder, "utf8"), mkdtemp(TEMPORARY).then((path) => realpath(path, "utf8"))]);
   const readable = await Promise.all([nodeHome, TOOLBOX, OWN_PYTHON, ...SKILL_MOUNTS.map(([from]) => from)].map(real));
   const env = {
@@ -64,7 +66,7 @@ export async function startOnMac(folder: string, nodeHome: string, command: stri
     OSL_SOCKET_PATH: temporary,
   };
   // Its own process group, so that ending it also ends whatever it started.
-  const child = spawn("/usr/bin/sandbox-exec", ["-p", writeRules(work, temporary, readable), "/bin/sh", "-c", command, "sh", ...args], { cwd: work, env, stdio: "pipe", detached: true });
+  const child = spawn("/usr/bin/sandbox-exec", ["-p", `${writeRules(work, temporary, readable)}${isPreview ? `\n${OFFICE_RULE}` : ""}`, "/bin/sh", "-c", command, "sh", ...args], { cwd: work, env, stdio: "pipe", detached: true });
   const stop = () => {
     try {
       if (child.pid) process.kill(-child.pid, "SIGKILL");

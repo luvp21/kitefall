@@ -55,6 +55,7 @@ npm run tools
 
 - Commands run in macOS's own sandbox. It gives them the work folder and system programs, but no internet, home folder, keychain,
   clipboard or other apps. Unlike on Ubuntu, a command can't start a small web server and talk to it, and there is no memory limit.
+- Word files are shown on the board as usual, but Kitefall can't turn them into PDFs for you.
 - macOS asks once whether your terminal may use the microphone. Kitefall needs that, and ffmpeg, to hear you when it asks what is in the way.
 - `Alt` is the `Option` key.
 - Chrome windows are placed for a 1440 × 860 screen. For another size, add `KITEFALL_SCREEN=1728x1080` to `.env`.
