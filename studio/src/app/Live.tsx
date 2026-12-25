@@ -2,9 +2,9 @@ import { Volume2 } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { Composer } from "../shared/Composer";
 import { State } from "../shared/parts";
-import { post } from "../shared/agent";
+import { noteAfter, post } from "../shared/agent";
 import { timeTaken, clock } from "../shared/format";
-import { type Task, isOver } from "../shared/types";
+import { type Given, type Task, isOver } from "../shared/types";
 import { useMic } from "../shared/useMic";
 import type { Act } from "./App";
 import { TaskWindow } from "./TaskWindow";
@@ -64,9 +64,9 @@ export function Live({ tasks, said, say, act, onOpen }: Props) {
 
   async function give(text: string): Promise<boolean> {
     try {
-      const { added } = await post<{ added: number }>("/api/tasks", { text });
-      say(added > 0 ? null : `No job in “${text}”. Say what you want done.`);
-      return added > 0;
+      const given = await post<Given>("/api/tasks", { text });
+      say(noteAfter(text, given));
+      return given.added + given.later.length > 0;
     } catch (cause) {
       say((cause as Error).message);
       return false;

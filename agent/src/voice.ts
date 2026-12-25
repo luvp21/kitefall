@@ -17,8 +17,10 @@ Start with the counts you are given, exactly. If something needs their yes, say 
 Say only what the facts say. Example: "तीन काम हो गए। Form तैयार है, बस तुम्हारी हाँ चाहिए।"`;
 
 const count = (tasks: readonly Task[], status: Task["status"]) => tasks.filter((task) => task.status === status).length;
+const COUNTED = [["done", "Done"], ["waiting", "Need the user"], ["failed", "Could not be finished"]] as const;
 const factsOf = (all: readonly Task[], news: readonly Task[]) => [
-  `Jobs in all: ${all.length}. Done: ${count(all, "done")}. Need the user: ${count(all, "waiting")}. Could not be finished: ${count(all, "failed")}.`,
+  // Only what there is, or it says out loud that nothing else is needed.
+  [`Jobs in all: ${all.length}.`, ...COUNTED.map(([status, words]) => [words, count(all, status)] as const).filter(([, number]) => number > 0).map(([words, number]) => `${words}: ${number}.`)].join(" "),
   ...news.map(({ title, status, question, result }) => `- ${title}: ${status}. ${question ? `Asks: ${question.text}` : result?.summary ?? ""}`),
 ].join("\n");
 

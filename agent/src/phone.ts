@@ -118,7 +118,7 @@ export function createPhone({ line, share, tasks, past, shot, listen, give }: Op
     if (readAnswer(text)) { await say("Abhi koi sawaal khula nahi hai."); return; }
     const titles = await give(text, Boolean(voice));
     const heard = voice ? `🎙️ “${text}”\n\n` : "";
-    await say(titles.length > 0 ? `${heard}Theek hai, laptop pe shuru kar diya:\n${titles.map((title) => `• ${title}`).join("\n")}` : `${heard}Isme koi kaam nahi mila. Batao kya karna hai?`);
+    await say(titles.length > 0 ? `${heard}Theek hai, laptop sambhal lega:\n${titles.map((title) => `• ${title}`).join("\n")}` : `${heard}Isme koi kaam nahi mila. Batao kya karna hai?`);
   }
 
   async function pollForever() {

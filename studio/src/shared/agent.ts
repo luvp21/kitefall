@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { Health, Order, Settings, Task } from "./types";
+import type { Given, Health, Later, Order, Settings, Task } from "./types";
 
 const RECONNECT_MS = 1500;
 const SAID_LASTS_MS = 12_000;
@@ -15,16 +15,22 @@ export async function post<T>(path: string, body: unknown, type = "application/j
   if (!response.ok) throw new Error(data.error);
   return data as T;
 }
+/** What to tell the user after handing something over, or null if the board already shows it. */
+export function noteAfter(text: string, { added, later }: Given): string | null {
+  if (later.length > 0) return `Saved for later: ${later.join(", ")}`;
+  return added > 0 ? null : `No job in “${text}”. Say what you want done.`;
+}
+export const pageAddress = (id: string, number: number, at: number) => `${BASE}/api/page?id=${id}&n=${number}&at=${at}`;
 export async function loadTask(id: string): Promise<Task> {
   const response = await fetch(`${BASE}/api/task?id=${encodeURIComponent(id)}`);
   if (!response.ok) throw new Error("That task isn’t here any more.");
   return response.json();
 }
 
-type Listener = { panel?: string; onTasks: (tasks: Task[]) => void; onHealth?: (health: Health) => void; onSettings?: (settings: Settings) => void; onSaid?: (line: string) => void; onOrder?: (order: Order) => void; onOnline: (isOnline: boolean) => void };
+type Listener = { panel?: string; onTasks: (tasks: Task[]) => void; onHealth?: (health: Health) => void; onSettings?: (settings: Settings) => void; onSaid?: (line: string) => void; onLater?: (later: Later[]) => void; onOrder?: (order: Order) => void; onOnline: (isOnline: boolean) => void };
 
 /** Stays connected to the agent, and connects again by itself if it was restarted. Returns a way to stop. */
-function connect({ panel, onTasks, onHealth, onSettings, onSaid, onOrder, onOnline }: Listener): () => void {
+function connect({ panel, onTasks, onHealth, onSettings, onSaid, onLater, onOrder, onOnline }: Listener): () => void {
   let events: EventSource | null = null;
   let timer = 0;
   let isStopped = false;
@@ -40,6 +46,7 @@ function connect({ panel, onTasks, onHealth, onSettings, onSaid, onOrder, onOnli
     events.addEventListener("machine", ({ data }) => onHealth?.(JSON.parse(data)));
     events.addEventListener("settings", ({ data }) => onSettings?.(JSON.parse(data)));
     events.addEventListener("said", ({ data }) => onSaid?.(JSON.parse(data).line));
+    events.addEventListener("later", ({ data }) => onLater?.(JSON.parse(data)));
     events.addEventListener("order", ({ data }) => onOrder?.(JSON.parse(data)));
   }
   void open();
@@ -50,17 +57,18 @@ export function useAgent({ panel, onOrder }: { panel?: string; onOrder?: (order:
   const [tasks, setTasks] = useState<Task[] | null>(null);
   const [health, setHealth] = useState<Health | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
+  const [later, setLater] = useState<Later[]>([]);
   const [said, setSaid] = useState<string | null>(null);
   const [isOnline, setIsOnline] = useState<boolean | null>(null);
   const order = useRef(onOrder);
   order.current = onOrder;
-  useEffect(() => connect({ panel, onTasks: setTasks, onHealth: setHealth, onSettings: setSettings, onSaid: setSaid, onOnline: setIsOnline, onOrder: (given) => order.current?.(given) }), [panel]);
+  useEffect(() => connect({ panel, onTasks: setTasks, onHealth: setHealth, onSettings: setSettings, onSaid: setSaid, onLater: setLater, onOnline: setIsOnline, onOrder: (given) => order.current?.(given) }), [panel]);
   useEffect(() => {
     if (!said) return;
     const timer = setTimeout(() => setSaid(null), SAID_LASTS_MS);
     return () => clearTimeout(timer);
   }, [said]);
-  return { tasks, health, settings, said, isOnline };
+  return { tasks, later, health, settings, said, isOnline };
 }
 
 /** The task's Chrome window: live while it works, and the last picture once it is over. */

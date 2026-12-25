@@ -8,6 +8,7 @@ import { type Task, isOver, sources, stepKinds } from "./tasks.ts";
 const KEPT_TASKS = 500;
 const SAVE_AFTER_MS = 400;
 const OWNER_ONLY = 0o600;
+const UUID_LENGTH = 36;
 
 const savedBench = z.object({
   change: z.object({
@@ -16,6 +17,8 @@ const savedBench = z.object({
   }).nullable(),
   checks: z.object({ passed: z.number(), failed: z.number(), tests: z.array(z.object({ name: z.string(), isPassed: z.boolean() })) }).nullable(),
   output: z.string(),
+  pages: z.object({ count: z.number(), at: z.number() }).nullable().default(null),
+  draft: z.string().nullable().default(null).transform(() => null),
 });
 const savedTask = z.object({
   id: z.uuid(), title: z.string(), details: z.string(), note: z.object({ id: z.uuid(), text: z.string(), from: z.enum(sources).default("laptop"), isSpoken: z.boolean().default(false) }), tab: handedTab.nullable(),
@@ -36,8 +39,11 @@ const settle = (task: z.infer<typeof savedTask>): Task => {
 export async function openHistory(folder: string) {
   const file = join(folder, "tasks.json");
   const pictures = join(folder, "pictures");
-  await mkdir(pictures, { recursive: true, mode: 0o700 });
+  const pages = join(folder, "pages");
+  await Promise.all([pictures, pages].map((path) => mkdir(path, { recursive: true, mode: 0o700 })));
   const pictureOf = (id: string) => join(pictures, `${id}.jpg`);
+  const pageOf = (id: string, number: number) => join(pages, `${id}-${number}.jpg`);
+  const isId = (id: string) => z.uuid().safeParse(id).success;
 
   async function load(): Promise<Task[]> {
     const text = await readFile(file, "utf8").catch((cause) => { if (cause.code === "ENOENT") return "[]"; throw cause; });
@@ -65,8 +71,8 @@ export async function openHistory(folder: string) {
       // Written next to the old file and then swapped, so a crash can't leave half a file.
       await writeFile(`${file}.new`, JSON.stringify(tasks), { mode: OWNER_ONLY });
       await rename(`${file}.new`, file);
-      const kept = new Set(tasks.map(({ id }) => `${id}.jpg`));
-      await Promise.all((await readdir(pictures)).filter((name) => !kept.has(name)).map((name) => rm(join(pictures, name), { force: true })));
+      const kept = new Set(tasks.map(({ id }) => id));
+      await Promise.all([pictures, pages].map(async (path) => Promise.all((await readdir(path)).filter((name) => !kept.has(name.slice(0, UUID_LENGTH))).map((name) => rm(join(path, name), { force: true })))));
     }).catch((cause) => console.error("The tasks could not be saved:", cause));
     return saving;
   }
@@ -80,7 +86,9 @@ export async function openHistory(folder: string) {
     /** Saves whatever is still waiting to be written. */
     flush: write,
     savePicture: (id: string, picture: Buffer) => writeFile(pictureOf(id), picture, { mode: OWNER_ONLY }),
-    picture: async (id: string): Promise<Buffer | null> => (z.uuid().safeParse(id).success ? readFile(pictureOf(id)).catch(() => null) : null),
+    picture: async (id: string): Promise<Buffer | null> => (isId(id) ? readFile(pictureOf(id)).catch(() => null) : null),
+    savePages: async (id: string, list: readonly Buffer[]) => { await Promise.all(list.map((page, index) => writeFile(pageOf(id, index), page, { mode: OWNER_ONLY }))); },
+    page: async (id: string, number: number): Promise<Buffer | null> => (isId(id) && Number.isInteger(number) ? readFile(pageOf(id, number)).catch(() => null) : null),
   };
 }
 export type History = Awaited<ReturnType<typeof openHistory>>;

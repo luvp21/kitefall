@@ -5,10 +5,10 @@ import { obey } from "../../../agent/extension/tab.js";
 import { Composer } from "../shared/Composer";
 import { Mark } from "../shared/Mark";
 import { ChecksView } from "../shared/Bench";
-import { post, useAgent, useNow, useWindowPicture } from "../shared/agent";
+import { noteAfter, post, useAgent, useNow, useWindowPicture } from "../shared/agent";
 import { clock, timeTaken } from "../shared/format";
 import { Ask, State, StepLine } from "../shared/parts";
-import { type Order, type Task, isActive, isOver } from "../shared/types";
+import { type Given, type Order, type Task, isActive, isOver } from "../shared/types";
 import { useMic } from "../shared/useMic";
 import { useHandedTab } from "./useHandedTab";
 
@@ -56,9 +56,9 @@ export function Panel({ windowId }: { windowId: number }) {
 
   async function give(text: string): Promise<boolean> {
     try {
-      const { added } = await post<{ added: number }>("/api/tasks", { text, tab: isHanded && tab ? { panel, ...tab } : null });
-      setNote(added > 0 ? null : `No job in “${text}”. Say what you want done.`);
-      return added > 0;
+      const given = await post<Given>("/api/tasks", { text, tab: isHanded && tab ? { panel, ...tab } : null });
+      setNote(noteAfter(text, given));
+      return given.added + given.later.length > 0;
     } catch (cause) {
       setNote((cause as Error).message);
       return false;

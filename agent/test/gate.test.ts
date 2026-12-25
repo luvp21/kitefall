@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type ElementFacts, deletesFiles, isPrivateField, isPublicUrl, needsYes } from "../src/gate.ts";
+import { type ElementFacts, deletesFiles, describeDelete, isOwnCleanup, isPrivateField, isPublicUrl, needsYes } from "../src/gate.ts";
 
 const element = (given: Partial<ElementFacts>): ElementFacts => ({ tag: "button", type: "button", label: "", form: null, ...given });
 const form = { isSearch: false, fields: 5 };
@@ -46,4 +46,16 @@ test("only opens public websites", () => {
     assert.ok(!isPublicUrl(url), url);
   }
   assert.ok(isPublicUrl("http://127.0.0.1:3223/form.html", ["127.0.0.1:3223"]));
+});
+
+test("names what is deleted only when that is certain", () => {
+  assert.equal(describeDelete("cd /work && rm -f a.txt"), "Delete a.txt");
+  assert.equal(describeDelete("rm a b c d"), "Delete 4 files or folders");
+  for (const command of ["rm *.txt", "rm \"$FILE\"", "rm a.txt; find . -delete", "python3 -c 'import os; os.remove(\"a\")'"]) assert.equal(describeDelete(command), "Run a command that deletes files", command);
+});
+
+test("clears away its own files without asking, and nothing else", () => {
+  const own = new Set([".scripts/deck.py"]);
+  for (const command of ["rm -rf /tmp/deck && ls", "cd /work && rm .scripts/deck.py", "rm /work/.scripts/deck.py"]) assert.ok(isOwnCleanup(command, own), command);
+  for (const command of ["rm sales.csv", "rm -rf /tmp/x sales.csv", "rm -rf /tmp/../work", "rm -rf /tmp", "cd cart-app && rm .scripts/deck.py", "ln -s /work /tmp/x; rm -rf /tmp/x/", "rm -rf /tmp/*", "rm /tmp/a; find . -delete"]) assert.ok(!isOwnCleanup(command, own), command);
 });

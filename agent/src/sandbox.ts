@@ -1,5 +1,7 @@
 import { spawn } from "node:child_process";
 import { dirname, posix, resolve } from "node:path";
+import { SANDBOX_USER, TOOLBOX } from "./paths.ts";
+import { SKILL_MOUNTS } from "./skills.ts";
 
 const TIME_LIMIT_MS = 180_000;
 const MEMORY_LIMIT_KB = 6_000_000;
@@ -12,9 +14,12 @@ export type Ran = { code: number | null; output: string; timedOut: boolean };
 const jail = (folder: string) => [
   "--ro-bind", "/usr", "/usr", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64", "--symlink", "usr/bin", "/bin",
   "--ro-bind", "/etc/alternatives", "/etc/alternatives", "--ro-bind", NODE_HOME, "/opt/node",
+  // LibreOffice needs fonts, its settings and a user to run as. That user is made up.
+  "--ro-bind-try", "/etc/fonts", "/etc/fonts", "--ro-bind-try", "/etc/libreoffice", "/etc/libreoffice", "--ro-bind-try", "/var/lib/libreoffice", "/var/lib/libreoffice", "--ro-bind", SANDBOX_USER, "/etc/passwd",
+  "--ro-bind-try", TOOLBOX, "/opt/toolbox", ...SKILL_MOUNTS.flatMap(([from, to]) => ["--ro-bind-try", from, to]),
   "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--bind", folder, "/work", "--chdir", "/work",
-  "--unshare-all", "--die-with-parent", "--new-session", "--clearenv",
-  "--setenv", "PATH", "/opt/node/bin:/usr/local/bin:/usr/bin", "--setenv", "HOME", "/tmp", "--setenv", "LANG", "C.UTF-8",
+  "--unshare-all", "--uid", "1000", "--gid", "1000", "--die-with-parent", "--new-session", "--clearenv",
+  "--setenv", "PATH", "/opt/toolbox/bin:/opt/node/bin:/usr/local/bin:/usr/bin", "--setenv", "HOME", "/tmp", "--setenv", "LANG", "C.UTF-8",
 ];
 
 export function run(folder: string, command: string, { input = "", args = [] as string[], signal, timeLimitMs = TIME_LIMIT_MS, onOutput }: {
@@ -47,7 +52,7 @@ export const canSandbox = async (folder: string) => (await run(folder, "true", {
 
 const insideWork = (path: string) => {
   const inside = posix.resolve("/work", path);
-  if (!inside.startsWith("/work/")) throw new Error("Only files in the work folder can be used");
+  if (!inside.startsWith("/work/")) throw new Error("Only files in the work folder, /work, can be used. Put helper scripts in /work/.scripts");
   return inside;
 };
 

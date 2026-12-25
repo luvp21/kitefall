@@ -6,15 +6,19 @@ import { type Chrome, type Window, openChrome } from "./browser.ts";
 import { createBridge } from "./handed-tab.ts";
 import { openHistory } from "./history.ts";
 import { listen } from "./listen.ts";
+import { HOME as home } from "./paths.ts";
 import { createPhone } from "./phone.ts";
 import { canSandbox } from "./sandbox.ts";
 import { watchMachine } from "./machine.ts";
-import { createControl } from "./server.ts";
+import { type Given, createControl } from "./server.ts";
+import { openPlugins } from "./plugins.ts";
+import { openRoutines, readWhen } from "./routines.ts";
 import { openSettings } from "./settings.ts";
 import { watchSettled } from "./settle.ts";
 import { openShare } from "./share.ts";
+import { loadSkills } from "./skills.ts";
 import { splitTasks } from "./split.ts";
-import { type Task, createTasks, isOver } from "./tasks.ts";
+import { type Source, type Task, createTasks, isOver } from "./tasks.ts";
 import { openLine, readAccount } from "./twilio.ts";
 import { composeLine, createSpeaker, speak } from "./voice.ts";
 import { doTask } from "./worker.ts";
@@ -22,7 +26,6 @@ import { doTask } from "./worker.ts";
 const SHOT_EVERY_MS = 700;
 const { env } = process;
 const port = Number(env.KITEFALL_PORT ?? 4747);
-const home = join(homedir(), ".kitefall");
 const allowedLocal = env.KITEFALL_ALLOW_LOCAL?.split(",") ?? [];
 const [width, height] = (env.KITEFALL_SCREEN ?? "1920x1080").split("x").map(Number);
 
@@ -41,6 +44,7 @@ const history = await openHistory(join(home, "history"));
 const settings = await openSettings(join(home, "settings.json"));
 const speaker = createSpeaker();
 const account = readAccount(env);
+const [plugins, skills] = await Promise.all([openPlugins(join(home, "plugins.json")), loadSkills()]);
 const canRunCommands = await canSandbox(folder);
 const windows = new Map<string, Window>();
 const shots = new Map<string, Buffer>();
@@ -55,20 +59,36 @@ async function openWindowFor({ id, slot }: Task) {
 
 const tasks = createTasks(
   (task, report, signal) => doTask(`${task.title}\n${task.details}`, {
-    folder, canRunCommands, allowedLocal, report, signal, isHandedOver: task.tab !== null,
+    folder, canRunCommands, allowedLocal, report, signal, skills, isHandedOver: task.tab !== null,
+    // A page the user handed over is worked on alone, so its text can never reach their other accounts.
+    plugins: task.tab ? [] : plugins.tools,
+    readPages: async (urls) => (await getChrome()).readPages(urls), savePages: (pages) => history.savePages(task.id, pages),
     openSurface: async () => (task.tab ? bridge.controlTab(task.tab, signal) : openWindowFor(task)),
   }).finally(() => keepLastPicture(task.id)),
   (list) => { history.save(list); control.showTasks(list); phone?.review(list); tellIfSettled(list); },
   history.past,
 );
+const routines = await openRoutines(join(home, "later.json"), ({ title, details, said, from }) => tasks.add([{ title, details }], { said, from }), (list) => control.showLater(list));
+const clockWords = new Intl.DateTimeFormat("en-IN", { weekday: "short", hour: "numeric", minute: "2-digit" });
+
+/** Starts what can start now, and keeps the rest for its time. Returns the name of each job. */
+async function give(text: string, isSpoken: boolean, from: Source): Promise<Given> {
+  const jobs = (await splitTasks(text)).map((job) => ({ ...job, time: readWhen(job) }));
+  const now = jobs.filter(({ time }) => !time);
+  if (now.length > 0) tasks.add(now, { said: text, from, isSpoken });
+  for (const { title, details, time } of jobs) if (time) routines.add({ title, details, said: text, from, ...time });
+  const later = jobs.flatMap(({ title, time }) => {
+    if (!time) return [];
+    const next = routines.list().find((item) => item.title === title && item.when === time.when)?.next;
+    return [`${title} (${next ? clockWords.format(next) : "later"}${time.isOnce ? "" : ", repeats"})`];
+  });
+  return { now: now.map(({ title }) => title), later };
+}
+
 const lastPicture = async (id: string) => shots.get(id) ?? history.picture(id);
 const phone = account && createPhone({
   line: openLine(account), share: await openShare(), tasks: () => tasks, past: history.past, shot: lastPicture, listen,
-  give: async (text, isSpoken) => {
-    const jobs = await splitTasks(text);
-    if (jobs.length > 0) tasks.add(jobs, { said: text, from: "phone", isSpoken });
-    return jobs.map(({ title }) => title);
-  },
+  give: async (text, isSpoken) => { const { now, later } = await give(text, isSpoken, "phone"); return [...now, ...later]; },
 });
 
 /** Jobs from the laptop are answered on its speakers. Voice notes from the phone are answered with one. */
@@ -84,6 +104,7 @@ async function tellHowItWent(all: readonly Task[], news: readonly Task[]) {
 const tellIfSettled = watchSettled((all, news) => void tellHowItWent(all, news).catch((cause) => console.error("It could not be said out loud:", cause)), history.past);
 const readMachine = watchMachine();
 const control = await createControl({
+  give: (text, isSpoken) => give(text, isSpoken, "laptop"), later: routines, page: history.page,
   port, tasks, bridge, machine: async () => ({ ...await readMachine(), canRunCommands }),
   voice: { settings: settings.get, set: (isVoiceOn) => { if (!isVoiceOn) speaker.hush(); return settings.set({ isVoiceOn }); } },
   shot: lastPicture, showFile,
@@ -119,12 +140,15 @@ async function takeShots() {
 await control.start();
 void takeShots();
 phone?.start();
-console.log(`Kitefall is ready: http://127.0.0.1:${port}\nWork folder: ${folder}\nWhatsApp: ${phone ? "connected to your number" : "not set up"}`);
+routines.start();
+console.log(`Kitefall is ready: http://127.0.0.1:${port}\nWork folder: ${folder}\nWhatsApp: ${phone ? "connected to your number" : "not set up"}\nSkills: ${skills.map(({ name }) => name).join(", ") || "none"}\nPlugins: ${plugins.names.join(", ") || "none"}`);
 if (!canRunCommands) console.warn("Ubuntu is blocking the sandbox, so commands and files won't work yet. See “Allow the sandbox” in agent/README.md.");
 
 async function close() {
   control.stop();
   phone?.stop();
+  routines.stop();
+  await plugins.close();
   speaker.hush();
   for (const { id } of tasks.list()) tasks.stop(id);
   await history.flush();

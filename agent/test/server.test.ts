@@ -10,6 +10,7 @@ const base = `http://127.0.0.1:${PORT}`;
 const shown: string[] = [];
 const tasks = createTasks(async (_, report) => { report.step("file", "Writing a.txt"); return { isDone: true, summary: "ok", details: "", files: ["a.txt"] }; }, () => {});
 const control = await createControl({
+  give: async (text) => { tasks.add([{ title: text, details: text }], { said: text }); return { now: [text], later: [] }; }, later: { list: () => [], remove: () => {} }, page: async () => null,
   voice: { settings: () => ({ isVoiceOn: false }), set: async (isVoiceOn) => ({ isVoiceOn }) },
   port: PORT, tasks, bridge: createBridge(() => false), machine: async () => ({ cpu: 1, memoryGb: 1, totalGb: 2, cores: 2, canRunCommands: true }),
   shot: async (id) => (id === "known" ? Buffer.from("jpg") : null), showFile: async (file) => { shown.push(file); return true; },
@@ -27,7 +28,7 @@ test("sends steps only when a finished task is opened", async () => {
   const reader = events.body?.getReader();
   const first = new TextDecoder().decode((await reader?.read())?.value);
   await reader?.cancel();
-  const [listed] = JSON.parse(first.split("data: ")[1]);
+  const [listed] = JSON.parse(first.split("data: ")[1].split("\n")[0]);
   assert.deepEqual([listed.steps, listed.stepCount], [[], 1]);
   const opened = await (await fetch(`${base}/api/task?id=${id}`)).json();
   assert.equal(opened.steps[0].text, "Writing a.txt");

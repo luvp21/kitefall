@@ -1,8 +1,8 @@
-import { Ban, Check, Clock3, FileText, Globe, Hand, Keyboard, LoaderCircle, MousePointer2, Search, SquareTerminal, X } from "lucide-react";
+import { Ban, Check, BookOpen, Clock3, FileText, Globe, Hand, Keyboard, LoaderCircle, MousePointer2, Plug, Search, SquareTerminal, X } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import type { Question, Status, Step, StepKind } from "./types";
 
-const STEP_ICONS: Record<StepKind, typeof Globe> = { search: Search, web: Globe, press: MousePointer2, type: Keyboard, command: SquareTerminal, file: FileText };
+const STEP_ICONS: Record<StepKind, typeof Globe> = { search: Search, web: Globe, press: MousePointer2, type: Keyboard, command: SquareTerminal, file: FileText, skill: BookOpen, plugin: Plug };
 export function StepLine({ step, isOneLine = false, hasDetail = false }: { step: Step; isOneLine?: boolean; hasDetail?: boolean }) {
   const Icon = STEP_ICONS[step.kind];
   return <span className={isOneLine ? "step one" : "step"}><Icon size={16} strokeWidth={1.5} aria-hidden="true" /><span>{step.text}{hasDetail && step.detail && <code>{step.detail}</code>}</span></span>;
@@ -33,5 +33,18 @@ export function Ask({ question, onAnswer }: { question: Question; onAnswer: (ans
         ? <form onSubmit={submit}><input value={text} onChange={(event) => setText(event.target.value)} aria-label="Your answer" placeholder="Your answer" /><button className="btn yes" type="submit">Answer</button></form>
         : <div><button className="btn yes" type="button" onClick={() => onAnswer("yes")}>{question.kind === "approve" ? "Yes, go ahead" : "I’ve done it"}</button><button className="btn" type="button" onClick={() => onAnswer("no")}>{question.kind === "approve" ? "No, don’t" : "Skip it"}</button></div>}
     </div>
+  );
+}
+
+const LINK = /(https?:\/\/[^\s)>\]]+)/;
+/** The lines the agent kept. Web addresses in them become links. */
+export function Kept({ text }: { text: string }) {
+  const lines = text.split("\n").map((line) => line.replace(/^\s*[-*•]\s*/, "").trim()).filter(Boolean);
+  return (
+    <ul className="kept">
+      {lines.map((line, index) => (
+        <li key={index}>{line.split(LINK).map((part, at) => (LINK.test(part) && URL.canParse(part) ? <a key={at} href={part} target="_blank" rel="noreferrer">{new URL(part).hostname.replace(/^www\./, "")}</a> : part))}</li>
+      ))}
+    </ul>
   );
 }

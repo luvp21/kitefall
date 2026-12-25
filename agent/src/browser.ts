@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { type BrowserContext, type Page, chromium } from "playwright-core";
 import { chooseIn, clearCursorIn, factsIn, pointIn, readPageIn, scrollIn } from "../extension/inpage.js";
 import { isPublicUrl } from "./gate.ts";
@@ -7,10 +8,14 @@ const APPROVAL_LASTS_MS = 8000;
 const ACTION_TIMEOUT_MS = 6000;
 const PAGE_TIMEOUT_MS = 25_000;
 const SETTLE_MS = 600;
+const READ_TIMEOUT_MS = 12_000;
+const READ_SETTLE_MS = 800;
+const MAX_ARTICLE = 7000;
+const readability = await readFile(new URL(import.meta.resolve("@mozilla/readability/Readability.js")), "utf8");
 
 type Guard = { allowedUntil: number; blocked: boolean };
 export type Window = { page: Page; surface: Surface };
-export type Chrome = { openWindow: (slot: number) => Promise<Window>; close: () => Promise<void> };
+export type Chrome = { openWindow: (slot: number) => Promise<Window>; readPages: (urls: string[]) => Promise<string>; close: () => Promise<void> };
 type Options = { chromePath: string; profile: string; headless: boolean; allowedLocal: readonly string[]; screen: { width: number; height: number }; onClose: () => void };
 
 /** Each task gets its own window, tiled so that they can all be watched at once. */
@@ -26,6 +31,33 @@ async function newWindow(context: BrowserContext): Promise<Page> {
   await session.send("Target.createTarget", { url: "about:blank", newWindow: true });
   await session.detach();
   return opened;
+}
+
+/** A tab behind the others, so reading never covers a window the user is watching. */
+async function newHiddenTab(context: BrowserContext): Promise<Page> {
+  const first = context.pages()[0] ?? await context.newPage();
+  const session = await context.newCDPSession(first);
+  const opened = context.waitForEvent("page");
+  await session.send("Target.createTarget", { url: "about:blank", background: true });
+  await session.detach();
+  return opened;
+}
+
+/** The article on a page, found by the same code as Firefox's reader view. */
+async function readArticle(page: Page, url: string): Promise<string> {
+  try {
+    await page.goto(url, { timeout: READ_TIMEOUT_MS, waitUntil: "domcontentloaded" });
+    await page.waitForTimeout(READ_SETTLE_MS);
+    const { title, text } = await page.evaluate<{ title: string; text: string }>(`(() => {
+      const module = {};
+      ${readability}
+      const article = new Readability(document.cloneNode(true)).parse();
+      return { title: article?.title || document.title, text: article?.textContent || document.body?.innerText || "" };
+    })()`);
+    return `## ${title}\n${url}\n${text.replace(/[ \t]+/g, " ").replace(/\s*\n\s*/g, "\n").trim().slice(0, MAX_ARTICLE) || "(No text)"}`;
+  } catch (cause) {
+    return `## ${url}\n(It could not be read: ${(cause as Error).message.split("\n")[0]})`;
+  }
 }
 
 async function moveWindow(context: BrowserContext, page: Page, bounds: ReturnType<typeof tile>) {
@@ -80,6 +112,9 @@ export async function openChrome({ chromePath, profile, headless, allowedLocal, 
     args: ["--ozone-platform=x11", "--no-first-run", "--no-default-browser-check"],
   });
   context.on("close", onClose);
+  // One at a time, so two tasks can never be handed each other's window.
+  let turn: Promise<unknown> = Promise.resolve();
+  const inTurn = <T>(open: () => Promise<T>): Promise<T> => { const opened = turn.then(open); turn = opened.catch(() => { /* Whoever asked hears about it. */ }); return opened; };
   const guards = new WeakMap<Page, Guard>();
 
   // The second lock: whatever a button is called, a page can't send a form without a yes.
@@ -95,12 +130,19 @@ export async function openChrome({ chromePath, profile, headless, allowedLocal, 
 
   return {
     async openWindow(slot) {
-      const page = headless ? await context.newPage() : await newWindow(context);
+      const page = await inTurn(() => (headless ? context.newPage() : newWindow(context)));
       if (!headless) await moveWindow(context, page, tile(slot, screen));
       const guard = { allowedUntil: 0, blocked: false };
       guards.set(page, guard);
       page.on("dialog", (dialog) => void dialog.dismiss().catch(() => { /* It closed by itself. */ }));
       return { page, surface: controlPage(page, guard) };
+    },
+    async readPages(urls) {
+      return (await Promise.all(urls.map(async (url) => {
+        const page = await inTurn(() => (headless ? context.newPage() : newHiddenTab(context)));
+        page.on("dialog", (dialog) => void dialog.dismiss().catch(() => { /* It closed by itself. */ }));
+        return readArticle(page, url).finally(() => page.close().catch(() => { /* It was closed already. */ }));
+      }))).join("\n\n");
     },
     close: () => context.close(),
   };

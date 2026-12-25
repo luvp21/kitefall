@@ -28,13 +28,26 @@ export const deletesFiles = (command: string) => DELETES.test(command);
 
 const SIMPLE_NAME = /^[\p{L}\p{N}_./-]+$/u;
 const MAX_NAMED = 3;
-/** Names what a command deletes, when that is certain. Anything cleverer than a plain rm is described in general. */
+const REMOVAL = /(^|[;&|(\n])\s*rm\s+([^;&|)\n]*)/g;
+
+/** What a command deletes, if it only uses plain rm on plainly named files. Null for anything cleverer. */
+function plainRemovals(command: string): string[] | null {
+  const names = [...command.matchAll(REMOVAL)].flatMap(([, , rest]) => rest.trim().split(/\s+/).filter((name) => !name.startsWith("-")));
+  const isPlain = names.length > 0 && names.every((name) => SIMPLE_NAME.test(name)) && !DELETES.test(command.replace(REMOVAL, "$1"));
+  return isPlain ? names : null;
+}
+
 export function describeDelete(command: string): string {
-  const removals = [...command.matchAll(/(?:^|[;&|(\n])\s*rm\s+([^;&|)\n]*)/g)].map(([, names]) => names.trim().split(/\s+/).filter((name) => !name.startsWith("-")));
-  const names = removals.flat();
-  const isCertain = names.length > 0 && names.every((name) => SIMPLE_NAME.test(name)) && !DELETES.test(command.replace(/(^|[;&|(\n])\s*rm\s+[^;&|)\n]*/g, "$1"));
-  if (!isCertain) return "Run a command that deletes files";
+  const names = plainRemovals(command);
+  if (!names) return "Run a command that deletes files";
   return names.length > MAX_NAMED ? `Delete ${names.length} files or folders` : `Delete ${new Intl.ListFormat("en").format(names.map((name) => name.replace(/^\/work\//, "")))}`;
+}
+
+/** Whether a command only clears away things in /tmp or files this same task made, which nobody needs to be asked about. */
+export function isOwnCleanup(command: string, ownFiles: ReadonlySet<string>): boolean {
+  const movesAround = /\.\.|\bln\b|\bpushd\b/.test(command) || [...command.matchAll(/\bcd\s+([^\s;&|)]+)/g)].some(([, to]) => to !== "/work" && to !== "/work/");
+  const names = movesAround ? null : plainRemovals(command);
+  return names !== null && names.every((name) => /^\/tmp\/./.test(name) || ownFiles.has(name.replace(/^\/work\//, "").replace(/^\.\//, "")));
 }
 
 /** Only public websites. The agent must never reach its own control page or other devices at home. */

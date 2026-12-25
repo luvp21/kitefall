@@ -34,6 +34,35 @@ sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
 Restart Kitefall afterwards. To undo it, run `sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict` and delete that
 file.
 
+### Add the document and video tools
+
+These let Kitefall read PDFs and Office files, make slides, reports and charts, and take notes from YouTube lectures. You need
+[uv](https://docs.astral.sh/uv), LibreOffice and ffmpeg. About 400 MB goes into `~/.kitefall/toolbox`.
+
+```bash
+sudo apt install libreoffice poppler-utils ffmpeg
+npm run tools
+```
+
+### Teach it something new
+
+- **Skills:** put a folder with a `SKILL.md` in `~/.kitefall/skills`. It is the open [Agent Skills](https://agentskills.io) format, so
+  skills made for other agents can work here too. `agent/skills` has the built-in ones: slides, study notes and data reports.
+- **Plugins:** Kitefall can use [MCP](https://modelcontextprotocol.io) servers. List them in `~/.kitefall/plugins.json`, in the format other apps
+  use, then restart:
+
+  ```json
+  { "mcpServers": { "name": { "command": "npx", "args": ["-y", "some-mcp-server"] }, "other": { "url": "https://example.com/mcp" } } }
+  ```
+
+  Plugins run outside the sandbox with whatever access you give them, so add only ones you trust. Kitefall asks before it uses
+  any plugin tool that isn't marked as only reading.
+
+### Do it later, or every day
+
+Say when: "kal subah 9 baje" or "roz raat 8 baje". Jobs for later are listed on the Tasks page and start by themselves while
+Kitefall is running. A one-time job that was missed starts the next time you open it.
+
 ### Add the side panel to your own Chrome
 
 1. Open `chrome://extensions` and turn on **Developer mode**.
@@ -66,6 +95,14 @@ Files go in `~/Kitefall`. To use another folder, set `KITEFALL_FOLDER`. Run `npm
 - **Sarvam 105B** splits a message into jobs, and puts the results into words.
 - **Bulbul** says them out loud, on the laptop or as a WhatsApp voice reply.
 - **Token Factory** (`deepseekv4.1-flash-1214`) does each job, one tool call at a time.
+
+## Open source it is built on
+
+[Playwright](https://playwright.dev) drives Chrome, [Readability](https://github.com/mozilla/readability) finds the article on a page,
+[MarkItDown](https://github.com/microsoft/markitdown) reads documents, [python-pptx](https://github.com/scanny/python-pptx),
+[python-docx](https://github.com/python-openxml/python-docx) and [Matplotlib](https://matplotlib.org) make them, LibreOffice and Poppler show them,
+[yt-dlp](https://github.com/yt-dlp/yt-dlp) fetches lectures, [Croner](https://github.com/Hexagon/croner) keeps time, the
+[MCP SDK](https://github.com/modelcontextprotocol/typescript-sdk) connects plugins and [Bubblewrap](https://github.com/containers/bubblewrap) is the sandbox.
 
 ## What keeps it safe
 

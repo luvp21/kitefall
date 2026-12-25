@@ -11,8 +11,8 @@ export type Line = { mark: (typeof lineMarks)[number]; number: number | null; te
 export type Change = { path: string; isNew: boolean; added: number; removed: number; lines: Line[] };
 /** What the last test run printed. Names are only there when the test tool prints them. */
 export type Checks = { passed: number; failed: number; tests: { name: string; isPassed: boolean }[] };
-/** What the agent is working on in the folder, kept so it can still be seen once the task is over. */
-export type Bench = { change: Change | null; checks: Checks | null; output: string };
+/** What the agent is working on in the folder. `draft` is what it is writing right now, and empty while it thinks. The rest is kept so it can still be seen once the task is over. */
+export type Bench = { change: Change | null; checks: Checks | null; output: string; pages: { count: number; at: number } | null; draft: string | null };
 
 const cut = (text: string) => (text.length > MAX_LINE ? `${text.slice(0, MAX_LINE - 1)}…` : text);
 

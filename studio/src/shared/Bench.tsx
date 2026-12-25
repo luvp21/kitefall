@@ -1,4 +1,5 @@
 import { Check, X } from "lucide-react";
+import { pageAddress } from "./agent";
 import type { Bench as BenchState, Change, Checks } from "./types";
 
 const SIGNS = { same: "", added: "+", removed: "−", gap: "" };
@@ -36,10 +37,27 @@ export function ChecksView({ checks, isBrief = false }: { checks: Checks; isBrie
   );
 }
 
-export const hasBench = (bench: BenchState | null): bench is BenchState => Boolean(bench && (bench.change || bench.checks || bench.output));
+/** Whether there is something worth more room than the list of steps. */
+export const hasBench = (bench: BenchState | null): bench is BenchState => Boolean(bench && (bench.draft || bench.change || bench.checks || bench.pages));
+
+/** What Kitefall is writing at this moment. The newest line is always in view. */
+function Draft({ text }: { text: string }) {
+  return <pre className="draft" aria-label="Writing"><span>{text}<i aria-hidden="true" /></span></pre>;
+}
+
+/** Slides, document pages or a chart, as they look when opened. */
+function PagesView({ id, pages: { count, at } }: { id: string; pages: NonNullable<BenchState["pages"]> }) {
+  return (
+    <ul className="pages" data-count={Math.min(count, 5)}>
+      {Array.from({ length: count }, (_, index) => <li key={`${at} ${index}`} style={{ animationDelay: `${index * 90}ms` }}><img src={pageAddress(id, index, at)} alt={`Page ${index + 1}`} /></li>)}
+    </ul>
+  );
+}
 
 /** The files, tests and output of a job that works in the folder instead of in Chrome. */
-export function Bench({ bench: { change, checks, output } }: { bench: BenchState }) {
+export function Bench({ id, bench: { change, checks, output, pages, draft } }: { id: string; bench: BenchState }) {
+  if (draft) return <div className="bench"><Draft text={draft} /></div>;
+  if (pages) return <div className="bench"><PagesView id={id} pages={pages} /></div>;
   // Once the tests can be shown properly, their raw output only says the same thing again.
   const hasOutput = Boolean(output) && !(change && checks);
   return (

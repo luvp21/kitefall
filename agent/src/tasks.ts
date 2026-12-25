@@ -5,7 +5,7 @@ import type { Question, Reporter, Result } from "./worker.ts";
 const MAX_AT_ONCE = 4;
 const KEPT_STEPS = 80;
 
-export const stepKinds = ["search", "web", "press", "type", "command", "file"] as const;
+export const stepKinds = ["search", "web", "press", "type", "command", "file", "skill", "plugin"] as const;
 export type StepKind = (typeof stepKinds)[number];
 
 export type Status = "queued" | "working" | "waiting" | "done" | "failed" | "stopped";
@@ -35,7 +35,7 @@ export function createTasks(work: Work, onChange: (tasks: readonly Task[]) => vo
 
   const reporterFor = (id: string, signal: AbortSignal): Reporter => ({
     step: (kind, text, detail) => change(id, { steps: [...(get(id)?.steps ?? []), { kind, text, ...(detail ? { detail } : {}), at: Date.now() }].slice(-KEPT_STEPS) }),
-    show: (part) => change(id, { bench: { change: null, checks: null, output: "", ...get(id)?.bench, ...part } }),
+    show: (part) => change(id, { bench: { change: null, checks: null, output: "", pages: null, draft: null, ...get(id)?.bench, ...part } }),
     ask: (question) => new Promise((resolve, reject) => {
       const giveUp = () => { answers.delete(id); reject(signal.reason); };
       signal.addEventListener("abort", giveUp, { once: true });
@@ -63,7 +63,8 @@ export function createTasks(work: Work, onChange: (tasks: readonly Task[]) => vo
       change(id, stop.signal.aborted ? { status: "stopped" } : { status: "failed", result: { isDone: false, summary: "Kuch gadbad ho gayi. Ek baar phir try karo.", details: "", files: [] } });
     } finally {
       stops.delete(id);
-      change(id, { question: null, endedAt: Date.now(), slot: null });
+      const bench = get(id)?.bench;
+      change(id, { ...(bench ? { bench: { ...bench, draft: null } } : {}), question: null, endedAt: Date.now(), slot: null });
       startNext();
     }
   }

@@ -2,11 +2,12 @@ import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/Segme
 import { Table, pixel, proportional } from "@astryxdesign/core/Table";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { Settle } from "@lucasmarkes/hairline/react";
+import { X } from "lucide-react";
 import { useMemo } from "react";
 import { useNow } from "../shared/agent";
-import { clock, longTime, timeTaken, when } from "../shared/format";
+import { clock, comingUp, longTime, timeTaken, when } from "../shared/format";
 import { Ask, State, StepLine } from "../shared/parts";
-import { type Task, isOver } from "../shared/types";
+import { type Later, type Task, isOver } from "../shared/types";
 import type { Act } from "./App";
 import type { Place } from "./usePlace";
 
@@ -26,7 +27,7 @@ function Current({ task, act, onOpen }: { task: Task; act: Act; onOpen: () => vo
   );
 }
 
-export function Tasks({ tasks, place, act }: { tasks: Task[]; place: Place; act: Act }) {
+export function Tasks({ tasks, later, place, act }: { tasks: Task[]; later: Later[]; place: Place; act: Act }) {
   const words = place.get("q") ?? "";
   const filter = (place.get("show") ?? "all") as Filter;
   const open = (id: string) => place.set("task", id);
@@ -35,7 +36,7 @@ export function Tasks({ tasks, place, act }: { tasks: Task[]; place: Place; act:
   const rows = past.filter((task) => (FILTERS[filter] ?? FILTERS.all)(task) && matches(task, words));
   const week = past.filter((task) => task.status === "done" && Date.now() - (task.endedAt ?? 0) < WEEK_MS);
 
-  if (tasks.length === 0) {
+  if (tasks.length + later.length === 0) {
     return (
       <main className="page none">
         <Settle className="figure" theme="light" />
@@ -50,6 +51,14 @@ export function Tasks({ tasks, place, act }: { tasks: Task[]; place: Place; act:
       <h1>{week.length > 0 ? `${week.length} ${week.length === 1 ? "task" : "tasks"} finished this week` : "Your tasks"}</h1>
       {week.length > 0 && <p className="lead">Kitefall worked {longTime(week.reduce((sum, task) => sum + timeTaken(task), 0))} on them.</p>}
       {current.length > 0 && <section className="now"><h2>Now</h2><ul>{current.map((task) => <Current key={task.id} task={task} act={act} onOpen={() => open(task.id)} />)}</ul></section>}
+      {later.length > 0 && (
+        <section className="now"><h2>Later</h2><ul>{later.map((item) => (
+          <li key={item.id}><div className="row">
+            <span className="name">{item.title}</span><span className="muted name">{item.details}</span>
+            <span className="time num">{item.next ? comingUp(item.next) : ""}{!item.isOnce && ", repeats"}<button className="round small" type="button" onClick={() => void act("/api/not-later", { id: item.id })} aria-label={`Don’t do “${item.title}” later`} title="Remove"><X size={14} strokeWidth={1.75} /></button></span>
+          </div></li>
+        ))}</ul></section>
+      )}
       <section>
         <div className="tools">
           <h2>Earlier</h2>

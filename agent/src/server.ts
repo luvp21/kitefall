@@ -5,7 +5,7 @@ import { type Bridge, type Order, extensionId, handedTab } from "./handed-tab.ts
 import { listen } from "./listen.ts";
 import type { Health } from "./machine.ts";
 import type { Settings } from "./settings.ts";
-import { splitTasks } from "./split.ts";
+import type { Upcoming } from "./routines.ts";
 import { type Task, type Tasks, isOver } from "./tasks.ts";
 
 const MAX_BODY = 8_000_000;
@@ -55,10 +55,15 @@ async function readJson<T>(request: IncomingMessage, schema: z.ZodType<T, unknow
   }
 }
 
-type Options = { port: number; tasks: Tasks; bridge: Bridge; machine: () => Promise<Health>; voice: { settings: () => Settings; set: (isOn: boolean) => Promise<Settings> }; shot: (id: string) => Promise<Buffer | null>; showFile: (file: string) => Promise<boolean> };
+/** The names of the jobs found in a message: the ones that started, and the ones kept for later. */
+export type Given = { now: string[]; later: string[] };
+type Options = {
+  give: (text: string, isSpoken: boolean) => Promise<Given>; later: { list: () => Upcoming[]; remove: (id: string) => void }; page: (id: string, number: number) => Promise<Buffer | null>;
+  port: number; tasks: Tasks; bridge: Bridge; machine: () => Promise<Health>; voice: { settings: () => Settings; set: (isOn: boolean) => Promise<Settings> }; shot: (id: string) => Promise<Buffer | null>; showFile: (file: string) => Promise<boolean>;
+};
 
 /** The control page. Only this laptop can open it, and only this page and our own extension can give orders. */
-export async function createControl({ port, tasks, bridge, machine, voice, shot, showFile }: Options) {
+export async function createControl({ give, later, page, port, tasks, bridge, machine, voice, shot, showFile }: Options) {
   const extension = `chrome-extension://${await extensionId()}`;
   const panels = new Map<string, ServerResponse>();
   /** Chrome doesn't say who opens a live connection, so a panel first proves who it is and gets a ticket. */
@@ -72,9 +77,10 @@ export async function createControl({ port, tasks, bridge, machine, voice, shot,
       const { text, isSpoken, tab } = await readJson(request, messageBody);
       if (tab) {
         if (request.headers.origin !== extension) throw new BadRequest("Only the extension can hand over a tab");
-        return { added: tasks.add([{ title: text.length > TITLE_LENGTH ? `${text.slice(0, TITLE_LENGTH)}…` : text, details: text }], { said: text, tab, isSpoken }).length };
+        return { added: tasks.add([{ title: text.length > TITLE_LENGTH ? `${text.slice(0, TITLE_LENGTH)}…` : text, details: text }], { said: text, tab, isSpoken }).length, later: [] };
       }
-      return { added: tasks.add(await splitTasks(text), { said: text, isSpoken }).length };
+      const { now, later: kept } = await give(text, isSpoken);
+      return { added: now.length, later: kept };
     },
     "/api/listen": async (request) => {
       const type = audioType.exec(request.headers["content-type"] ?? "")?.[0];
@@ -95,6 +101,7 @@ export async function createControl({ port, tasks, bridge, machine, voice, shot,
     "/api/answer": async (request) => { const { id, answer } = await readJson(request, answerBody); return { ok: tasks.answer(id, answer) }; },
     "/api/voice": async (request) => { const settings = await voice.set((await readJson(request, voiceBody)).isOn); tell("settings", settings); return { ok: true }; },
     "/api/stop": async (request) => ({ ok: tasks.stop((await readJson(request, idBody)).id) }),
+    "/api/not-later": async (request) => { later.remove((await readJson(request, idBody)).id); return { ok: true }; },
     "/api/again": async (request) => ({ ok: tasks.again((await readJson(request, idBody)).id) }),
     "/api/forget": async (request) => { tasks.forget((await readJson(request, idsBody)).ids); return { ok: true }; },
     "/api/show-file": async (request) => {
@@ -119,6 +126,7 @@ export async function createControl({ port, tasks, bridge, machine, voice, shot,
       response.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store" });
       response.write(`event: tasks\ndata: ${JSON.stringify(brief(tasks.list()))}\n\n`);
       response.write(`event: settings\ndata: ${JSON.stringify(voice.settings())}\n\n`);
+      response.write(`event: later\ndata: ${JSON.stringify(later.list())}\n\n`);
       watchers.add(response);
       if (panel) panels.set(panel, response);
       request.on("close", () => {
@@ -131,6 +139,12 @@ export async function createControl({ port, tasks, bridge, machine, voice, shot,
       const picture = await shot(searchParams.get("id") ?? "");
       if (picture) response.writeHead(200, { "Content-Type": "image/jpeg", "Cache-Control": "no-store" }).end(picture);
       else response.writeHead(204).end();
+      return;
+    }
+    if (request.method === "GET" && pathname === "/api/page") {
+      const picture = await page(searchParams.get("id") ?? "", Number(searchParams.get("n")));
+      if (picture) response.writeHead(200, { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=3600" }).end(picture);
+      else response.writeHead(404).end();
       return;
     }
     if (request.method === "GET" && pathname === "/api/task") {
@@ -171,6 +185,7 @@ export async function createControl({ port, tasks, bridge, machine, voice, shot,
       return Boolean(response);
     },
     showTasks: (list: readonly Task[]) => tell("tasks", brief(list)),
+    showLater: (list: readonly Upcoming[]) => tell("later", list),
     /** Shows what is being said out loud. */
     showSaid: (line: string) => tell("said", { line }),
     stop: () => { clearInterval(pulse); server.close(); server.closeAllConnections(); },
