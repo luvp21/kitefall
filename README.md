@@ -7,7 +7,7 @@ you one small step, and reminds you each evening until it is done.
 Can't get going? Work on it together for 25 minutes: Kitefall does the boring jobs, cuts yours into tiny moves, and saves every
 question for the break.
 
-- **`agent/`** runs on your Ubuntu laptop: it splits what you said into jobs, works in Chrome and a sandboxed folder, and keeps
+- **`agent/`** runs on your Ubuntu laptop or Mac: it splits what you said into jobs, works in Chrome and a sandboxed folder, and keeps
   the history. Start with [its README](agent/README.md).
 - **`studio/`** is the interface: the live board, the task history and the Chrome side panel.
 - **`site/`** is the website, built with Next.js.
@@ -15,7 +15,7 @@ question for the break.
 
 ## Quick start
 
-You need Ubuntu, Node.js 24, Google Chrome, Bubblewrap and a [Sarvam API key](https://indus.sarvam.ai/key-management).
+You need Ubuntu or macOS, Node.js 24, Google Chrome and a [Sarvam API key](https://indus.sarvam.ai/key-management). Ubuntu also needs Bubblewrap.
 
 ```bash
 cp .env.example .env          # then add your SARVAM_API_KEY
@@ -24,7 +24,7 @@ cd agent && npm install && npm start
 ```
 
 Open http://127.0.0.1:4747. If the page says Ubuntu is blocking the sandbox, follow
-[Allow the sandbox](agent/README.md#allow-the-sandbox).
+[Allow the sandbox](agent/README.md#allow-the-sandbox-ubuntu-only).
 
 ## The website
 

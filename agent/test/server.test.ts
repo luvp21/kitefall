@@ -12,7 +12,7 @@ const tasks = createTasks(async (_, report) => { report.step("file", "Writing a.
 const control = await createControl({
   give: async (text) => { tasks.add([{ title: text, details: text }], { said: text }); return { now: [text], later: [] }; }, later: { list: () => [], remove: () => {} }, page: async () => null,
   settings: { get: () => ({ isVoiceOn: false, checkInAt: "" }), set: async (update) => ({ isVoiceOn: false, checkInAt: "", ...update }) }, tandem: { get: () => null, start: async () => ({ now: [], later: [] }), again: () => {}, break: () => {}, stop: () => {} }, lift: { get: () => null, start: () => {}, done: () => {}, ask: () => {}, answer: () => {}, stop: () => {} }, mine: { list: () => [], set: async (list) => list, add: async (item) => [item] },
-  port: PORT, tasks, bridge: createBridge(() => false), machine: async () => ({ cpu: 1, memoryGb: 1, totalGb: 2, cores: 2, canRunCommands: true }),
+  port: PORT, tasks, bridge: createBridge(() => false), machine: async () => ({ cpu: 1, memoryGb: 1, totalGb: 2, cores: 2, canRunCommands: true, system: "ubuntu" as const }),
   shot: async (id) => (id === "known" ? Buffer.from("jpg") : null), showFile: async (file) => { shown.push(file); return true; },
 });
 let id = "";

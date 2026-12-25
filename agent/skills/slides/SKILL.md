@@ -2,7 +2,7 @@
 name: slides
 description: Make a good-looking PowerPoint presentation (.pptx). Use for any request for slides, a PPT, a deck or a presentation.
 ---
-Write one python-pptx script with write_file in /work/.scripts and run it. Save the .pptx in /work. Decide quickly and write it in one go: a short set of helper functions, then one call per slide. Available fonts: Lato, Open Sans or Noto Sans if `fc-list` has them, otherwise Liberation Sans.
+Write one python-pptx script with write_file in .scripts in the work folder and run it. Save the .pptx in the work folder. Decide quickly and write it in one go: a short set of helper functions, then one call per slide. Available fonts: Lato, Open Sans or Noto Sans if `fc-list` has them, otherwise Liberation Sans.
 
 1. Plan first: one message per slide, 6 to 10 slides unless told otherwise. The title says the point ("Sales doubled in March"), not the topic ("Sales").
 2. Set 13.333 x 7.5 inches and build every slide on the blank layout (index 6) with your own text boxes, so nothing looks like a default template.

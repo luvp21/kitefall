@@ -1,0 +1,46 @@
+# Checks Kitefall on a real Mac. Started by hand from the Actions tab, as Mac minutes are limited.
+name: Mac
+on:
+  workflow_dispatch:
+  push:
+    branches: [mac-support]
+permissions:
+  contents: read
+concurrency:
+  group: mac
+  cancel-in-progress: true
+jobs:
+  agent:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: agent
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Install tools
+        run: |
+          npm ci & (cd ../studio && npm ci && npm run build) & brew install --quiet uv poppler ffmpeg & brew install --quiet --cask libreoffice &
+          wait
+          npm run tools
+      - run: npm run typecheck
+      - run: npm test
+        if: always()
+        env:
+          KITEFALL_TEST_TOOLS: "1"
+      - name: Start the agent
+        if: always()
+        env:
+          SARVAM_API_KEY: not-a-real-key
+          KITEFALL_HEADLESS: "1"
+        run: |
+          node src/main.ts > agent.log 2>&1 &
+          sleep 6
+          curl -sS -o /dev/null -w "board: %{http_code}\n" http://127.0.0.1:4747/
+          curl -sS -N -m 3 http://127.0.0.1:4747/api/events | grep -m1 canRunCommands || true
+          kill %1; sleep 2; cat agent.log
+          grep -q "Kitefall is ready" agent.log
+          ! grep -q "sandbox did not start" agent.log

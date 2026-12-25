@@ -1,6 +1,6 @@
 import { PART_SECONDS, transcribe } from "./listen.ts";
 import { withParts } from "./parts.ts";
-import { writeFile } from "./sandbox.ts";
+import { inPlainPlaces, writeFile } from "./sandbox.ts";
 
 const MAX_HOURS = 2;
 const AT_ONCE = 5;
@@ -35,7 +35,7 @@ export async function writeTranscript(folder: string, path: string, options: Opt
   const said = await withParts(folder, SPLIT, path, (names, read) => hearAll(names, read, options), options.signal);
   if (said.length === 0) throw new Error("There is no sound in that file");
   const text = said.map((part, index) => `[${stamp(index * PART_SECONDS)}] ${part}`).join("\n");
-  const file = `${path.replace(/^\/work\//, "").replace(/\.[^./]+$/, "")}.transcript.txt`;
+  const file = `${inPlainPlaces(folder, path).replace(/^\/work\//, "").replace(/\.[^./]+$/, "")}.transcript.txt`;
   if ((await writeFile(folder, file, text, options.signal)).code !== 0) throw new Error("The transcript could not be saved");
   return { file, text: text.length > MAX_RETURNED ? `${text.slice(0, MAX_RETURNED)}\n(The rest is in ${file}. Read it before you write about the whole thing.)` : text };
 }

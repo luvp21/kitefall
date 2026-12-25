@@ -18,7 +18,7 @@ export default function Home() {
         <div className={`${css.hero} container`}>
           <h1><span>Let go.</span> <span>It gets done.</span></h1>
           <p className="lead">Say everything you’ve put off. Kitefall does it on your laptop.</p>
-          <p className="actions"><Link className="btn btn--primary" href="/install">Install on Ubuntu</Link><Link className="btn" href="/showcase">Watch it work</Link></p>
+          <p className="actions"><Link className="btn btn--primary" href="/install">Install Kitefall</Link><Link className="btn" href="/showcase">Watch it work</Link></p>
           <Board />
         </div>
       </Flight>
@@ -58,7 +58,7 @@ export default function Home() {
 
       <section className={css.close}>
         <Sky />
-        <div className="container"><h2>What have you been putting off?</h2><p className="actions"><Link className="btn btn--primary" href="/install">Install on Ubuntu</Link></p></div>
+        <div className="container"><h2>What have you been putting off?</h2><p className="actions"><Link className="btn btn--primary" href="/install">Install Kitefall</Link></p></div>
       </section>
     </>
   );

@@ -1,6 +1,6 @@
-import { spawn } from "node:child_process";
 import { z } from "zod";
 import { TALK_MODEL, defineTool, nextMove } from "./sarvam.ts";
+import { playSound } from "./system.ts";
 import type { Task } from "./tasks.ts";
 
 const URL_SPEAK = "https://api.sarvam.ai/text-to-speech";
@@ -71,18 +71,15 @@ export async function speak(line: string, codec: "wav" | "mp3"): Promise<Buffer>
 /** Plays recordings on this laptop's speakers, one after another. */
 export function createSpeaker() {
   let turn: Promise<void> = Promise.resolve();
-  let hush: (() => void) | null = null;
-  const playNow = (wav: Buffer) => new Promise<void>((done) => {
-    const child = spawn("aplay", ["-q", "-"], { stdio: ["pipe", "ignore", "inherit"] });
-    const end = () => { hush = null; done(); };
-    hush = () => child.kill();
-    child.stdin.on("error", () => { /* It was told to be quiet halfway. */ });
-    child.on("error", (cause) => { console.error("The speakers could not be used:", cause.message); end(); });
-    child.on("close", end);
-    child.stdin.end(wav);
-  });
+  let hush: AbortController | null = null;
+  async function playNow(wav: Buffer) {
+    const now = new AbortController();
+    hush = now;
+    await playSound(wav, now.signal).catch((cause) => console.error("The speakers could not be used:", cause.message));
+    hush = null;
+  }
   return {
     play: (wav: Buffer, isStillWanted: () => boolean) => (turn = turn.then(() => (isStillWanted() ? playNow(wav) : undefined))),
-    hush: () => hush?.(),
+    hush: () => hush?.abort(),
   };
 }

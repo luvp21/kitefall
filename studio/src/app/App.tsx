@@ -46,7 +46,9 @@ export function App() {
           {settings && <button className="round" type="button" aria-pressed={settings.isVoiceOn} onClick={() => void act("/api/settings", { isVoiceOn: !settings.isVoiceOn })} aria-label="Say results out loud" title={settings.isVoiceOn ? "Kitefall says results out loud. Press to mute" : "Muted. Press to hear results"}>{settings.isVoiceOn ? <Volume2 size={18} strokeWidth={1.5} /> : <VolumeX size={18} strokeWidth={1.5} />}</button>}
         </div>
       </header>
-      {health && !health.canRunCommands && <p className="banner">Ubuntu is blocking Kitefall’s sandbox, so it can’t run commands or write files yet. <a href="https://github.com/luvp21/bada-bhai/tree/main/agent#allow-the-sandbox" target="_blank" rel="noreferrer">See the one-time fix</a></p>}
+      {health && !health.canRunCommands && (health.system === "mac"
+        ? <p className="banner">macOS didn’t start Kitefall’s sandbox, so it can’t run commands or write files. Restart Kitefall to try again.</p>
+        : <p className="banner">Ubuntu is blocking Kitefall’s sandbox, so it can’t run commands or write files yet. <a href="https://github.com/luvp21/bada-bhai/tree/main/agent#allow-the-sandbox-ubuntu-only" target="_blank" rel="noreferrer">See the one-time fix</a></p>)}
       {isYouPage && <You settings={settings} act={act} say={say} />}
       {tasks && !isYouPage && (isTasksPage ? <Tasks tasks={tasks} later={later} place={place} act={act} /> : <Live tasks={tasks} said={said} lift={lift} tandem={tandem} say={say} act={act} onOpen={(id) => place.set("task", id)} />)}
       {tasks && <TaskDetail task={tasks.find(({ id }) => id === openId) ?? null} act={act} say={say} onClose={() => place.set("task", null)} />}

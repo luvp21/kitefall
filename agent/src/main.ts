@@ -20,6 +20,7 @@ import { hearAnswer, idleMs } from "./room.ts";
 import { openPlugins } from "./plugins.ts";
 import { openRoutines, readWhen } from "./routines.ts";
 import { openSettings } from "./settings.ts";
+import { CHROME, OPEN_FOLDER, SYSTEM, isMac } from "./system.ts";
 import { watchSettled } from "./settle.ts";
 import { shareOut } from "./share-out.ts";
 import { openShare } from "./share.ts";
@@ -37,7 +38,7 @@ const QUIET_SECONDS = 90;
 const { env } = process;
 const port = Number(env.KITEFALL_PORT ?? 4747);
 const allowedLocal = env.KITEFALL_ALLOW_LOCAL?.split(",") ?? [];
-const [width, height] = (env.KITEFALL_SCREEN ?? "1920x1080").split("x").map(Number);
+const [width, height] = (env.KITEFALL_SCREEN ?? (isMac ? "1440x860" : "1920x1080")).split("x").map(Number);
 
 if (!env.SARVAM_API_KEY) throw new Error("Add SARVAM_API_KEY to the .env file first");
 await mkdir(env.KITEFALL_FOLDER ?? join(homedir(), "Kitefall"), { recursive: true });
@@ -46,7 +47,7 @@ const folder = await realpath(env.KITEFALL_FOLDER ?? join(homedir(), "Kitefall")
 
 let chrome: Promise<Chrome> | null = null;
 const getChrome = () => (chrome ??= openChrome({
-  chromePath: env.KITEFALL_CHROME ?? "/usr/bin/google-chrome", profile: join(home, "chrome"), headless: env.KITEFALL_HEADLESS === "1", allowedLocal, screen: { width, height },
+  chromePath: env.KITEFALL_CHROME ?? CHROME, profile: join(home, "chrome"), headless: env.KITEFALL_HEADLESS === "1", allowedLocal, screen: { width, height },
   onClose: () => { chrome = null; },
 }).catch((cause) => { chrome = null; throw cause; }));
 
@@ -197,7 +198,7 @@ const tellIfSettled = watchSettled((all, news) => void tellHowItWent(all, news).
 const readMachine = watchMachine();
 const control = await createControl({
   give: (text, isSpoken) => give(text, isSpoken, "laptop"), later: routines, page: history.page,
-  port, tasks, bridge, machine: async () => ({ ...await readMachine(), canRunCommands }),
+  port, tasks, bridge, machine: async () => ({ ...await readMachine(), canRunCommands, system: SYSTEM }),
   mine: details,
   tandem: { get: tandem.get, start: startTandem, again: goAgain, break: tandem.takeBreak, stop: tandem.stop },
   lift: {
@@ -233,7 +234,7 @@ async function keepLastPicture(id: string) {
 async function showFile(file: string): Promise<boolean> {
   const path = await realpath(join(folder, file)).catch(() => null);
   if (!path?.startsWith(folder + sep)) return false;
-  spawn("xdg-open", [dirname(path)], { detached: true, stdio: "ignore" }).on("error", (cause) => console.error("The folder could not be opened:", cause)).unref();
+  spawn(OPEN_FOLDER, [dirname(path)], { detached: true, stdio: "ignore" }).on("error", (cause) => console.error("The folder could not be opened:", cause)).unref();
   return true;
 }
 
@@ -248,7 +249,7 @@ void takeShots();
 phone?.start();
 routines.start();
 console.log(`Kitefall is ready: http://127.0.0.1:${port}\nWork folder: ${folder}\nWhatsApp: ${phone ? "connected to your number" : "not set up"}\nSkills: ${skills.map(({ name }) => name).join(", ") || "none"}\nPlugins: ${plugins.names.join(", ") || "none"}`);
-if (!canRunCommands) console.warn("Ubuntu is blocking the sandbox, so commands and files won't work yet. See “Allow the sandbox” in agent/README.md.");
+if (!canRunCommands) console.warn(isMac ? "The macOS sandbox did not start, so commands and files won't work." : "Ubuntu is blocking the sandbox, so commands and files won't work yet. See “Allow the sandbox” in agent/README.md.");
 
 async function close() {
   control.stop();

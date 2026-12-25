@@ -3,11 +3,12 @@
 Hand over your pending work in one message or voice note. Kitefall splits it into jobs and does up to four at once on
 your laptop, in Chrome and in a work folder. It asks before anything is submitted, sent, bought or deleted.
 
-It is an early version for Ubuntu.
+It is an early version for Ubuntu and macOS.
 
 ## Set up
 
-1. Install Node.js 24 or later, Google Chrome and Bubblewrap (`sudo apt install bubblewrap`).
+1. Install Node.js 24 or later, and Google Chrome. On Ubuntu also install Bubblewrap (`sudo apt install bubblewrap`); a Mac has its own
+   sandbox and needs nothing more.
 2. In the project root, copy `.env.example` to `.env` and add your `SARVAM_API_KEY`. `SERPAPI_API_KEY` is optional and adds
    Google search and Indian prices.
 3. Build the app and the side panel, then start the agent:
@@ -19,7 +20,7 @@ It is an early version for Ubuntu.
 
 4. Open http://127.0.0.1:4747
 
-### Allow the sandbox
+### Allow the sandbox (Ubuntu only)
 
 Ubuntu 24.04 and later stop ordinary programs from making sandboxes, so commands and files won't work until you allow
 Bubblewrap once. This uses the rule Ubuntu ships for it, which also keeps programs inside the sandbox from gaining extra
@@ -40,9 +41,23 @@ These let Kitefall read PDFs and Office files, make slides, reports and charts, 
 [uv](https://docs.astral.sh/uv), LibreOffice and ffmpeg. About 400 MB goes into `~/.kitefall/toolbox`.
 
 ```bash
-sudo apt install libreoffice poppler-utils ffmpeg
+sudo apt install libreoffice poppler-utils ffmpeg     # Ubuntu
 npm run tools
 ```
+
+```bash
+brew install uv poppler ffmpeg                        # Mac, with Homebrew
+brew install --cask libreoffice
+npm run tools
+```
+
+### What is different on a Mac
+
+- Commands run in macOS's own sandbox. It gives them the work folder and system programs, but no internet, home folder, keychain,
+  clipboard or other apps. Unlike on Ubuntu, a command can't start a small web server and talk to it, and there is no memory limit.
+- macOS asks once whether your terminal may use the microphone. Kitefall needs that, and ffmpeg, to hear you when it asks what is in the way.
+- `Alt` is the `Option` key.
+- Chrome windows are placed for a 1440 × 860 screen. For another size, add `KITEFALL_SCREEN=1728x1080` to `.env`.
 
 ### Teach it something new
 
@@ -96,7 +111,7 @@ If the laptop is quiet for longer than the move should take, it asks once what i
 which websites you open.
 
 The microphone is on only while the board asks "What's in the way?", for 15 seconds at most. A silent room is never sent anywhere, and muting Kitefall keeps
-the microphone off. Your answer goes to Sarvam. Noticing a quiet laptop needs GNOME, Ubuntu's usual desktop.
+the microphone off. Your answer goes to Sarvam. On Ubuntu, noticing a quiet laptop needs GNOME, its usual desktop.
 
 ### Do it later, or every day
 

@@ -1,6 +1,7 @@
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { transcribe } from "./listen.ts";
+import { IDLE, microphone, readIdle } from "./system.ts";
 
 const RATE = 16_000;
 const BYTES = 2;
@@ -12,16 +13,17 @@ const WAIT_MS = 6000;
 const PAUSE_MS = 1300;
 const LONGEST_MS = 15_000;
 const run = promisify(execFile);
-const IDLE = ["call", "--session", "--dest", "org.gnome.Mutter.IdleMonitor", "--object-path", "/org/gnome/Mutter/IdleMonitor/Core", "--method", "org.gnome.Mutter.IdleMonitor.GetIdletime"];
 
 let hasWarned = false;
-/** How long nobody touched the keyboard or mouse. Only GNOME is asked, which is what Ubuntu uses. */
+/** How long nobody touched the keyboard or mouse. 0 if the laptop doesn't say. */
 export async function idleMs(): Promise<number> {
   try {
-    const { stdout } = await run("gdbus", IDLE, { timeout: 2000 });
-    return Number(/uint64 (\d+)/.exec(stdout)?.[1] ?? 0);
+    const { stdout } = await run(IDLE.program, IDLE.args, { timeout: 2000 });
+    const idle = readIdle(stdout);
+    if (idle === null) throw new Error("there was no time in its answer");
+    return idle;
   } catch (cause) {
-    if (!hasWarned) console.warn("Ubuntu didn't say how long the laptop was idle:", (cause as Error).message);
+    if (!hasWarned) console.warn("The system didn't say how long the laptop was idle:", (cause as Error).message);
     hasWarned = true;
     return 0;
   }
@@ -51,7 +53,8 @@ export function toWav(sound: Buffer): Buffer {
 
 /** Records one answer from the laptop's microphone. Empty if nobody spoke. */
 const record = (signal: AbortSignal) => new Promise<Buffer>((done, fail) => {
-  const child = spawn("arecord", ["-q", "-t", "raw", "-f", "S16_LE", "-r", String(RATE), "-c", "1"], { stdio: ["ignore", "pipe", "inherit"] });
+  const { program, args } = microphone(RATE);
+  const child = spawn(program, args, { stdio: ["ignore", "pipe", "inherit"] });
   signal.addEventListener("abort", () => child.kill(), { once: true });
   let sound = Buffer.alloc(0);
   const levels: number[] = [];

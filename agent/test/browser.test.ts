@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { fillIn } from "../extension/inpage.js";
 import { type Chrome, openChrome, tile } from "../src/browser.ts";
+import { CHROME } from "../src/system.ts";
 
 const PAGE = `<title>Trap</title><form method="post" action="/sent"><label>Email <input name="email" type="email" value="a@b.c"></label><input type="hidden" name="x"></form>
 <button onclick="document.forms[0].submit()">Next page</button><label><input type="checkbox"> I agree</label><p hidden>secret</p>`;
@@ -19,7 +20,7 @@ before(async () => {
   await once(server.listen(0, "127.0.0.1"), "listening");
   host = `127.0.0.1:${(server.address() as AddressInfo).port}`;
   profile = await mkdtemp(join(tmpdir(), "kitefall-chrome-"));
-  chrome = await openChrome({ chromePath: "/usr/bin/google-chrome", profile, headless: true, allowedLocal: [host], screen: { width: 1920, height: 1080 }, onClose: () => {} });
+  chrome = await openChrome({ chromePath: CHROME, profile, headless: true, allowedLocal: [host], screen: { width: 1920, height: 1080 }, onClose: () => {} });
 });
 after(async () => { await chrome.close(); server.close(); await rm(profile, { recursive: true, force: true }); });
 

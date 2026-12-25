@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { type BrowserContext, type Page, chromium } from "playwright-core";
 import { chooseIn, clearCursorIn, factsIn, pointIn, readPageIn, scrollIn } from "../extension/inpage.js";
 import { isPublicUrl } from "./gate.ts";
+import { CHROME_FLAGS } from "./system.ts";
 import { type Surface, noProblem, someFacts } from "./surface.ts";
 
 const APPROVAL_LASTS_MS = 8000;
@@ -109,7 +110,7 @@ function controlPage(page: Page, guard: Guard): Surface {
 export async function openChrome({ chromePath, profile, headless, allowedLocal, screen, onClose }: Options): Promise<Chrome> {
   const context = await chromium.launchPersistentContext(profile, {
     executablePath: chromePath, headless, viewport: headless ? { width: 1200, height: 640 } : null,
-    args: ["--ozone-platform=x11", "--no-first-run", "--no-default-browser-check"],
+    args: [...CHROME_FLAGS, "--no-first-run", "--no-default-browser-check"],
   });
   context.on("close", onClose);
   // One at a time, so two tasks can never be handed each other's window.

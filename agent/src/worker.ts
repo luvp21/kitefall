@@ -7,7 +7,7 @@ import { canPreview, makePreview } from "./preview.ts";
 import { type Details, canKeep, carriesDetails } from "./details.ts";
 import { type Message, type Move, WORK_MODEL, nextMove } from "./sarvam.ts";
 import { search } from "./search.ts";
-import { readText, run, writeFile } from "./sandbox.ts";
+import { inPlainPlaces, readText, run, workPath, writeFile } from "./sandbox.ts";
 import type { Surface } from "./surface.ts";
 import type { Skill } from "./skills.ts";
 import type { StepKind } from "./tasks.ts";
@@ -54,6 +54,7 @@ export async function doTask(task: string, { folder, canRunCommands, isHandedOve
   const tools = [...ownTools, ...plugins.map(({ tool }) => tool)];
   // Their saved details may be typed into forms, which wait for a yes, but never put in an address, a search or a plugin.
   const isCarrying = (value: unknown) => carriesDetails(typeof value === "string" ? value : JSON.stringify(value) ?? "", details.list());
+  const nameOf = (path: string) => inPlainPlaces(folder, path).replace(/^\/work\//, "");
   let lookups = 0;
   /** More reading rarely changes the answer, but it always makes the user wait. */
   async function lookUp(find: () => Promise<string>): Promise<string> {
@@ -84,11 +85,11 @@ export async function doTask(task: string, { folder, canRunCommands, isHandedOve
   }
 
   async function save(path: string, before: string | null, after: string): Promise<string> {
-    const name = short(path.replace(/^\/work\//, ""), 60);
+    const name = short(nameOf(path), 60);
     report.step("file", `${before === null ? "Writing" : "Changing"} ${name}`);
     const { code, output } = await writeFile(folder, path, after, signal);
     if (code !== 0) return `Could not write it: ${output}`;
-    if (before === null) ownFiles = new Set([...ownFiles, path.replace(/^\/work\//, "").replace(/^\.\//, "")]);
+    if (before === null) ownFiles = new Set([...ownFiles, nameOf(path).replace(/^\.\//, "")]);
     const change = describeChange(name, before, after);
     if (change) report.show({ change });
     return "Written.";
@@ -153,7 +154,7 @@ export async function doTask(task: string, { folder, canRunCommands, isHandedOve
     },
     async run_command({ command, purpose }) {
       const line = words(command);
-      if (deletesFiles(line) && !isOwnCleanup(line, ownFiles) && !(await isApproved(describeDelete(line), line, true))) return REFUSED;
+      if (deletesFiles(line) && !isOwnCleanup(inPlainPlaces(folder, line), ownFiles) && !(await isApproved(describeDelete(inPlainPlaces(folder, line)), line, true))) return REFUSED;
       report.step("command", short(words(purpose).trim() || "Running a command", 60), short(line, 1000));
       let shownAt = 0;
       const onOutput = (soFar: string) => {
@@ -177,7 +178,7 @@ export async function doTask(task: string, { folder, canRunCommands, isHandedOve
       return save(words(path), await readText(folder, words(path), signal).catch(() => ""), words(content));
     },
     async transcribe({ path }) {
-      report.step("file", `Listening to ${short(words(path).replace(/^\/work\//, ""), 50)}`);
+      report.step("file", `Listening to ${short(nameOf(words(path)), 50)}`);
       const onProgress = (done: number, all: number) => report.show({ output: `Heard ${done} of ${all} parts` });
       const { file, text: said } = await writeTranscript(folder, words(path), { signal, onProgress });
       report.show({ output: lastLines(said) });
@@ -188,7 +189,7 @@ export async function doTask(task: string, { folder, canRunCommands, isHandedOve
       return `Saved its sound as ${await fetchVideoSound(folder, words(url), signal)}.`;
     },
     async show_file({ path }) {
-      report.step("file", `Showing ${short(words(path).replace(/^\/work\//, ""), 50)}`);
+      report.step("file", `Showing ${short(nameOf(words(path)), 50)}`);
       await show(words(path));
       return "The user can see it.";
     },
@@ -246,7 +247,7 @@ export async function doTask(task: string, { folder, canRunCommands, isHandedOve
   }
 
   try {
-    let messages: Message[] = [{ role: "system", content: instructions(skills) }, { role: "user", content: `Task: ${task}${await firstLook()}` }];
+    let messages: Message[] = [{ role: "system", content: instructions(skills, workPath(folder)) }, { role: "user", content: `Task: ${task}${await firstLook()}` }];
     let tokens = 0;
     for (let step = 0; step < MAX_STEPS && tokens < MAX_TOKENS; step += 1) {
       let drawnAt = Date.now();
@@ -265,7 +266,7 @@ export async function doTask(task: string, { folder, canRunCommands, isHandedOve
         continue;
       }
       if (move.name === "finish") {
-        const files = Array.isArray(move.args.files) ? move.args.files.filter((file) => typeof file === "string").map((file) => file.replace(/^\/work\//, "")) : [];
+        const files = Array.isArray(move.args.files) ? move.args.files.filter((file) => typeof file === "string").map((file) => nameOf(file)) : [];
         const lastDocument = files.findLast(canPreview);
         if (!isShown && lastDocument && canRunCommands) await show(lastDocument).catch((cause) => console.warn("The result could not be shown:", cause.message));
         return { isDone: move.args.is_done === true, summary: words(move.args.summary), details: words(move.args.details), files, yourStep: readYourStep(move.args) };

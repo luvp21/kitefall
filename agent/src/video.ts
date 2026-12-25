@@ -4,6 +4,7 @@ import { copyFile, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { TOOLBOX } from "./paths.ts";
+import { LANGUAGE, PROGRAMS } from "./system.ts";
 
 const HOSTS = ["youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"];
 const TIME_LIMIT_MS = 180_000;
@@ -19,7 +20,7 @@ export async function fetchVideoSound(folder: string, address: string, signal: A
       "--max-filesize", MAX_SIZE, "-f", "bestaudio[ext=m4a]/bestaudio", "-o", join(temporary, "%(title)s.%(ext)s"), "--", url.href];
     await new Promise<void>((done, fail) => {
       // It works on the open internet, so it gets no keys and none of the user's settings.
-      const child = spawn(join(TOOLBOX, "bin/yt-dlp"), args, { cwd: temporary, env: { PATH: `${dirname(process.execPath)}:/usr/bin`, HOME: temporary, LANG: "C.UTF-8" }, stdio: ["ignore", "ignore", "pipe"], signal, timeout: TIME_LIMIT_MS });
+      const child = spawn(join(TOOLBOX, "bin/yt-dlp"), args, { cwd: temporary, env: { PATH: `${dirname(process.execPath)}:${PROGRAMS}`, HOME: temporary, LANG: LANGUAGE }, stdio: ["ignore", "ignore", "pipe"], signal, timeout: TIME_LIMIT_MS });
       let problem = "";
       child.stderr.on("data", (chunk) => { problem = (problem + chunk).slice(-400); });
       child.on("error", (cause) => fail(new Error("The video tools aren't installed. Run: npm run tools", { cause })));

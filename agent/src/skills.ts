@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { parse } from "yaml";
 import { z } from "zod";
 import { BUILT_IN_SKILLS, OWN_SKILLS } from "./paths.ts";
+import { isMac } from "./system.ts";
 
 const MAX_LENGTH = 24_000;
 const header = z.object({ name: z.string().regex(/^[\w-]{1,64}$/), description: z.string().min(1).max(1024) });
@@ -16,7 +17,7 @@ async function readSkill(folder: string, mount: string, name: string): Promise<S
   if (text === null) return null;
   const [, top, body] = /^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/.exec(text) ?? [];
   try {
-    return { ...header.parse(parse(top ?? "")), body: `(This skill's own files are in ${mount}/${name})\n${body}`.slice(0, MAX_LENGTH) };
+    return { ...header.parse(parse(top ?? "")), body: `(This skill's own files are in ${isMac ? folder : mount}/${name})\n${body}`.slice(0, MAX_LENGTH) };
   } catch (cause) {
     console.warn(`The skill in ${join(folder, name)} was skipped, as its header can't be read:`, (cause as Error).message);
     return null;
