@@ -1,12 +1,17 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { z } from "zod";
 
-const settings = z.object({
-  isVoiceOn: z.boolean().default(true),
+const fields = {
+  isVoiceOn: z.boolean(),
   /** When to remind the user of what is left for them. Empty for never. */
-  checkInAt: z.string().regex(/^(([01]\d|2[0-3]):[0-5]\d)?$/).default("19:00"),
-});
-export const settingsUpdate = settings.partial();
+  checkInAt: z.string().regex(/^(([01]\d|2[0-3]):[0-5]\d)?$/),
+  /** How many things the user wants to finish this week, and what they promised themselves for it. 0 for no goal. */
+  weekGoal: z.number().int().min(0).max(50),
+  treat: z.string().trim().max(60),
+};
+const settings = z.object({ isVoiceOn: fields.isVoiceOn.default(true), checkInAt: fields.checkInAt.default("19:00"), weekGoal: fields.weekGoal.default(0), treat: fields.treat.default("") });
+/** Without the usual values, or a change to one setting would put all the others back to them. */
+export const settingsUpdate = z.object(fields).partial();
 export type Settings = z.infer<typeof settings>;
 
 function readSettings(text: string): Settings {

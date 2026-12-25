@@ -17,7 +17,7 @@ function setUp() {
   const log: string[] = [];
   const ringer = createRinger({
     now: () => time, ask: (ring) => log.push(`ask ${ring.title} ${ring.mood}`), quiet: () => {}, numberOf: () => "+919200700000", write: async () => "Kaisi ho?",
-    handOver: ({ title }) => log.push(`do ${title}`), leave: ({ title }) => log.push(`leave ${title}`), settle: (id) => log.push(`settle ${id.at(-1)}`), onChange: () => {},
+    handOver: ({ title }) => log.push(`do ${title}`), leave: ({ title }) => log.push(`leave ${title}`), settle: (id) => log.push(`settle ${id.at(-1)}`), onDone: ({ title }) => log.push(`done ${title}`), onChange: () => {},
   });
   return { ringer, log, pass: (minutes: number) => { time += minutes * MINUTE; ringer.look(); } };
 }
@@ -31,7 +31,7 @@ test("a call is made ready, and Kitefall comes back to ask how it went", async (
   assert.equal(ringer.get()?.mood, "checking");
   await ringer.answer({ kind: "done" });
   assert.equal(ringer.get(), null);
-  assert.deepEqual(log, ["ask Mumma ko call asking", "ask Mumma ko call checking", "settle 1"]);
+  assert.deepEqual(log, ["ask Mumma ko call asking", "ask Mumma ko call checking", "done Mumma ko call", "settle 1"]);
 });
 
 test("a message is written but never sent by itself", async () => {

@@ -27,8 +27,8 @@ export function readWhen({ repeat, time, date, weekday, inMinutes = 0 }: Said, n
 }
 
 const localDate = (date: Date) => [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((part) => String(part).padStart(2, "0")).join("-");
-/** A reminder with a time always waits for it, even if the model called it "now" or left the day out: then it is the next time the clock says so. */
-export function readReminderWhen(given: Said, now = Date.now()) {
+/** A given time is always waited for, even if the model called it "now" or left the day out: then it is the next time the clock says so. */
+export function readGivenWhen(given: Said, now = Date.now()) {
   if (!given.time.trim() || (given.repeat !== "now" && !(given.repeat === "once" && !given.date.trim()))) return readWhen(given, now);
   const date = new Date(now);
   const [hour, minute] = given.time.split(":").map(Number);

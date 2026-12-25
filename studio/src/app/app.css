@@ -183,4 +183,10 @@ button.title { display: block; max-width: 100%; padding: 0; border: 0; backgroun
   .tools { flex-wrap: wrap; } .tools h2 { width: 100%; }
   .now .row { grid-template-columns: minmax(0, 1fr) auto; } .now .row .step { display: none; }
 }
+@media (max-width: 520px) {
+  .top { grid-template-columns: auto 1fr auto; gap: 4px; }
+  .top .brand { font-size: 0; gap: 0; }
+  .machine { display: none; }
+  .top nav { justify-content: center; } .top nav a { padding: 0 11px; }
+}
 dialog::backdrop { background: rgb(21 33 46 / 0.24) !important; }

@@ -8,6 +8,7 @@ import { type Details, canKeep, details } from "./details.ts";
 import type { Lift } from "./lift.ts";
 import type { Ring } from "./ring.ts";
 import { type Heard, KINDS } from "./ring-words.ts";
+import type { Cut } from "./sky.ts";
 import type { Tandem } from "./tandem.ts";
 import { type Settings, settingsUpdate } from "./settings.ts";
 import type { Upcoming } from "./routines.ts";
@@ -15,7 +16,7 @@ import { type Task, type Tasks, isOver } from "./tasks.ts";
 
 const MAX_BODY = 8_000_000;
 const APP = new URL("../ui/", import.meta.url);
-const APP_PATHS = ["/", "/tasks", "/you"];
+const APP_PATHS = ["/", "/tasks", "/sky", "/you"];
 /** Built files have plain names, so nothing outside the app's folder can be asked for. */
 const assetPath = /^\/assets\/[\w-]+(?:\.[\w-]+)*\.(js|css|woff2|svg|png|jpg)$/;
 const TYPES: Record<string, string> = { js: "text/javascript", css: "text/css", woff2: "font/woff2", svg: "image/svg+xml", png: "image/png", jpg: "image/jpeg" };
@@ -229,6 +230,7 @@ export async function createControl({ give, later, page, port, tasks, bridge, ma
     showTandem: (state: Tandem | null) => tell("tandem", state),
     showLift: (state: Lift | null) => tell("lift", state),
     showRing: (state: Ring | null) => tell("ring", state),
+    showCut: (cut: Cut) => tell("cut", cut),
     isWatched: () => watchers.size > 0,
     /** Shows what is being said out loud. */
     showSaid: (line: string) => tell("said", { line }),

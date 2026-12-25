@@ -7,6 +7,8 @@ import { noteAfter, post } from "../shared/agent";
 import { timeTaken, clock } from "../shared/format";
 import { type Given, type Lift, type Tandem, type Task, hasOpenStep, isLeftToUser, isOver, shownStatus } from "../shared/types";
 import { useMic } from "../shared/useMic";
+import { flying } from "../../../agent/src/sky";
+import { Air } from "./Air";
 import type { Act } from "./App";
 import { LiftCard } from "./LiftCard";
 import { TandemBand, TogetherSwitch } from "./TandemBand";
@@ -18,6 +20,8 @@ const STAYS_FOR_MS = 30 * 60_000;
 const RECENT = 3;
 const KNOT = 5;
 const LANE_EDGE = 5;
+/** Either side of the question, clear of the words. */
+const HOME_SPOTS = [{ x: 9, y: 16 }, { x: 91, y: 12 }, { x: 15, y: 52 }, { x: 86, y: 50 }];
 
 /** Everything still going, plus the rest of the last message, until it is old news. */
 function pickCurrent(all: Task[]): Task[] {
@@ -90,6 +94,7 @@ export function Live({ tasks, said, lift, tandem, say, act, onOpen }: Props) {
 
   return (
     <main className={isHome ? "stage is-home" : "stage"} ref={stage}>
+      {isHome && <Air kites={flying(tasks)} spots={HOME_SPOTS} />}
       {isHome ? <h1>What have you been putting off?</h1> : (
         <>
           {tandem && <TandemBand tandem={tandem} tasks={tasks} act={act} />}

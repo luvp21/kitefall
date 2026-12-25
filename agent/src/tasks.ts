@@ -20,6 +20,8 @@ export type Task = {
   steps: { kind: StepKind; text: string; detail?: string; at: number }[]; bench: Bench | null;
   /** How long the user says they have been putting it off, and its last date. */
   putOffDays: number; due: string | null;
+  /** Runs by itself on a schedule, so it was never something they put off. */
+  isRoutine: boolean;
   /** When the user ticked off the small step that was left to them. */
   stepDoneAt: number | null; question: Question | null; result: Result | null; addedAt: number; startedAt: number | null; endedAt: number | null;
 };
@@ -86,11 +88,11 @@ export function createTasks(work: Work, onChange: (tasks: readonly Task[]) => vo
 
   return {
     list: () => tasks,
-    add(items: readonly { title: string; details: string; putOffDays?: number; due?: string | null }[], { said = "", tab = null, from = "laptop", isSpoken = false }: { said?: string; tab?: HandedTab | null; from?: Source; isSpoken?: boolean } = {}): string[] {
+    add(items: readonly { title: string; details: string; putOffDays?: number; due?: string | null }[], { said = "", tab = null, from = "laptop", isSpoken = false, isRoutine = false }: { said?: string; tab?: HandedTab | null; from?: Source; isSpoken?: boolean; isRoutine?: boolean } = {}): string[] {
       const note = { id: crypto.randomUUID(), text: said, from, isSpoken };
       const addedAt = Date.now();
       const added = items.map(({ title, details, putOffDays = 0, due = null }): Task => ({
-        id: crypto.randomUUID(), title, details, note, tab, status: "queued", slot: null, steps: [], bench: null, putOffDays, due, stepDoneAt: null, question: null, result: null, addedAt, startedAt: null, endedAt: null,
+        id: crypto.randomUUID(), title, details, note, tab, status: "queued", slot: null, steps: [], bench: null, putOffDays, due, isRoutine, stepDoneAt: null, question: null, result: null, addedAt, startedAt: null, endedAt: null,
       }));
       tasks = [...tasks, ...added];
       onChange(tasks);
@@ -102,12 +104,14 @@ export function createTasks(work: Work, onChange: (tasks: readonly Task[]) => vo
       const id = crypto.randomUUID();
       const at = Date.now();
       tasks = [...tasks, {
-        id, title, details, note: { id: crypto.randomUUID(), text: details, from: "laptop", isSpoken: false }, tab: null, status: "done", slot: null, steps: [], bench: null, putOffDays, due, stepDoneAt: null, question: null,
+        id, title, details, note: { id: crypto.randomUUID(), text: details, from: "laptop", isSpoken: false }, tab: null, status: "done", slot: null, steps: [], bench: null, putOffDays, due, isRoutine: false, stepDoneAt: null, question: null,
         result: { isDone: true, summary: "", details: "", files: [], yourStep: { text: details, minutes: LEFT_MINUTES } }, addedAt: at, startedAt: null, endedAt: at,
       }];
       onChange(tasks);
       return id;
     },
+    /** Keeps something the user just did themselves, so it counts like everything else. */
+    keepDone(title: string) { this.tickStep(this.leave({ title, details: title }), true); },
     answer(id: string, answer: string): boolean {
       const resolve = answers.get(id);
       resolve?.(answer);

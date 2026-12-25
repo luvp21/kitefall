@@ -7,6 +7,9 @@ you one small step, and reminds you each evening until it is done.
 Can't get going? Work on it together for 25 minutes: Kitefall does the boring jobs, cuts yours into tiny moves, and saves every
 question for the break.
 
+Everything you put off hangs over you as a kite, and finishing it cuts the string. There are no points or streaks to lose, and
+[the reasons are in the research](docs/why-kites.md).
+
 Something only you can do? At 7:58 it asks whether to call Mumma now or message instead, with the number or the words ready.
 
 - **`agent/`** runs on your Ubuntu laptop or Mac: it splits what you said into jobs, works in Chrome and a sandboxed folder, and keeps

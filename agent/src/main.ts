@@ -21,9 +21,10 @@ import { openPlugins } from "./plugins.ts";
 import { popUp } from "./popup.ts";
 import { type Ring, SNOOZE_MINUTES, createRinger } from "./ring.ts";
 import { type Heard, KINDS, findNumber, numberLabel, readNumber, spokenQuestion, understand, writeMessage, writtenQuestion } from "./ring-words.ts";
-import { openRoutines, readReminderWhen, readWhen } from "./routines.ts";
+import { openRoutines, readGivenWhen } from "./routines.ts";
 import { openSettings } from "./settings.ts";
 import { CHROME, OPEN_FOLDER, SYSTEM, isMac } from "./system.ts";
+import { type Kite, cutLine, kitesOf, reachedGoal, watchCuts } from "./sky.ts";
 import { watchSettled } from "./settle.ts";
 import { shareOut } from "./share-out.ts";
 import { openShare } from "./share.ts";
@@ -80,10 +81,10 @@ const tasks = createTasks(
     readPages: async (urls) => (await getChrome()).readPages(urls), savePages: (pages) => history.savePages(task.id, pages),
     openSurface: async () => (task.tab ? bridge.controlTab(task.tab, signal) : openWindowFor(task)),
   }).finally(() => keepLastPicture(task.id)),
-  (list) => { history.save(list); control.showTasks(list); phone?.review(list); tellIfSettled(list); if (isTickedElsewhere(list)) lift.stop(); },
+  (list) => { history.save(list); control.showTasks(list); phone?.review(list); tellIfSettled(list); tellIfCut(list); if (isTickedElsewhere(list)) lift.stop(); },
   history.past,
 );
-const routines = await openRoutines(join(home, "later.json"), ({ title, details, said, from }) => tasks.add([{ title, details }], { said, from }), (item, at) => ringer.add(item, at), (list) => control.showLater(list));
+const routines = await openRoutines(join(home, "later.json"), ({ title, details, said, from, isOnce }) => tasks.add([{ title, details }], { said, from, isRoutine: !isOnce }), (item, at) => ringer.add(item, at), (list) => control.showLater(list));
 const clockWords = new Intl.DateTimeFormat("en-IN", { weekday: "short", hour: "numeric", minute: "2-digit" });
 
 /** Starts what can start now, and keeps the rest for its time. Returns the name of each job. */
@@ -97,7 +98,7 @@ async function give(text: string, isSpoken: boolean, from: Source): Promise<Give
 
 /** Finds the jobs in a message, and keeps the ones for another time. */
 async function sortOut(text: string, from: Source) {
-  const jobs = (await splitTasks(text)).map((job) => ({ ...job, time: job.reminder ? readReminderWhen(job) : readWhen(job) }));
+  const jobs = (await splitTasks(text)).map((job) => ({ ...job, time: readGivenWhen(job) }));
   const now = jobs.filter(({ time }) => !time);
   for (const { title, details, time, reminder } of jobs) if (time) routines.add({ title, details, said: text, from, reminder, ...time });
   const later = jobs.flatMap(({ title, time }) => {
@@ -145,7 +146,7 @@ const lift = createLift({
     await give(job, true, "laptop");
     if (mine) tasks.forget([mine.taskId]);
   },
-  onDone: (id) => { tasks.tickStep(id, true); },
+  onDone: (id, goal) => { if (id) tasks.tickStep(id, true); else tasks.keepDone(goal.split("\n")[0]); },
   onChange: (state) => control.showLift(state),
 });
 /** With one step that was picked, what the user said, or the most urgent step left. */
@@ -162,7 +163,7 @@ function isTickedElsewhere(list: readonly Task[]): boolean {
   return now !== null && now.mood !== "over" && now.taskId !== null && list.find(({ id }) => id === now.taskId)?.stepDoneAt !== null;
 }
 const tandem = createTandem({
-  tasks: tasks.list, onChange: (state) => control.showTandem(state), onBreak: () => phone?.review(tasks.list()),
+  tasks: tasks.list, onChange: (state) => control.showTandem(state), onBreak: () => { phone?.review(tasks.list()); const held = heldCuts; heldCuts = []; showCuts(held); },
   say: (line) => { if (settings.get().isVoiceOn) speak(line, "wav").then((recording) => playLine(line, recording)).catch((cause) => console.error("The break could not be announced:", cause)); },
 });
 /** One message with the whole pile: Kitefall takes what is boring, and the user gets one job to start on. */
@@ -204,6 +205,8 @@ const ringer = createRinger({
   quiet() { asking.abort(); speaker.hush(); phone?.unring(); },
   handOver: ({ title, details: about }) => tasks.add([{ title, details: about }], { said: title }),
   leave: ({ title }) => { tasks.leave({ title, details: title }); },
+  // A daily medicine is a habit and not something that was put off.
+  onDone: ({ id, title }) => { if (routines.list().find((item) => item.id === id)?.isOnce) tasks.keepDone(title); },
   onChange: (state) => control.showRing(state),
 });
 /** Says the question and listens once. A muted Kitefall does neither, and an unclear answer changes nothing. */
@@ -249,6 +252,27 @@ async function remind() {
 const checkIn = createCheckIn(() => void remind().catch((cause) => console.error("The check-in failed:", cause)));
 checkIn.setTime(settings.get().checkInAt);
 const tellIfSettled = watchSettled((all, news) => void tellHowItWent(all, news).catch((cause) => console.error("It could not be said out loud:", cause)), history.past);
+const tellIfCut = watchCuts((news) => {
+  // While both work, only what the user finished may pull them out of it. The rest waits for the break.
+  const [now, held] = tandem.isHolding() ? [news.filter(({ isYours }) => isYours), news.filter(({ isYours }) => !isYours)] : [news, []];
+  heldCuts = [...heldCuts, ...held];
+  showCuts(now);
+}, history.past);
+let heldCuts: Kite[] = [];
+/** The moment something is off their mind. It is said out loud for what they did themselves, and when the week's goal is reached. */
+function showCuts(kites: Kite[]) {
+  if (kites.length === 0) return;
+  const { weekGoal: goal, treat, isVoiceOn } = settings.get();
+  const shown = kitesOf(tasks.list()).filter(({ id }) => !heldCuts.some((held) => held.id === id));
+  const reached = reachedGoal(kites, shown, goal) ? { goal, treat } : null;
+  control.showCut({ kites, reached });
+  const yours = kites.find(({ isYours }) => isYours);
+  // "Get me started" already says its own last line.
+  const isSaid = isVoiceOn && control.isWatched() && ((yours && lift.get()?.mood !== "over") || reached);
+  if (!isSaid) return;
+  const line = cutLine(yours ?? kites[0], reached);
+  speak(line, "wav").then((recording) => playLine(line, recording)).catch((cause) => console.error("The cut could not be said out loud:", cause));
+}
 const readMachine = watchMachine();
 const control = await createControl({
   give: (text, isSpoken) => give(text, isSpoken, "laptop"), later: { list: routines.list, remove: (id) => { routines.remove(id); ringer.drop(id); } }, page: history.page,

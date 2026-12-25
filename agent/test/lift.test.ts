@@ -12,7 +12,7 @@ function setUp({ heard = "", help }: { heard?: string; help?: Help } = {}) {
   const lift = createLift({
     quietMs: 90 * S, now: () => at.now, idleMs: async () => at.idle, say: async (line) => { said.push(line); }, hush: () => {}, hear: async () => heard,
     cut: async () => [move("open mail"), move("attach"), move("send", 3)], help: async () => help ?? { kind: "going", line: "ठीक है" },
-    handOver: async (job) => { jobs.push(job); }, onDone: (id) => { ticked.push(id); }, onChange: () => {},
+    handOver: async (job) => { jobs.push(job); }, onDone: (id) => { if (id) ticked.push(id); }, onChange: () => {},
   });
   const pass = async (ms: number, idle: number) => { at.now += ms; at.idle = idle; await lift.look(); };
   const now = () => lift.get() as Lift;

@@ -114,9 +114,22 @@ which websites you open.
 The microphone is on only while the board asks "What's in the way?" or a reminder asks its question, for 15 seconds at most. A silent room is never sent anywhere, and muting Kitefall keeps
 the microphone off. Your answer goes to Sarvam. On Ubuntu, noticing a quiet laptop needs GNOME, its usual desktop.
 
+### Your sky
+
+Everything you put off is a kite hanging over you, and the longer you have put it off, the bigger it gets. Finish it and the string is cut: *Kai po che!* The
+kite falls, Kitefall tells you how long it hung and how little it took, and it's yours to keep on the **Sky** page.
+
+- Orange kites are the ones you cut yourself, and blue ones are Kitefall's. The first one after three or more quiet days is gold.
+- **Easiest one to cut** picks the shortest thing left for you and gets you started on it.
+- Pick how many you want to cut this week, and your own treat for it. It's optional.
+- No points, ranks or streaks, and nothing is ever taken away. Jobs that run by themselves on a schedule don't count.
+- While you work on it together, Kitefall's kites wait for the break. Mute Kitefall and nothing is said out loud.
+
+[Why it works this way](../docs/why-kites.md), with the studies behind it.
+
 ### Do it later, or every day
 
-Say when: "kal subah 9 baje" or "roz raat 8 baje". Jobs for later are listed on the Tasks page and start by themselves while
+Say when: "aaj raat 11 baje", "kal subah 9 baje" or "roz raat 8 baje". Jobs for later are listed on the Tasks page and start by themselves while
 Kitefall is running. A one-time job that was missed starts the next time you open it.
 
 ### Reminders that help you do it

@@ -19,7 +19,7 @@ type Options = {
   cut: (goal: string) => Promise<Move[]>;
   help: (lift: Lift, trouble: string) => Promise<Help>;
   handOver: (job: string) => Promise<void>;
-  onDone: (taskId: string) => void;
+  onDone: (taskId: string | null, goal: string) => void;
   onChange: (lift: Lift | null) => void;
   now?: () => number;
 };
@@ -72,9 +72,9 @@ export function createLift({ quietMs, idleMs, say, hush, hear, cut, help, handOv
     const at = lift.at + 1;
     show({ at, heard: "", restUntil: null });
     if (at < lift.moves.length) { await speak(lift.moves[at].say, signal); return; }
-    const { taskId } = lift;
+    const { taskId, goal } = lift;
     show({ mood: "over", line: END_LINE, endedAt: now() });
-    if (taskId) onDone(taskId);
+    onDone(taskId, goal);
     await say(END_LINE);
   }
 

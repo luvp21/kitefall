@@ -26,7 +26,7 @@ const savedTask = z.object({
   steps: z.array(z.object({ kind: z.enum(stepKinds), text: z.string(), detail: z.string().optional(), at: z.number() })),
   bench: savedBench.nullable().default(null),
   question: z.unknown(), result: z.object({ isDone: z.boolean(), summary: z.string(), details: z.string().default(""), files: z.array(z.string()), yourStep: z.object({ text: z.string(), minutes: z.number() }).nullable().default(null) }).nullable(),
-  putOffDays: z.number().default(0), due: z.string().nullable().default(null), stepDoneAt: z.number().nullable().default(null),
+  putOffDays: z.number().default(0), due: z.string().nullable().default(null), stepDoneAt: z.number().nullable().default(null), isRoutine: z.boolean().default(false),
   addedAt: z.number(), startedAt: z.number().nullable(), endedAt: z.number().nullable(),
 });
 

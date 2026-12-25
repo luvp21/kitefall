@@ -1,6 +1,7 @@
 import type { Ring } from "./ring.ts";
 import { writtenQuestion } from "./ring-words.ts";
 import type { Share } from "./share.ts";
+import { writtenCut } from "./sky.ts";
 import { type Task, type Tasks, isOver } from "./tasks.ts";
 import type { Incoming, Line } from "./twilio.ts";
 import type { Question } from "./worker.ts";
@@ -123,7 +124,7 @@ export function createPhone({ isHolding, line, share, tasks, past, shot, listen,
     if (!match[1] && reminded.length > 1) { await say("Kaunsa? Number ke saath bhejo, jaise *1 ho gaya*."); return true; }
     const id = reminded[Number(match[1] ?? 1) - 1];
     const task = tasks().list().find((item) => item.id === id);
-    await say(task && tasks().tickStep(task.id, true) ? `🎉 *${task.title}* ab poora ho gaya.` : "Us number pe kuch baaki nahi hai.");
+    await say(task && tasks().tickStep(task.id, true) ? writtenCut({ title: task.title, hungDays: task.putOffDays }) : "Us number pe kuch baaki nahi hai.");
     return true;
   }
 

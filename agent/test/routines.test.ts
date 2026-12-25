@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readReminderWhen, readWhen } from "../src/routines.ts";
+import { readGivenWhen, readWhen } from "../src/routines.ts";
 
 const said = { repeat: "now", time: "", date: "", weekday: "" } as const;
 
@@ -23,10 +23,10 @@ test("a wait counts from now, whatever else was filled in", () => {
   assert.deepEqual(readWhen({ ...said, repeat: "once", inMinutes: 10 }, now), { when: "2026-01-01T10:10:00.000Z", isOnce: true });
 });
 
-test("a reminder with a time waits for it, whatever the model made of the rest", () => {
+test("a job or reminder with a time waits for it, whatever the model made of the rest", () => {
   const now = new Date(2030, 0, 31, 19, 30).getTime();
-  assert.deepEqual(readReminderWhen({ ...said, time: "20:00" }, now), { when: "2030-01-31T20:00:00", isOnce: true });
-  assert.deepEqual(readReminderWhen({ ...said, repeat: "once", time: "08:00" }, now), { when: "2030-02-01T08:00:00", isOnce: true });
-  assert.deepEqual(readReminderWhen({ ...said, repeat: "daily", time: "21:00" }, now), { when: "0 21 * * *", isOnce: false });
-  assert.equal(readReminderWhen(said, now), null);
+  assert.deepEqual(readGivenWhen({ ...said, time: "20:00" }, now), { when: "2030-01-31T20:00:00", isOnce: true });
+  assert.deepEqual(readGivenWhen({ ...said, repeat: "once", time: "08:00" }, now), { when: "2030-02-01T08:00:00", isOnce: true });
+  assert.deepEqual(readGivenWhen({ ...said, repeat: "daily", time: "21:00" }, now), { when: "0 21 * * *", isOnce: false });
+  assert.equal(readGivenWhen(said, now), null);
 });

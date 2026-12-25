@@ -5,6 +5,7 @@ import "@astryxdesign/core/astryx.css";
 import "@astryxdesign/theme-neutral/theme.css";
 import "../shared/base.css";
 import "./app.css";
+import "./sky.css";
 import { Theme } from "@astryxdesign/core/theme";
 import { createRoot } from "react-dom/client";
 import { kitefallTheme } from "../shared/theme";

@@ -20,12 +20,14 @@ type Options = {
   handOver: (ring: Ring) => void;
   /** Nobody answered, so it goes on the list of things left for them. */
   leave: (ring: Ring) => void;
-  settle: (id: string) => void; onChange: (ring: Ring | null) => void; now?: () => number;
+  settle: (id: string) => void;
+  /** They did it. */
+  onDone: (ring: Ring) => void; onChange: (ring: Ring | null) => void; now?: () => number;
 };
 type Waiting = { ring: Ring; until: number };
 
 /** Speaks up for reminders one at a time, helps with the next move, and comes back until each one is dealt with. */
-export function createRinger({ ask, quiet, numberOf, write, handOver, leave, settle, onChange, now = Date.now }: Options) {
+export function createRinger({ ask, quiet, numberOf, write, handOver, leave, settle, onDone, onChange, now = Date.now }: Options) {
   let ring: Ring | null = null;
   let nextLook = Infinity;
   let line: readonly Ring[] = [];
@@ -87,7 +89,7 @@ export function createRinger({ ask, quiet, numberOf, write, handOver, leave, set
       else if (kind === "later") rest(minutes, "asking");
       else if (kind === "going") rest(CHECK_BACK_MS / MINUTE, "checking");
       else if (kind === "do_it") { handOver(ring); settle(ring.id); close(); }
-      else if (kind === "done" || kind === "skip") { settle(ring.id); close(); }
+      else if (kind === "done" || kind === "skip") { if (kind === "done") onDone(ring); settle(ring.id); close(); }
       else return false;
       return true;
     },
