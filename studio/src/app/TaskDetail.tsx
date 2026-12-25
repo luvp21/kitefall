@@ -1,13 +1,15 @@
 import { Drawer } from "@astryxdesign/core/Drawer";
-import { FolderOpen, RotateCcw, Trash2, X } from "lucide-react";
+import { AppWindow, RotateCcw, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { loadTask, useNow, useWindowPicture } from "../shared/agent";
 import { Bench, hasBench } from "../shared/Bench";
+import { Order } from "../shared/Order";
 import { YourStep } from "../shared/YourStep";
 import { clock, putOff, timeTaken, when } from "../shared/format";
 import { Ask, Kept, State, StepLine } from "../shared/parts";
 import { type Task, isActive, isOver, shownStatus } from "../shared/types";
 import type { Act } from "./App";
+import { Files } from "./Files";
 
 function Detail({ task, act, say, onClose }: { task: Task; act: Act; say: (text: string) => void; onClose: () => void }) {
   const picture = useWindowPicture(task.id, isActive(task));
@@ -17,8 +19,6 @@ function Detail({ task, act, say, onClose }: { task: Task; act: Act; say: (text:
   useEffect(() => { if (isFinished) loadTask(task.id).then(setSaved, (cause: Error) => say(cause.message)); }, [task.id, isFinished, say]);
   const steps = isFinished ? saved?.steps : task.steps;
   const bench = saved?.bench ?? task.bench;
-  const files = task.result?.files ?? [];
-  const showFile = async (file: string) => { if (!(await act("/api/show-file", { id: task.id, file }))) say(`${file} isn’t in the work folder any more.`); };
 
   return (
     <div className="detail">
@@ -30,11 +30,18 @@ function Detail({ task, act, say, onClose }: { task: Task; act: Act; say: (text:
       <p className="muted">{when(task.addedAt)}{task.tab && `, on ${new URL(task.tab.site).hostname}`}{task.note.from === "phone" && ", from WhatsApp"}{task.putOffDays > 0 && `, put off for ${putOff(task.putOffDays)}`}</p>
       {task.result?.summary && <p className="summary">{task.result.summary}</p>}
       <YourStep task={task} onTick={(isDone) => void act("/api/step", { id: task.id, isDone })} />
+      {task.list && (
+        <section>
+          <h3>In this order</h3>
+          <Order isSmall list={task.list} onTick={(index, isDone) => void act("/api/listed", { id: task.id, index, isDone })} />
+          <button className="btn" type="button" onClick={() => void act("/api/open-list", { id: task.id })}><AppWindow size={16} strokeWidth={1.75} aria-hidden="true" />{task.list.length === 1 ? "Open it" : "Open all as tabs"}</button>
+        </section>
+      )}
       {task.result?.details && <Kept text={task.result.details} />}
       {task.question && <Ask key={task.question.text} question={task.question} onAnswer={(answer) => void act("/api/answer", { id: task.id, answer })} />}
       {picture && <img className="last" src={picture} alt={isFinished ? "The window as Kitefall left it" : "The window right now"} />}
       {(bench?.pages || !picture) && hasBench(bench) && <Bench id={task.id} bench={bench} />}
-      {files.length > 0 && <section><h3>Files</h3><ul className="files">{files.map((file) => <li key={file}><button type="button" onClick={() => void showFile(file)}><FolderOpen size={16} strokeWidth={1.5} aria-hidden="true" /><span>{file}</span></button></li>)}</ul></section>}
+      {Boolean(task.result?.files.length) && <section><h3>Files</h3><Files task={task} act={act} say={say} /></section>}
       {task.note.text && <section><h3>What you said</h3><blockquote>{task.note.text}</blockquote></section>}
       {steps && steps.length > 0 && <section><h3>{steps.length === 1 ? "1 step" : `${steps.length} steps`}</h3><ol className="steps">{steps.map((step) => <li key={step.at + step.text}><StepLine step={step} hasDetail /><time className="num">{clock(step.at - (task.startedAt ?? step.at))}</time></li>)}</ol></section>}
       {isFinished && (

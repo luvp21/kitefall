@@ -57,9 +57,18 @@ button.title { display: block; max-width: 100%; padding: 0; border: 0; backgroun
 .steps time { flex: none; color: var(--ink-3); }
 .detail footer { position: sticky; bottom: 0; display: flex; gap: 8px; margin: auto -24px 0; padding: 16px 24px; background: linear-gradient(transparent, var(--surface) 12px); }
 
+/* A list in order: the first tab Kitefall opens */
+.page.reading { max-width: 928px; }
+.opening { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 8px 0 32px; }
+.page .opening .lead { margin: 0; }
+.reading .order { margin: 0 -16px; }
+.still { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 12px; padding: 16px; border-radius: 12px; background: var(--surface); box-shadow: var(--edge); }
+.reading .more { margin-top: 16px; }
+
 @media (max-width: 900px) {
   .page { padding: 32px 16px 64px; }
   .page h1 { font-size: 32px; line-height: 36px; }
+  .opening { flex-wrap: wrap; }
   .tools { flex-wrap: wrap; } .tools h2 { width: 100%; }
   .setting { grid-template-columns: minmax(0, 1fr); gap: 20px; }
   .now .row { grid-template-columns: minmax(0, 1fr) auto; } .now .row .step { display: none; }

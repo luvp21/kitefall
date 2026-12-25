@@ -19,9 +19,11 @@ export type Settings = { isVoiceOn: boolean; checkInAt: string; weekGoal: number
 export type Detail = { label: string; value: string };
 export type Status = "queued" | "working" | "waiting" | "done" | "failed" | "stopped";
 export type Question = { kind: "approve" | "question" | "takeover"; text: string; detail?: string };
+/** A page Kitefall opened for the user, at its place in the order. */
+export type Listed = { url: string; title: string; by: string; why: string; seconds: number | null; doneAt: number | null };
 export type Task = {
   id: string; title: string; details: string; note: { id: string; text: string; from: "laptop" | "phone" }; tab: { site: string } | null; status: Status;
-  steps: Step[]; stepCount?: number; bench: Bench | null; question: Question | null; result: { isDone: boolean; summary: string; details: string; files: string[]; yourStep: { text: string; minutes: number } | null } | null;
+  steps: Step[]; stepCount?: number; bench: Bench | null; list: Listed[] | null; question: Question | null; result: { isDone: boolean; summary: string; details: string; files: string[]; yourStep: { text: string; minutes: number } | null } | null;
   putOffDays: number; due: string | null; isRoutine: boolean; stepDoneAt: number | null;
   addedAt: number; startedAt: number | null; endedAt: number | null;
 };

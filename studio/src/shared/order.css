@@ -1,0 +1,31 @@
+/* Pages in an order. One thread runs through them, and each box is a kite you cut loose. */
+.order { margin: 0; padding: 0; list-style: none; }
+.order li { position: relative; display: grid; grid-template-columns: 22px 20px auto minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 16px; border-radius: 14px; }
+.order li[data-next="true"] { background: var(--surface); box-shadow: var(--edge); }
+.order li:not(:last-child)::after { content: ""; position: absolute; top: calc(50% + 16px); left: 27px; width: 1px; height: calc(100% - 32px); background: var(--thread); }
+.order .tick { border-color: var(--ink-3); }
+.order .tick:hover { color: var(--ink-2); }
+.order [data-next="true"] .tick { border-color: var(--kite); }
+.order [data-next="true"] .tick:hover { color: var(--kite-ink); }
+.order .place { color: var(--ink-3); font-size: 20px; line-height: 24px; text-align: right; }
+.order [data-next="true"] .place { color: var(--ink); }
+.order img { display: block; width: 160px; height: 90px; border-radius: 8px; background: var(--well); object-fit: cover; outline: 1px solid var(--line); outline-offset: -1px; }
+.order li > div { grid-column: 4; min-width: 0; }
+.order div a { color: inherit; font-size: 17px; font-weight: 500; line-height: 24px; text-decoration: none; overflow-wrap: anywhere; }
+.order div a:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.order p { margin-top: 2px; color: var(--ink-2); overflow-wrap: anywhere; }
+.order small { display: block; margin-top: 4px; color: var(--ink-3); font-size: 13px; line-height: 18px; }
+.order [data-done="true"] .tick { border-color: var(--done); background: var(--done); color: var(--surface); }
+.order [data-done="true"] img { opacity: .5; }
+.order [data-done="true"] a { color: var(--ink-2); text-decoration: line-through; text-decoration-thickness: 1px; }
+
+.order[data-small="true"] li { grid-template-columns: 22px 16px minmax(0, 1fr); align-items: start; gap: 12px; padding: 12px 0; border-radius: 0; background: none; box-shadow: none; }
+.order[data-small="true"] li > div { grid-column: 3; }
+.order[data-small="true"] li:not(:last-child)::after { top: 40px; left: 11px; height: calc(100% - 36px); }
+.order[data-small="true"] :is(.place, div a) { font-size: 15px; line-height: 22px; }
+@media (max-width: 700px) {
+  .order:not([data-small="true"]) li { grid-template-columns: 22px 16px minmax(0, 1fr); align-items: start; gap: 8px 12px; padding: 16px 12px; }
+  .order:not([data-small="true"]) li > :is(img, div, .btn) { grid-column: 3; }
+  .order:not([data-small="true"]) li:not(:last-child)::after { top: 48px; left: 23px; height: calc(100% - 40px); }
+  .order .btn { justify-self: start; }
+}

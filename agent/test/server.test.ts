@@ -9,14 +9,16 @@ const PORT = 4791;
 const base = `http://127.0.0.1:${PORT}`;
 const shown: string[] = [];
 const answered: string[] = [];
+const opened: string[] = [];
+const page = { url: "https://example.com/", title: "Example", by: "", why: "", seconds: null, doneAt: null };
 const settings = { isVoiceOn: false, checkInAt: "", weekGoal: 0, treat: "" };
 const ringing = { id: "r1", title: "Mumma ko call", details: "", person: "Mumma", at: 0, mood: "asking" as const, isListening: false, number: null, message: "", round: 0 };
-const tasks = createTasks(async (_, report) => { report.step("file", "Writing a.txt"); return { isDone: true, summary: "ok", details: "", files: ["a.txt"] }; }, () => {});
+const tasks = createTasks(async (_, report) => { report.step("file", "Writing a.txt"); report.list([page]); return { isDone: true, summary: "ok", details: "", files: ["a.txt"] }; }, () => {});
 const control = await createControl({
   give: async (text) => { tasks.add([{ title: text, details: text }], { said: text }); return { now: [text], later: [] }; }, later: { list: () => [], remove: () => {} }, page: async () => null,
   settings: { get: () => settings, set: async (update) => ({ ...settings, ...update }) }, ring: { get: () => ringing, answer: async ({ kind }) => { answered.push(kind); return true; }, saveNumber: async (number) => number.length > 9 }, tandem: { get: () => null, start: async () => ({ now: [], later: [] }), again: () => {}, break: () => {}, stop: () => {} }, lift: { get: () => null, start: () => {}, done: () => {}, ask: () => {}, answer: () => {}, stop: () => {} }, mine: { list: () => [], set: async (list) => list, add: async (item) => [item] },
   port: PORT, tasks, bridge: createBridge(() => false), machine: async () => ({ cpu: 1, memoryGb: 1, totalGb: 2, cores: 2, canRunCommands: true, system: "ubuntu" as const }),
-  shot: async (id) => (id === "known" ? Buffer.from("jpg") : null), showFile: async (file) => { shown.push(file); return true; },
+  shot: async (id) => (id === "known" ? Buffer.from("jpg") : null), showFile: async (file) => { shown.push(file); return true; }, openList: async ({ list }) => { opened.push(...(list ?? []).map(({ url }) => url)); return true; },
 });
 let id = "";
 before(async () => { [id] = tasks.add([{ title: "A", details: "b" }], { said: "do a" }); await control.start(); });
@@ -42,6 +44,15 @@ test("shows only files that the task itself made", async () => {
   assert.deepEqual(await (await post("/api/show-file", { id, file: "a.txt" })).json(), { ok: true });
   assert.deepEqual(await (await post("/api/show-file", { id, file: "../../.ssh/id" })).json(), { ok: false });
   assert.deepEqual(shown, ["a.txt"]);
+});
+
+test("ticks a page of a list, and opens the list again", async () => {
+  assert.deepEqual(await (await post("/api/listed", { id, index: 0, isDone: true })).json(), { ok: true });
+  assert.ok(tasks.list()[0].list?.[0].doneAt);
+  assert.deepEqual(await (await post("/api/listed", { id, index: 4, isDone: true })).json(), { ok: false });
+  assert.deepEqual(await (await post("/api/open-list", { id })).json(), { ok: true });
+  assert.deepEqual(await (await post("/api/open-list", { id: "nope" })).json(), { ok: false });
+  assert.deepEqual(opened, [page.url]);
 });
 
 test("refuses other websites, other names for this laptop and paths outside the app", async () => {

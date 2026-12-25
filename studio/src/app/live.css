@@ -68,6 +68,8 @@
 .lines { display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; box-sizing: border-box; height: 100%; margin: 0; padding: 16px; list-style: none; overflow: hidden; }
 .lines li { animation: rise var(--soft) var(--ease); }
 .lines li:last-child .step { color: var(--ink); }
+.window footer .tabs { margin-top: 12px; }
+.view > .order { box-sizing: border-box; height: 100%; padding: 4px 16px; background: var(--surface); overflow-y: auto; scrollbar-width: thin; }
 .view > .kept { box-sizing: border-box; height: 100%; margin: 0; padding: 8px 16px 16px; background: var(--surface); overflow-y: auto; scrollbar-width: thin; }
 .view > .kept li:first-child { border-top: 0; }
 .quiet { color: var(--ink-2); }

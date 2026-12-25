@@ -16,11 +16,11 @@ import { type Task, type Tasks, isOver } from "./tasks.ts";
 
 const MAX_BODY = 8_000_000;
 const APP = new URL("../ui/", import.meta.url);
-const APP_PATHS = ["/", "/tasks", "/sky", "/you"];
+const APP_PATHS = ["/", "/tasks", "/sky", "/you", "/list"];
 /** Built files have plain names, so nothing outside the app's folder can be asked for. */
 const assetPath = /^\/assets\/[\w-]+(?:\.[\w-]+)*\.(js|css|woff2|svg|png|jpg)$/;
 const TYPES: Record<string, string> = { js: "text/javascript", css: "text/css", woff2: "font/woff2", svg: "image/svg+xml", png: "image/png", jpg: "image/jpeg" };
-const PAGE_RULES = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+const PAGE_RULES = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://i.ytimg.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 const audioType = /^audio\/(webm|ogg|mp4|mpeg|wav)/;
 const TITLE_LENGTH = 48;
 const messageBody = z.object({ text: z.string().trim().min(1).max(8000), isSpoken: z.boolean().default(false), minutes: z.number().int().min(1).max(90).nullish(), tab: handedTab.nullish() });
@@ -33,6 +33,7 @@ const tandemBody = z.object({ order: z.enum(["again", "break", "stop"]) });
 const liftBody = z.discriminatedUnion("order", [z.object({ order: z.literal("start"), id: z.string() }), z.object({ order: z.enum(["done", "ask", "stop"]) }), z.object({ order: z.literal("answer"), text: z.string().trim().min(1).max(500) })]);
 const ringBody = z.union([z.object({ id: z.string(), kind: z.enum(KINDS), minutes: z.number().int().min(1).max(720).optional() }), z.object({ id: z.string(), number: z.string().max(40) })]);
 const idBody = z.object({ id: z.string() });
+const listedBody = z.object({ id: z.string(), index: z.number().int().min(0), isDone: z.boolean() });
 const idsBody = z.object({ ids: z.array(z.string()).max(1000) });
 const fileBody = z.object({ id: z.string(), file: z.string().min(1).max(500) });
 
@@ -72,11 +73,11 @@ type Lifter = { get: () => Lift | null; start: (taskId: string) => void; done: (
 type Bell = { get: () => Ring | null; answer: (heard: Heard) => Promise<boolean>; /** False if that isn't a phone number. */ saveNumber: (number: string) => Promise<boolean> };
 type Options = {
   give: (text: string, isSpoken: boolean) => Promise<Given>; later: { list: () => Upcoming[]; remove: (id: string) => void }; page: (id: string, number: number) => Promise<Buffer | null>;
-  port: number; tasks: Tasks; bridge: Bridge; machine: () => Promise<Health>; settings: { get: () => Settings; set: (update: Partial<Settings>) => Promise<Settings> }; mine: Details; ring: Bell; lift: Lifter; tandem: Pair; shot: (id: string) => Promise<Buffer | null>; showFile: (file: string) => Promise<boolean>;
+  port: number; tasks: Tasks; bridge: Bridge; machine: () => Promise<Health>; settings: { get: () => Settings; set: (update: Partial<Settings>) => Promise<Settings> }; mine: Details; ring: Bell; lift: Lifter; tandem: Pair; shot: (id: string) => Promise<Buffer | null>; showFile: (file: string) => Promise<boolean>; openList: (task: Task) => Promise<boolean>;
 };
 
 /** The control page. Only this laptop can open it, and only this page and our own extension can give orders. */
-export async function createControl({ give, later, page, port, tasks, bridge, machine, settings, mine, ring, lift, tandem, shot, showFile }: Options) {
+export async function createControl({ give, later, page, port, tasks, bridge, machine, settings, mine, ring, lift, tandem, shot, showFile, openList }: Options) {
   const extension = `chrome-extension://${await extensionId()}`;
   const panels = new Map<string, ServerResponse>();
   /** Chrome doesn't say who opens a live connection, so a panel first proves who it is and gets a ticket. */
@@ -114,6 +115,12 @@ export async function createControl({ give, later, page, port, tasks, bridge, ma
     "/api/answer": async (request) => { const { id, answer } = await readJson(request, answerBody); return { ok: tasks.answer(id, answer) }; },
     "/api/settings": async (request) => { tell("settings", await settings.set(await readJson(request, settingsUpdate))); return { ok: true }; },
     "/api/step": async (request) => { const { id, isDone } = await readJson(request, stepBody); return { ok: tasks.tickStep(id, isDone) }; },
+    "/api/listed": async (request) => { const { id, index, isDone } = await readJson(request, listedBody); return { ok: tasks.tickListed(id, index, isDone) }; },
+    "/api/open-list": async (request) => {
+      const { id } = await readJson(request, idBody);
+      const task = tasks.list().find((item) => item.id === id);
+      return { ok: Boolean(task?.list?.length) && await openList(task!) };
+    },
     "/api/tandem": async (request) => { tandem[(await readJson(request, tandemBody)).order](); return { ok: true }; },
     "/api/lift": async (request) => {
       const given = await readJson(request, liftBody);

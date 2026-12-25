@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { TALK_MODEL, defineTool, nextMove } from "./sarvam.ts";
+import { WORK_MODEL, defineTool, nextMove } from "./sarvam.ts";
 
 const MAX_TASKS = 6;
 const MAX_DAYS = 3650;
@@ -11,8 +11,8 @@ const TOOL = defineTool("save_tasks", "Save each separate job the user wants don
     items: {
       type: "object",
       properties: {
-        title: { type: "string", description: "3 to 6 words, in the user's own language, in English letters" },
-        details: { type: "string", description: "Everything the user said about this job, with every name, number, date, file and limit" },
+        title: { type: "string", description: "3 to 6 words, in English if the message is in English, and otherwise in the user's own language in English letters" },
+        details: { type: "string", description: "Everything the user said about this job, with every name, number, date, file and limit, in the language of the message. Never turn an English message into Hinglish." },
         put_off_days: { type: "integer", description: "How many days the user says they have been putting this off: 21 for '3 hafte se', 60 for 'do mahine se'. 0 if they gave no length of time." },
         due: { type: "string", description: "The last date for it, such as 2026-01-31, if they said one. Otherwise empty." },
         repeat: { type: "string", enum: ["now", "once", "daily", "weekdays", "weekly"], description: "now is usual. Use the others only if the user asked for a later or repeating time." },
@@ -23,7 +23,7 @@ const TOOL = defineTool("save_tasks", "Save each separate job the user wants don
         is_reminder: { type: "boolean", description: "True only if the USER does it themselves at that time: calling or messaging someone, taking medicine, leaving, drinking water, or anything they ask to be reminded of. False if the agent can do it at that time, such as searching, writing or filling a form." },
         person: { type: "string", description: "Only for a reminder to call or message someone: who, as the user calls them, such as Mumma or Rohit. Otherwise empty." },
         doer: { type: "string", enum: ["agent", "user", "unsaid"], description: "Who the user says does it. user only for 'main karunga', 'main ... kar leta hoon', 'khud', 'I'll' or 'myself'. agent for an order: 'bhar do', 'banao', 'nikaalo', 'tum karo', 'you find'. unsaid if they only name the work: 'karna hai', 'mujhe ... karna hai', 'pending hai', 'I need to'." },
-        kind: { type: "string", enum: ["laptop", "person"], description: "laptop for reading pages, notes, code, letters, forms, emails, research and files. person for a phone call, a visit, exercise, cleaning, practice, studying or revising for a test, and talking to someone." },
+        kind: { type: "string", enum: ["laptop", "person"], description: "laptop for reading pages, notes, code, letters, forms, emails, resumes, research, videos and files. person for a phone call, a visit, exercise, cleaning, practice, studying or revising for a test, and talking to someone." },
       },
       required: ["title", "details", "put_off_days", "due", "repeat", "time", "in_minutes", "date", "weekday", "is_reminder", "person", "doer", "kind"],
     },
@@ -31,8 +31,8 @@ const TOOL = defineTool("save_tasks", "Save each separate job the user wants don
 });
 const prompt = () => `Now it is ${new Date().toLocaleString("en-IN", { dateStyle: "full", timeStyle: "short", hour12: false })}.
 The user hands over pending work to an agent, often as one messy voice note in Hindi, Hinglish or English.
-Split it into separate jobs. Steps of one job stay together as one, and all work on one project or file is one job. Never save the same job twice. Copy shared facts, such as the user's own details, into every job that needs them.
-Work only the user can do in person, such as a call, a visit or a payment, is a job too: the agent prepares it for them. Add nothing they didn't say. If there is no job in it, save an empty list.
+Split it into separate jobs. Steps of one job stay together as one, and all work on one project or file is one job. A step that needs what another step finds or makes belongs to the same job: "5 best videos dhundo, order mein kholo aur pehle wale ke notes banao" is one job. "X seekhna hai, uske videos dhundo" is one job too, as the first part is only the reason. Different pending work in one sentence stays separate. Never save the same job twice. Copy shared facts, such as the user's own details, into every job that needs them.
+Work only the user can do in person, such as a call, a visit or a payment, is a job too: the agent prepares it for them. Add nothing they didn't say, but write the name of a famous person, company or product correctly if it was misheard or misspelt. If there is no job in it, save an empty list.
 Save every job in the message, also what the user keeps for themselves, and say in doer who does it. "main lab report likhunga, tum notes banao aur ticket dhundo" is three jobs: the lab report (user), the notes (agent) and the ticket (agent). "you" and "tum" always mean the agent.
 Work with a deadline is a job that starts now: "kal tak chahiye" has repeat now. "roz raat 9 baje" is daily at 21:00. "kal subah 9 baje karna" is once, on that date at 09:00.
 "aaj raat 11 baje deals dhundh ke rakhna" is once, today at 23:00: a job with a time is never now. But "5 baje ki train dhundo" is now, with no time, as 5 o'clock belongs to the train and not to the job.
@@ -50,8 +50,10 @@ const essence = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]
 export const withoutRepeats = <T extends Pick<Job, "title" | "details">>(jobs: readonly T[]): T[] =>
   jobs.filter((job, index) => !jobs.slice(0, index).some((earlier) => essence(earlier.title) === essence(job.title) || essence(earlier.details) === essence(job.details)));
 
+/** The quick model kept splitting one job into steps that then ran side by side, so the careful one does this. It takes about two seconds longer. */
 async function readTasks(said: string): Promise<Job[]> {
-  const { move } = await nextMove(TALK_MODEL, [{ role: "system", content: prompt() }, { role: "user", content: said }], [TOOL], undefined, "save_tasks");
+  // Streaming is what turns its thinking down.
+  const { move } = await nextMove(WORK_MODEL, [{ role: "system", content: prompt() }, { role: "user", content: said }], [TOOL], undefined, "save_tasks", () => { /* Nothing to show yet. */ });
   return saved.parse(move?.args).tasks;
 }
 

@@ -6,6 +6,7 @@ import "@astryxdesign/theme-neutral/theme.css";
 import "../shared/base.css";
 import "../shared/bench.css";
 import "../shared/ring.css";
+import "../shared/order.css";
 import "./shell.css";
 import "./live.css";
 import "./pages.css";

@@ -1,5 +1,6 @@
 import type { Bench } from "./bench.ts";
 import type { HandedTab } from "./handed-tab.ts";
+import type { Listed } from "./links.ts";
 import type { Question, Reporter, Result } from "./worker.ts";
 
 const MAX_AT_ONCE = 4;
@@ -18,6 +19,8 @@ export type Note = { id: string; text: string; from: Source; isSpoken: boolean }
 export type Task = {
   id: string; title: string; details: string; note: Note; tab: HandedTab | null; status: Status; slot: number | null;
   steps: { kind: StepKind; text: string; detail?: string; at: number }[]; bench: Bench | null;
+  /** Pages it opened for the user, in the order to look at them. */
+  list: Listed[] | null;
   /** How long the user says they have been putting it off, and its last date. */
   putOffDays: number; due: string | null;
   /** Runs by itself on a schedule, so it was never something they put off. */
@@ -44,6 +47,7 @@ export function createTasks(work: Work, onChange: (tasks: readonly Task[]) => vo
   const reporterFor = (id: string, signal: AbortSignal): Reporter => ({
     step: (kind, text, detail) => change(id, { steps: [...(get(id)?.steps ?? []), { kind, text, ...(detail ? { detail } : {}), at: Date.now() }].slice(-KEPT_STEPS) }),
     show: (part) => change(id, { bench: { change: null, checks: null, output: "", pages: null, draft: null, ...get(id)?.bench, ...part } }),
+    list: (list) => change(id, { list }),
     ask: (question) => new Promise((resolve, reject) => {
       const giveUp = () => { answers.delete(id); reject(signal.reason); };
       signal.addEventListener("abort", giveUp, { once: true });
@@ -92,7 +96,7 @@ export function createTasks(work: Work, onChange: (tasks: readonly Task[]) => vo
       const note = { id: crypto.randomUUID(), text: said, from, isSpoken };
       const addedAt = Date.now();
       const added = items.map(({ title, details, putOffDays = 0, due = null }): Task => ({
-        id: crypto.randomUUID(), title, details, note, tab, status: "queued", slot: null, steps: [], bench: null, putOffDays, due, isRoutine, stepDoneAt: null, question: null, result: null, addedAt, startedAt: null, endedAt: null,
+        id: crypto.randomUUID(), title, details, note, tab, status: "queued", slot: null, steps: [], bench: null, list: null, putOffDays, due, isRoutine, stepDoneAt: null, question: null, result: null, addedAt, startedAt: null, endedAt: null,
       }));
       tasks = [...tasks, ...added];
       onChange(tasks);
@@ -104,7 +108,7 @@ export function createTasks(work: Work, onChange: (tasks: readonly Task[]) => vo
       const id = crypto.randomUUID();
       const at = Date.now();
       tasks = [...tasks, {
-        id, title, details, note: { id: crypto.randomUUID(), text: details, from: "laptop", isSpoken: false }, tab: null, status: "done", slot: null, steps: [], bench: null, putOffDays, due, isRoutine: false, stepDoneAt: null, question: null,
+        id, title, details, note: { id: crypto.randomUUID(), text: details, from: "laptop", isSpoken: false }, tab: null, status: "done", slot: null, steps: [], bench: null, list: null, putOffDays, due, isRoutine: false, stepDoneAt: null, question: null,
         result: { isDone: true, summary: "", details: "", files: [], yourStep: { text: details, minutes: LEFT_MINUTES } }, addedAt: at, startedAt: null, endedAt: at,
       }];
       onChange(tasks);
@@ -128,6 +132,13 @@ export function createTasks(work: Work, onChange: (tasks: readonly Task[]) => vo
     tickStep(id: string, isDone: boolean): boolean {
       if (!get(id)?.result?.yourStep) return false;
       change(id, { stepDoneAt: isDone ? Date.now() : null });
+      return true;
+    },
+    /** Marks one page of a task's list as seen, or takes the mark back. */
+    tickListed(id: string, index: number, isDone: boolean): boolean {
+      const list = get(id)?.list;
+      if (!list?.[index]) return false;
+      change(id, { list: list.map((page, at) => (at === index ? { ...page, doneAt: isDone ? Date.now() : null } : page)) });
       return true;
     },
     /** Does a finished task again from the start. A handed-over tab can't be used twice, so those are given again by hand. */

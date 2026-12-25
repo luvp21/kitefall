@@ -5,6 +5,7 @@ import { writtenCut } from "./sky.ts";
 import { type Task, type Tasks, isOver } from "./tasks.ts";
 import type { Incoming, Line } from "./twilio.ts";
 import type { Question } from "./worker.ts";
+import { longWords } from "./youtube.ts";
 
 const POLL_EVERY_MS = 2500;
 /** A question from a job started on the laptop follows the user to the phone after this long. */
@@ -30,10 +31,11 @@ const howToAnswer: Record<Question["kind"], string> = {
   takeover: "Ye laptop pe tumhe khud karna hoga. Ho jaaye toh *haan* bhejo, chhodna ho toh *nahi*.",
 };
 const askText = ({ title }: Task, { kind, text, detail }: Question) => `✋ *${title}*\n${kind === "approve" ? `${text}?` : text}${detail ? `\n\n${detail}` : ""}\n\n${howToAnswer[kind]}`;
-const resultText = ({ title, status, result }: Task) => {
+const resultText = ({ title, status, result, list }: Task) => {
+  const pages = list?.length && !result?.details.includes(list[0].url) ? `\n\n${list.map((page, index) => `${index + 1}. ${page.title}${page.seconds ? ` (${longWords(page.seconds)})` : ""}\n${page.url}`).join("\n")}` : "";
   const files = result?.files.length ? `\n\nFiles: ${result.files.join(", ")}` : "";
   const step = result?.yourStep ? `\n\n👉 *Bas tumhare ${result.yourStep.minutes} minute:* ${result.yourStep.text}` : "";
-  return `${status === "done" ? "✅" : "⚠️"} *${title}*\n${result?.summary ?? ""}${result?.details ? `\n\n${result.details}` : ""}${files}${step}`;
+  return `${status === "done" ? "✅" : "⚠️"} *${title}*\n${result?.summary ?? ""}${result?.details ? `\n\n${result.details}` : ""}${pages}${files}${step}`;
 };
 const STATUS_WORDS: Record<Task["status"], string> = { queued: "line mein hai", working: "chal raha hai", waiting: "tumhari haan chahiye", done: "ho gaya", failed: "poora nahi hua", stopped: "roka gaya" };
 

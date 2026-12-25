@@ -16,6 +16,7 @@ import { watchMachine } from "./machine.ts";
 import { type Given, createControl } from "./server.ts";
 import { cut, help, readStuck } from "./lift-words.ts";
 import { createLift } from "./lift.ts";
+import { languageOf } from "./language.ts";
 import { hearAnswer, idleMs } from "./room.ts";
 import { openPlugins } from "./plugins.ts";
 import { popUp } from "./popup.ts";
@@ -32,6 +33,7 @@ import { loadSkills } from "./skills.ts";
 import { splitTasks } from "./split.ts";
 import { type Source, type Task, createTasks, isOver } from "./tasks.ts";
 import { createTandem } from "./tandem.ts";
+import { openTabs, withoutKeys } from "./open-tabs.ts";
 import { openLine, readAccount } from "./twilio.ts";
 import { composeLine, composeReminder, createSpeaker, forSpeaking, speak } from "./voice.ts";
 import { doTask } from "./worker.ts";
@@ -66,6 +68,9 @@ const windows = new Map<string, Window>();
 const shots = new Map<string, Buffer>();
 const bridge = createBridge((panel, order) => control.tellPanel(panel, order));
 
+/** The numbered list comes first, and the pages follow it in the same order. One page needs no list. */
+const openInOrder = (id: string, urls: readonly string[]) => openTabs(urls.length > 1 ? [`http://127.0.0.1:${port}/list?id=${id}`, ...urls] : urls);
+
 async function openWindowFor({ id, slot }: Task) {
   const window = await (await getChrome()).openWindow(slot ?? 0);
   windows.set(id, window);
@@ -75,10 +80,11 @@ async function openWindowFor({ id, slot }: Task) {
 
 const tasks = createTasks(
   (task, report, signal) => doTask(`${task.title}\n${task.details}`, {
-    folder, canRunCommands, allowedLocal, report: keepGoing(report, tandem.isHolding), signal, skills, details, isHandedOver: task.tab !== null,
+    folder, language: languageOf(task.note.text || task.details), canRunCommands, allowedLocal, report: keepGoing(report, tandem.isHolding), signal, skills, details, isHandedOver: task.tab !== null,
     // A page the user handed over is worked on alone, so its text can never reach their other accounts.
     plugins: task.tab ? [] : plugins.tools,
     readPages: async (urls) => (await getChrome()).readPages(urls), savePages: (pages) => history.savePages(task.id, pages),
+    openTabs: async (urls) => { if (tandem.isHolding()) return false; await openInOrder(task.id, urls); return true; },
     openSurface: async () => (task.tab ? bridge.controlTab(task.tab, signal) : openWindowFor(task)),
   }).finally(() => keepLastPicture(task.id)),
   (list) => { history.save(list); control.showTasks(list); phone?.review(list); tellIfSettled(list); tellIfCut(list); if (isTickedElsewhere(list)) lift.stop(); },
@@ -305,6 +311,7 @@ const control = await createControl({
     },
   },
   shot: lastPicture, showFile,
+  openList: async ({ list }) => { await openTabs((list ?? []).map(({ url }) => url)); return true; },
 });
 
 async function takeShot(id: string) {
@@ -322,7 +329,7 @@ async function keepLastPicture(id: string) {
 
 /** Opens a folder, or a page in the user's own browser. */
 function openOutside(what: string) {
-  spawn(OPEN_FOLDER, [what], { detached: true, stdio: "ignore" }).on("error", (cause) => console.error(`${what} could not be opened:`, cause)).unref();
+  spawn(OPEN_FOLDER, [what], { detached: true, stdio: "ignore", env: withoutKeys(env) }).on("error", (cause) => console.error(`${what} could not be opened:`, cause)).unref();
 }
 
 /** Opens the folder a file is in. The file itself is never opened, as an agent wrote it. */

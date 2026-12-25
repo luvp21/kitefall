@@ -1,7 +1,9 @@
 import { setTimeout } from "node:timers/promises";
 import { type Bench, describeChange, lastLines, readChecks } from "./bench.ts";
 import { deletesFiles, describeDelete, isOwnCleanup, isPrivateField, isPublicUrl, needsYes } from "./gate.ts";
-import { writeTranscript } from "./lecture.ts";
+import { readVideo, writeTranscript } from "./lecture.ts";
+import { type Listed, createLinks } from "./links.ts";
+import { type Language, withoutDashes } from "./language.ts";
 import type { PluginTool } from "./plugins.ts";
 import { canPreview, makePreview } from "./preview.ts";
 import { type Details, canKeep, carriesDetails } from "./details.ts";
@@ -12,7 +14,7 @@ import type { Surface } from "./surface.ts";
 import type { Skill } from "./skills.ts";
 import type { StepKind } from "./tasks.ts";
 import { NEEDS_SANDBOX, TOOLS, instructions } from "./tools.ts";
-import { fetchVideoSound } from "./video.ts";
+import { type Video, describe, findVideos, readDetails, videoId } from "./youtube.ts";
 
 const MAX_STEPS = 45;
 const WRAP_UP_AFTER = 18;
@@ -30,13 +32,16 @@ export type Reporter = {
   step: (kind: StepKind, text: string, detail?: string) => void;
   /** Puts a file change, a test result or a command's output where the user can see it. */
   show: (part: Partial<Bench>) => void;
+  /** Keeps pages in the order the user should look at them. */
+  list: (pages: Listed[]) => void;
   /** Resolves with the user's answer. For approvals, "yes" is the only yes. */
   ask: (question: Question) => Promise<string>;
 };
 export type Result = { isDone: boolean; summary: string; details: string; files: string[]; yourStep?: { text: string; minutes: number } | null };
-type Context = { folder: string; canRunCommands: boolean; isHandedOver: boolean; openSurface: () => Promise<Surface>; allowedLocal: readonly string[]; report: Reporter; signal: AbortSignal; skills: readonly Skill[]; plugins: readonly PluginTool[]; details: Details; readPages: (urls: string[]) => Promise<string>; savePages: (pages: Buffer[]) => Promise<void> };
+type Context = { folder: string; language: Language; canRunCommands: boolean; isHandedOver: boolean; openSurface: () => Promise<Surface>; allowedLocal: readonly string[]; report: Reporter; signal: AbortSignal; skills: readonly Skill[]; plugins: readonly PluginTool[]; details: Details; readPages: (urls: string[]) => Promise<string>; savePages: (pages: Buffer[]) => Promise<void>; /** False if the user is busy, so nothing was opened. */ openTabs: (urls: string[]) => Promise<boolean> };
 
 const words = (value: unknown) => (typeof value === "string" ? value : "");
+const told = (value: unknown) => withoutDashes(words(value));
 const short = (value: string, length = 70) => (value.length > length ? `${value.slice(0, length - 1)}…` : value);
 const KEEP_PRIVATE = "Not done: that has the user's own details in it. Leave them out.";
 const siteOf = (url: string) => new URL(url).hostname.replace(/^www\./, "");
@@ -44,11 +49,11 @@ const REFUSED = "The user said NO. It was not done. Do not try it another way. F
 
 const MAX_STEP_MINUTES = 60;
 function readYourStep({ your_step: text, your_minutes: minutes }: Record<string, unknown>): Result["yourStep"] {
-  if (!words(text).trim()) return null;
-  return { text: words(text).trim(), minutes: Math.min(MAX_STEP_MINUTES, Math.max(1, Math.round(Number(minutes)) || 1)) };
+  if (!told(text)) return null;
+  return { text: told(text), minutes: Math.min(MAX_STEP_MINUTES, Math.max(1, Math.round(Number(minutes)) || 1)) };
 }
 
-export async function doTask(task: string, { folder, canRunCommands, isHandedOver, openSurface, allowedLocal, report, signal, skills, plugins, details, readPages, savePages }: Context): Promise<Result> {
+export async function doTask(task: string, { folder, language, canRunCommands, isHandedOver, openSurface, allowedLocal, report, signal, skills, plugins, details, readPages, savePages, openTabs }: Context): Promise<Result> {
   // With the sandbox blocked, offering these would only waste steps on certain failures.
   const ownTools = canRunCommands ? TOOLS : TOOLS.filter((tool) => !NEEDS_SANDBOX.includes(tool.function.name));
   const tools = [...ownTools, ...plugins.map(({ tool }) => tool)];
@@ -63,8 +68,19 @@ export async function doTask(task: string, { folder, canRunCommands, isHandedOve
     const found = await find();
     return lookups > ENOUGH_LOOKUPS ? `${found}\n\n(You have read enough. Decide now unless something essential is missing.)` : found;
   }
+  const lookUpVideo = async (id: string) => { const video = await readDetails(id, signal); links.trustVideos([video]); return video; };
+  const links = createLinks({ said: task, allowedLocal, lookUpVideo });
+  let hasOpenedTabs = false;
+  let isSureOfLinks = false;
   let isShown = false;
   let ownFiles: ReadonlySet<string> = new Set();
+  /** A video's page says little as text, so YouTube is asked about it instead. */
+  async function readAll(addresses: string[]): Promise<string> {
+    const ids = addresses.flatMap((url) => videoId(url) ?? []);
+    const pages = addresses.filter((url) => !videoId(url));
+    const videos = ids.map((id) => readDetails(id, signal).then((video) => { links.trustVideos([video]); return describe(video); }, (cause: Error) => `## ${id}\n(${cause.message})`));
+    return (await Promise.all([...videos, ...(pages.length > 0 ? [readPages(pages)] : [])])).join("\n\n");
+  }
   let surface: Surface | null = null;
   const getSurface = async () => (surface ??= await openSurface());
   const isApproved = async (what: string, detail?: string, canSkip = false) => (await report.ask({ kind: "approve", text: what, ...(detail ? { detail } : {}), ...(canSkip ? { canSkip } : {}) })) === "yes";
@@ -114,14 +130,19 @@ export async function doTask(task: string, { folder, canRunCommands, isHandedOve
     async search({ query, kind }) {
       if (isCarrying(query)) return KEEP_PRIVATE;
       report.step("search", `Searching for “${short(words(query), 60)}”`);
-      return lookUp(() => search(words(query), kind === "products" ? "products" : "web", signal));
+      return lookUp(async () => { const found = await search(words(query), kind === "products" ? "products" : "web", signal); links.trust(found); return found; });
+    },
+    async find_videos({ query, inside }) {
+      if (isCarrying(query) || isCarrying(inside)) return KEEP_PRIVATE;
+      report.step("search", words(query).trim() ? `Looking on YouTube for “${short(words(query), 60)}”` : "Looking through a YouTube channel");
+      return lookUp(async () => { const { text: found, videos } = await findVideos(words(query), words(inside), signal); links.trustVideos(videos); return found; });
     },
     async read_pages({ urls }) {
       const addresses = (Array.isArray(urls) ? urls : []).map(words).filter((url) => isPublicUrl(url, allowedLocal)).slice(0, MAX_PAGES_AT_ONCE);
       if (addresses.some(isCarrying)) return KEEP_PRIVATE;
       if (addresses.length === 0) return "Give the addresses of public websites.";
       report.step("web", addresses.length === 1 ? `Reading ${siteOf(addresses[0])}` : `Reading ${addresses.length} pages at once`, addresses.map(siteOf).join(", "));
-      return lookUp(() => readPages(addresses));
+      return lookUp(() => readAll(addresses));
     },
     async open_url({ url }) {
       if (!isPublicUrl(words(url), allowedLocal)) return "Not allowed. Only public websites can be opened.";
@@ -184,9 +205,29 @@ export async function doTask(task: string, { folder, canRunCommands, isHandedOve
       report.show({ output: lastLines(said) });
       return `Saved as ${file}:\n${said}`;
     },
-    async fetch_video({ url }) {
-      report.step("web", "Getting the video from YouTube");
-      return `Saved its sound as ${await fetchVideoSound(folder, words(url), signal)}.`;
+    async read_video({ url }) {
+      const id = videoId(words(url));
+      if (!id) return "Give the link of one YouTube video.";
+      report.step("file", "Reading everything said in the video");
+      const onProgress = (done: number, all: number) => report.show({ output: `Heard ${done} of ${all} parts` });
+      const { file, text: said } = await readVideo(folder, id, { signal, onProgress });
+      return `Saved as ${file}:\n${said}`;
+    },
+    async open_tabs({ tabs }) {
+      if (isCarrying(tabs)) return KEEP_PRIVATE;
+      const { list, unsure } = await links.read(tabs);
+      if (unsure.length > 0 && !isSureOfLinks) {
+        // The agent gets one chance to use real links, so the user isn't asked about ones it made up.
+        isSureOfLinks = true;
+        return `Nothing was opened, because these links didn't come from a search or from the user: ${unsure.join(" ")}\nSearch for the exact pages (kind products has shop links) and call open_tabs with those. Only if the user truly needs these ones, call it again as it is, and they will be asked.`;
+      }
+      const needsAnswer = isHandedOver ? list.map(({ url }) => url) : unsure;
+      if (needsAnswer.length > 0 && !(await isApproved(`Open ${needsAnswer.length === 1 ? "this page" : `these ${needsAnswer.length} pages`} in your browser`, needsAnswer.join("\n")))) return REFUSED;
+      report.list(list);
+      if (hasOpenedTabs) return "The list is changed. The tabs were open already, so nothing was opened again.";
+      report.step("web", list.length === 1 ? `Opening ${short(list[0].title, 50)} for you` : `Opening ${list.length} tabs for you, in order`, list.map(({ title }) => title).join(", "));
+      hasOpenedTabs = await openTabs(list.map(({ url }) => url));
+      return hasOpenedTabs ? "They are open in the user's browser, in this order." : "The user is busy with their own work, so nothing was opened. The list is on the board, and one press there opens it. Say that at the end.";
     },
     async show_file({ path }) {
       report.step("file", `Showing ${short(nameOf(words(path)), 50)}`);
@@ -225,7 +266,7 @@ export async function doTask(task: string, { folder, canRunCommands, isHandedOve
 
   async function perform({ name, args }: Move): Promise<string> {
     const plugin = plugins.find(({ tool }) => tool.function.name === name);
-    const usesPage = !plugin && !["search", "read_pages", "use_skill", "my_details", "save_detail", "ask_user", ...NEEDS_SANDBOX].includes(name);
+    const usesPage = !plugin && !["search", "find_videos", "read_pages", "open_tabs", "use_skill", "my_details", "save_detail", "ask_user", ...NEEDS_SANDBOX].includes(name);
     let outcome: string;
     try {
       outcome = plugin ? await usePlugin(plugin, args) : await (actions[name] ?? (async () => "There is no such tool."))(args);
@@ -247,7 +288,7 @@ export async function doTask(task: string, { folder, canRunCommands, isHandedOve
   }
 
   try {
-    let messages: Message[] = [{ role: "system", content: instructions(skills, workPath(folder)) }, { role: "user", content: `Task: ${task}${await firstLook()}` }];
+    let messages: Message[] = [{ role: "system", content: instructions(skills, workPath(folder)) }, { role: "user", content: `Task: ${task}\n\nWrite everything the user reads in ${language}: the summary, details, your_step, reasons and documents. Only a letter or form for someone else follows its own rules.${await firstLook()}` }];
     let tokens = 0;
     for (let step = 0; step < MAX_STEPS && tokens < MAX_TOKENS; step += 1) {
       let drawnAt = Date.now();
@@ -269,7 +310,7 @@ export async function doTask(task: string, { folder, canRunCommands, isHandedOve
         const files = Array.isArray(move.args.files) ? move.args.files.filter((file) => typeof file === "string").map((file) => nameOf(file)) : [];
         const lastDocument = files.findLast(canPreview);
         if (!isShown && lastDocument && canRunCommands) await show(lastDocument).catch((cause) => console.warn("The result could not be shown:", cause.message));
-        return { isDone: move.args.is_done === true, summary: words(move.args.summary), details: words(move.args.details), files, yourStep: readYourStep(move.args) };
+        return { isDone: move.args.is_done === true, summary: told(move.args.summary), details: told(move.args.details), files, yourStep: readYourStep(move.args) };
       }
       messages = [
         ...messages,

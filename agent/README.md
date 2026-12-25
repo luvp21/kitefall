@@ -63,8 +63,8 @@ npm run tools
 ### Teach it something new
 
 - **Skills:** put a folder with a `SKILL.md` in `~/.kitefall/skills`. It is the open [Agent Skills](https://agentskills.io) format, so
-  skills made for other agents can work here too. `agent/skills` has the built-in ones: forms, letters, decisions, calls and visits, trips, study
-  notes, slides and data reports.
+  skills made for other agents can work here too. `agent/skills` has the built-in ones: forms, letters, decisions, calls and visits, trips, learning,
+  study notes, slides and data reports.
 - **Plugins:** Kitefall can use [MCP](https://modelcontextprotocol.io) servers. List them in `~/.kitefall/plugins.json`, in the format other apps
   use, then restart:
 
@@ -84,6 +84,20 @@ unless you change it on the You page. On WhatsApp, answer *1 ho gaya*.
 Save your name, address and college on the **You** page and forms fill themselves. These stay in `~/.kitefall/details.json`, readable
 only by you, and are sent to Sarvam only for a job that needs them. Contact details and full addresses are never put into a web address or a search. Passwords, cards and ID
 numbers are refused.
+
+### Learn something
+
+*Karpathy se AI/ML seekhna hai. Unke 5 beginner videos order mein khol do, aur pehle wale ke notes bana do.*
+
+- **It picks and orders them.** Kitefall looks through YouTube, the teacher's own channel and playlists, checks what each video expects you to
+  know already, and puts them in an order where each one needs only what came before it.
+- **They open in your own browser**, as tabs in that order. The first tab is a numbered list, where you tick off what you have watched.
+- **Notes come with links.** Every chapter gets a heading that opens the video at that moment, and there are questions to test yourself at the end.
+  English videos are read from their captions, in seconds. Others are listened to by Sarvam, up to two hours.
+
+The same works for anything you want opened: laptops, listings, articles. Links that came from a search or from you open straight away. For any other
+link Kitefall asks first, so a website can't choose what opens in the browser you are signed in to. While you work on something together,
+nothing opens by itself, and the list waits on the board.
 
 ### Work on it together
 

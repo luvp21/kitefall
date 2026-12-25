@@ -5,6 +5,7 @@ import { RingCard } from "../shared/RingCard";
 import { post, useAgent } from "../shared/agent";
 import { isActive } from "../shared/types";
 import { CutScene } from "./CutScene";
+import { List } from "./List";
 import { Live } from "./Live";
 import { Machine } from "./Machine";
 import { Sky } from "./Sky";
@@ -33,8 +34,9 @@ export function App({ look, setLook }: { look: Look; setLook: (look: Look) => vo
   const isTasksPage = place.path === "/tasks";
   const isYouPage = place.path === "/you";
   const isSkyPage = place.path === "/sky";
-  const isLivePage = !isTasksPage && !isYouPage && !isSkyPage;
-  useEffect(() => { document.title = ring ? `Now: ${ring.title}` : waiting > 0 ? `(${waiting}) needs you · Kitefall` : isYouPage ? "You · Kitefall" : isSkyPage ? "Your sky · Kitefall" : isTasksPage ? "Tasks · Kitefall" : "Kitefall"; }, [waiting, isTasksPage, isYouPage, isSkyPage, ring?.title]);
+  const isListPage = place.path === "/list";
+  const isLivePage = !isTasksPage && !isYouPage && !isSkyPage && !isListPage;
+  useEffect(() => { document.title = ring ? `Now: ${ring.title}` : waiting > 0 ? `(${waiting}) needs you · Kitefall` : isListPage ? "Start here · Kitefall" : isYouPage ? "You · Kitefall" : isSkyPage ? "Your sky · Kitefall" : isTasksPage ? "Tasks · Kitefall" : "Kitefall"; }, [waiting, isTasksPage, isYouPage, isSkyPage, isListPage, ring?.title]);
 
   const link = (path: string, label: string, count = 0) => (
     <a href={path} aria-current={place.path === path ? "page" : undefined} onClick={(event) => { if (event.metaKey || event.ctrlKey) return; event.preventDefault(); place.go(path); }}>
@@ -58,8 +60,9 @@ export function App({ look, setLook }: { look: Look; setLook: (look: Look) => vo
       {ring && <RingCard key={ring.id} ring={ring} act={act} />}
       {isYouPage && <You settings={settings} act={act} say={say} look={look} setLook={setLook} />}
       {tasks && isSkyPage && <Sky tasks={tasks} settings={settings} place={place} act={act} />}
+      {tasks && isListPage && <List task={tasks.find(({ id }) => id === place.get("id"))} place={place} act={act} say={say} />}
       {cut && <CutScene key={cut.kites[0].id} cut={cut} onOver={nextCut} />}
-      {tasks && !isYouPage && !isSkyPage && (isTasksPage ? <Tasks tasks={tasks} later={later} place={place} act={act} /> : <Live tasks={tasks} said={said} lift={lift} tandem={tandem} say={say} act={act} onOpen={(id) => place.set("task", id)} onAll={() => place.go("/tasks")} />)}
+      {tasks && (isTasksPage || isLivePage) && (isTasksPage ? <Tasks tasks={tasks} later={later} place={place} act={act} /> : <Live tasks={tasks} said={said} lift={lift} tandem={tandem} say={say} act={act} onOpen={(id) => place.set("task", id)} onAll={() => place.go("/tasks")} />)}
       {tasks && <TaskDetail task={tasks.find(({ id }) => id === openId) ?? null} act={act} say={say} onClose={() => place.set("task", null)} />}
       <p className="toast" role="status" data-shown={Boolean(note) || isOnline === false}>{isOnline === false ? "Lost touch with Kitefall. Trying again…" : note}</p>
       <span className="sr" aria-live="polite">{tasks?.some(isActive) ? "" : "Nothing is running"}</span>
