@@ -1,10 +1,14 @@
 import "server-only";
 import { z } from "zod";
+import { KEYTERMS } from "./keyterms";
 
-const BASE_URL = "https://api.sarvam.ai/v2";
+const BASE_URL = "https://api.sarvam.ai";
 const CHAT_MODEL = "sarvam-105b-conversations";
 const VISION_MODEL = "gemma4";
 const DECISION_MODEL = "sarvam-prism";
+const SPEECH_MODEL = "saaras:v4";
+const VOICE_MODEL = "bulbul:v4-flash";
+const VOICE = "shubh_enhi_companion";
 const TIMEOUT_MS = 15_000;
 const MAX_TOKENS = 400;
 const MAX_TOOL_TOKENS = 3000;
@@ -25,13 +29,13 @@ const choiceResponse = z.object({
   }),
 });
 
-async function post(path: string, body: object): Promise<unknown> {
+async function post(path: string, body: object | FormData): Promise<unknown> {
   const key = process.env.SARVAM_API_KEY;
   if (!key) throw new Error("SARVAM_API_KEY is not set");
   const response = await fetch(`${BASE_URL}${path}`, {
     method: "POST",
-    headers: { "api-subscription-key": key, "Content-Type": "application/json" },
-    body: JSON.stringify(body),
+    headers: { "api-subscription-key": key, ...(body instanceof FormData ? {} : { "Content-Type": "application/json" }) },
+    body: body instanceof FormData ? body : JSON.stringify(body),
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   if (!response.ok) {
@@ -42,7 +46,7 @@ async function post(path: string, body: object): Promise<unknown> {
 
 /** Writes a short reply in Bada Bhai's voice. */
 export async function chat(system: string, messages: ChatMessage[]): Promise<string> {
-  const data = chatResponse.parse(await post("/chat/completions", {
+  const data = chatResponse.parse(await post("/v2/chat/completions", {
     model: CHAT_MODEL,
     max_tokens: MAX_TOKENS,
     temperature: 0.4,
@@ -57,7 +61,7 @@ type Tool = { name: string; description: string; parameters: object };
 
 /** Forces one tool call and returns its arguments. Steadier on Sarvam 105B than JSON schema mode. */
 async function forceTool(model: string, system: string, messages: object[], tool: Tool): Promise<Record<string, unknown>> {
-  const data = chatResponse.parse(await post("/chat/completions", {
+  const data = chatResponse.parse(await post("/v2/chat/completions", {
     model,
     max_tokens: MAX_TOOL_TOKENS,
     temperature: 0,
@@ -82,11 +86,30 @@ export const readImage = (system: string, image: string, tool: Tool) =>
 
 /** Asks Prism to pick one option and returns its probability. */
 export async function decide(state: string, instructions: string, criteria: Record<string, string>) {
-  const data = choiceResponse.parse(await post("/systemone", {
+  const data = choiceResponse.parse(await post("/v2/systemone", {
     model: DECISION_MODEL,
     state,
     questions: { answer: { type: "choice", instructions, criteria } },
   }));
   const { choice, probabilities } = data.answers.answer;
   return { choice, confidence: probabilities[choice] ?? 0 };
+}
+
+/** Turns a short recording into text, keeping English words in English script. */
+export async function listen(recording: Blob): Promise<string> {
+  const form = new FormData();
+  form.set("file", recording, `voice.${recording.type.split("/")[1]}`);
+  form.set("model", SPEECH_MODEL);
+  form.set("mode", "codemix");
+  form.set("language_code", "unknown");
+  form.set("keyterms", JSON.stringify(KEYTERMS));
+  return z.object({ transcript: z.string() }).parse(await post("/speech-to-text", form)).transcript;
+}
+
+/** Speaks text and returns base64 MP3. Hindi words should already be in Devanagari. */
+export async function synthesize(text: string, language: "hi-IN" | "en-IN"): Promise<string> {
+  const data = await post("/text-to-speech", {
+    text, language_code: language, model: VOICE_MODEL, speaker: VOICE, output_audio_codec: "mp3",
+  });
+  return z.object({ audios: z.array(z.string()).min(1) }).parse(data).audios[0];
 }

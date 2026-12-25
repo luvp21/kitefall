@@ -1,15 +1,16 @@
 import "server-only";
 import { type Facts, type Question, mergeFacts, parseFacts } from "./facts";
-import { replyLanguage } from "./language";
+import { isHinglish, replyLanguage } from "./language";
 import { type Offer, betterValue, sameModelForLess } from "./offers";
-import { type ChatMessage, callTool, chat, decide } from "./sarvam";
+import { type ChatMessage, callTool, chat, decide, synthesize } from "./sarvam";
 import {
   type Decision, type Verdict, describeCase, onlyKnownPrices, rupees, verdictCriteria, verdictSchema,
 } from "./verdict";
 
 const EXTRACT_PROMPT = `You record purchase facts from a shopper's chat in Hindi, Hinglish or English.
 Write values in English. Read each answer together with the question before it.
-Call save_facts with only what the shopper stated. Omit every field they did not state. Never guess.`;
+Call save_facts with only what the shopper stated. Omit every field they did not state. Never guess.
+The words may come from speech recognition. Fix a brand or model that was clearly misheard: "वो 8 Airpods 141" is "boAt Airdopes 141".`;
 
 const FACTS_TOOL = {
   name: "save_facts",
@@ -87,4 +88,14 @@ export async function giveVerdict(messages: ChatMessage[], facts: Facts, offers:
   const nameNumbers = `${facts.product} ${sameForLess?.title} ${alternative?.title}`.match(/\d+/g)?.map(Number) ?? [];
   const isUsable = !line.includes("?") && onlyKnownPrices(line, [...knownPrices, ...nameNumbers]);
   return { verdict, confidence, sameForLess, alternative, line: isUsable ? line : fallbackLine(verdict, better) };
+}
+
+const SPOKEN_PROMPT = `Rewrite this Hinglish so Hindi words are in Devanagari script.
+Keep English words, brand names and numbers exactly as they are. Change nothing else. Output only the rewritten text.`;
+
+/** Speaks a reply. Hinglish is first put in Devanagari, which Bulbul pronounces better. */
+export async function speak(text: string): Promise<string> {
+  const isLatinHindi = isHinglish(text);
+  const spoken = isLatinHindi ? await chat(SPOKEN_PROMPT, [{ role: "user", content: text }]) : text;
+  return synthesize(spoken, isLatinHindi || /\p{Script=Devanagari}/u.test(text) ? "hi-IN" : "en-IN");
 }

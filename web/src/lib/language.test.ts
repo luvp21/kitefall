@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { replyLanguage } from "./language";
+import { isHinglish, replyLanguage } from "./language";
 
 const said = (...lines: string[]) => lines.map((content) => ({ role: "user", content }));
 
@@ -11,4 +11,9 @@ test("stays in Hinglish when one short answer has no Hindi words", () => {
 });
 test("keeps the shopper's own script", () => {
   expect(replyLanguage(said("मुझे जूते चाहिए"))).toContain("same language and script");
+});
+test("only Hindi written in Latin letters counts as Hinglish", () => {
+  expect(isHinglish("Thoda ruk jao, abhi jaldi nahi hai.")).toBe(true);
+  expect(isHinglish("Go ahead and buy it.")).toBe(false);
+  expect(isHinglish("थोड़ा रुक जाओ")).toBe(false);
 });
