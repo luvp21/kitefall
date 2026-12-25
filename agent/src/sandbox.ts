@@ -8,7 +8,7 @@ const MAX_CAPTURE = 200_000;
 const NODE_HOME = resolve(dirname(process.execPath), "..");
 
 export type Ran = { code: number | null; output: string; timedOut: boolean };
-type Options = { input?: string; args?: string[]; signal?: AbortSignal; timeLimitMs?: number; isPreview?: boolean; /** Locks the work folder, for an agent that may only look. */ isReadOnly?: boolean; onOutput?: (soFar: string) => void };
+type Options = { input?: string | Buffer; args?: string[]; signal?: AbortSignal; timeLimitMs?: number; isPreview?: boolean; /** Locks the work folder, for an agent that may only look. */ isReadOnly?: boolean; onOutput?: (soFar: string) => void };
 
 /** Where a command finds the work folder. Ubuntu's sandbox gives it a made-up place, while a Mac's can only use the real one. */
 export const workPath = (folder: string) => (isMac ? folder : "/work");

@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { type IncomingMessage, type ServerResponse, createServer } from "node:http";
 import { z } from "zod";
+import { MAX_FILE, MAX_FILES, attachedPath, readName, withFiles } from "./attached.ts";
 import { type Bridge, type Order, extensionId, handedTab } from "./handed-tab.ts";
 import { listen } from "./listen.ts";
 import type { Health } from "./machine.ts";
@@ -26,7 +27,7 @@ const TYPES: Record<string, string> = { js: "text/javascript", css: "text/css", 
 const PAGE_RULES = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://i.ytimg.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 const audioType = /^audio\/(webm|ogg|mp4|mpeg|wav)/;
 const TITLE_LENGTH = 48;
-const messageBody = z.object({ text: z.string().trim().min(1).max(8000), isSpoken: z.boolean().default(false), minutes: z.number().int().min(1).max(90).nullish(), tab: handedTab.nullish() });
+const messageBody = z.object({ text: z.string().trim().max(8000), files: z.array(z.string().regex(attachedPath)).max(MAX_FILES).default([]), isSpoken: z.boolean().default(false), minutes: z.number().int().min(1).max(90).nullish(), tab: handedTab.nullish() }).refine(({ text, files }) => text !== "" || files.length > 0);
 const panelBody = z.object({ panel: z.string().min(1).max(40) });
 const tabReply = z.object({ id: z.string(), value: z.unknown().optional(), problem: z.string().max(500).optional() });
 const wayBody = z.object({ id: z.uuid(), isKept: z.boolean() });
@@ -49,14 +50,21 @@ const brief = (list: readonly Task[]) => {
   return list.map((task) => ({ ...task, stepCount: task.steps.length, steps: isOver(task) ? [] : task.steps, helpers: isOver(task) && task.note.id !== latestNote ? null : task.helpers, bench: isOver(task) && task.note.id !== latestNote ? null : task.bench }));
 };
 
+const titleOf = (text: string) => (text.length > TITLE_LENGTH ? `${text.slice(0, TITLE_LENGTH)}…` : text);
+
 class BadRequest extends Error {}
 
-async function readBody(request: IncomingMessage): Promise<Buffer> {
+/** Headers can only hold plain letters, so names in other scripts come encoded. */
+function decodeName(header: string | string[] | undefined): string {
+  try { return decodeURIComponent(String(header ?? "")); } catch { return ""; }
+}
+
+async function readBody(request: IncomingMessage, most = MAX_BODY): Promise<Buffer> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of request) {
     size += chunk.length;
-    if (size > MAX_BODY) throw new BadRequest("That is too large");
+    if (size > most) throw new BadRequest("That is too large");
     chunks.push(chunk);
   }
   return Buffer.concat(chunks);
@@ -74,17 +82,17 @@ async function readJson<T>(request: IncomingMessage, schema: z.ZodType<T, unknow
 
 /** The names of the jobs found in a message: the ones that started, and the ones kept for later. */
 export type Given = { now: string[]; later: string[]; /** Jobs that were already going on and heard about a change. */ passedOn?: string[]; /** What the user wants from now on. */ noted?: string[]; /** Things Kitefall has no way to notice being opened. */ unseen?: string[]; isLift?: boolean };
-type Pair = { get: () => Tandem | null; start: (text: string, minutes: number) => Promise<Given>; again: () => void; break: () => void; stop: () => void };
+type Pair = { get: () => Tandem | null; start: (text: string, minutes: number, files: readonly string[]) => Promise<Given>; again: () => void; break: () => void; stop: () => void };
 type Lifter = { get: () => Lift | null; start: (taskId: string) => void; done: () => void; ask: () => void; answer: (text: string) => void; stop: () => void };
 type Bell = { get: () => Ring | null; answer: (heard: Heard) => Promise<boolean>; /** False if that isn't a phone number. */ saveNumber: (number: string) => Promise<boolean> };
 type Learned = { list: () => Promise<{ ways: readonly Way[]; knowHow: KnowHow[] }>; settle: (taskId: string, isKept: boolean) => Promise<boolean>; forgetWay: (id: string) => Promise<void>; forgetKnowHow: (name: string) => Promise<void> };
 type Options = {
-  give: (text: string, isSpoken: boolean) => Promise<Given>; later: { list: () => Upcoming[]; remove: (id: string) => void }; page: (id: string, number: number) => Promise<Buffer | null>;
+  give: (text: string, isSpoken: boolean, files: readonly string[]) => Promise<Given>; /** Keeps a file from the user, and returns where it is. */ attach: (name: string, data: Buffer) => Promise<string>; later: { list: () => Upcoming[]; remove: (id: string) => void }; page: (id: string, number: number) => Promise<Buffer | null>;
   moments: Pick<Moments, "sites" | "opened" | "meet">; port: number; tasks: Tasks; bridge: Bridge; machine: () => Promise<Health>; settings: { get: () => Settings; set: (update: Partial<Settings>) => Promise<Settings> }; mine: Details; tell: (id: string, text: string) => boolean; learned: Learned; ring: Bell; lift: Lifter; tandem: Pair; shot: (id: string) => Promise<Buffer | null>; showFile: (file: string) => Promise<boolean>; openList: (task: Task) => Promise<boolean>;
 };
 
 /** The control page. Only this laptop can open it, and only this page and our own extension can give orders. */
-export async function createControl({ give, later, page, moments, port, tasks, bridge, machine, settings, mine, tell: tellTask, learned, ring, lift, tandem, shot, showFile, openList }: Options) {
+export async function createControl({ give, attach, later, page, moments, port, tasks, bridge, machine, settings, mine, tell: tellTask, learned, ring, lift, tandem, shot, showFile, openList }: Options) {
   const extension = `chrome-extension://${await extensionId()}`;
   const panels = new Map<string, ServerResponse>();
   /** Chrome doesn't say who opens a live connection, so a panel first proves who it is and gets a ticket. */
@@ -95,13 +103,21 @@ export async function createControl({ give, later, page, moments, port, tasks, b
 
   const orders: Record<string, (request: IncomingMessage) => Promise<unknown>> = {
     "/api/tasks": async (request) => {
-      const { text, isSpoken, tab, minutes } = await readJson(request, messageBody);
+      const { text: said, files, isSpoken, tab, minutes } = await readJson(request, messageBody);
+      const text = withFiles(said, files);
       if (tab) {
         if (request.headers.origin !== extension) throw new BadRequest("Only the extension can hand over a tab");
-        return { added: tasks.add([{ title: text.length > TITLE_LENGTH ? `${text.slice(0, TITLE_LENGTH)}…` : text, details: text }], { said: text, tab, isSpoken }).length, later: [] };
+        return { added: tasks.add([{ title: titleOf(said || "Read what is attached"), details: text }], { said: text, tab, isSpoken }).length, later: [] };
       }
-      const { now, later: kept, passedOn = [], noted = [], unseen = [], isLift = false } = await (minutes ? tandem.start(text, minutes) : give(text, isSpoken));
+      const { now, later: kept, passedOn = [], noted = [], unseen = [], isLift = false } = await (minutes ? tandem.start(text, minutes, files) : give(text, isSpoken, files));
       return { added: now.length, later: kept, passedOn, noted, unseen, isLift };
+    },
+    // Only this kind of content makes a browser ask first, so no other website can put files here.
+    "/api/file": async (request) => {
+      if (request.headers["content-type"] !== "application/octet-stream") throw new BadRequest("Send a file");
+      const name = decodeName(request.headers["x-file-name"]);
+      if (!readName(name)) throw new BadRequest("Kitefall can take photos, PDFs, Office files and text.");
+      return { file: await attach(name, await readBody(request, MAX_FILE)) };
     },
     "/api/listen": async (request) => {
       const type = audioType.exec(request.headers["content-type"] ?? "")?.[0];

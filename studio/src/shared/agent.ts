@@ -16,12 +16,20 @@ export async function post<T>(path: string, body: unknown, type = "application/j
   if (!response.ok) throw new Error(data.error);
   return data as T;
 }
+/** Puts a file in the work folder. Returns where it is there. */
+export async function sendFile(file: File): Promise<string> {
+  const response = await fetch(`${BASE}/api/file`, { method: "POST", headers: { "Content-Type": "application/octet-stream", "X-File-Name": encodeURIComponent(file.name) }, body: file })
+    .catch(() => { throw new Error(OFFLINE); });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error);
+  return data.file;
+}
 /** What to tell the user after handing something over, or null if the board already shows it. */
 export function noteAfter(text: string, { added, later, passedOn, noted, unseen, isLift }: Given): string | null {
   if (isLift) return null;
   const notes = [noted.length > 0 && `From now on: ${noted.join(", ")}`, passedOn.length > 0 && `Passed on to: ${passedOn.join(", ")}`, later.length > 0 && `Saved for later: ${later.join(", ")}`, unseen.length > 0 && `Kitefall can’t notice when you open ${unseen.join(" or ")}. Give it a time or a website instead`].filter(Boolean);
   if (notes.length > 0) return notes.join(". ");
-  return added > 0 ? null : `No job in “${text}”. Say what you want done.`;
+  return added > 0 ? null : text ? `No job in “${text}”. Say what you want done.` : "Say what you want done with it.";
 }
 export const pageAddress = (id: string, number: number, at: number) => `${BASE}/api/page?id=${id}&n=${number}&at=${at}`;
 export async function loadTask(id: string): Promise<Task> {

@@ -2,6 +2,7 @@ import { Switch } from "@astryxdesign/core/Switch";
 import { LayoutGrid, Square } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { obey } from "../../../agent/extension/tab.js";
+import { useAttached } from "../shared/useAttached";
 import { Composer } from "../shared/Composer";
 import { CheckedLine, Helpers, Learned, PlanLine } from "../shared/Crew";
 import { RingCard } from "../shared/RingCard";
@@ -62,10 +63,13 @@ export function Panel({ windowId }: { windowId: number }) {
   const [note, setNote] = useState<string | null>(null);
   const act = (path: string, body: unknown) => void post(path, body).catch((cause: Error) => setNote(cause.message));
 
+  const attached = useAttached(setNote);
+
   async function give(text: string): Promise<boolean> {
     try {
-      const given = await post<Given>("/api/tasks", { text, tab: isHanded && tab ? { panel, ...tab } : null });
+      const given = await post<Given>("/api/tasks", { text, files: attached.files.flatMap(({ path }) => path ?? []), tab: isHanded && tab ? { panel, ...tab } : null });
       setNote(noteAfter(text, given));
+      if (given.added + given.later.length + given.passedOn.length > 0) attached.clear();
       return given.added + given.later.length + given.passedOn.length > 0;
     } catch (cause) {
       setNote((cause as Error).message);
@@ -110,7 +114,7 @@ export function Panel({ windowId }: { windowId: number }) {
           <Switch label="Work on this page" labelPosition="start" labelSpacing="spread" width="100%" value={isHanded} onChange={(isOn) => void hand(isOn)} isDisabled={!tab} description={tab ? new URL(tab.site).hostname : "Open a website to hand it over"} />
           {isHanded && <p>Kitefall can use this site as you, and sends its text to Sarvam. Keep this panel open.</p>}
         </div>
-        <Composer mic={mic} onTalk={() => void talk()} onGive={give} placeholder={isHanded ? "What should it do here?" : "Hand something over"} />
+        <Composer mic={mic} attached={attached} onTalk={() => void talk()} onGive={give} placeholder={isHanded ? "What should it do here?" : "Hand something over"} />
       </footer>
     </div>
   );

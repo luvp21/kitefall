@@ -1,3 +1,4 @@
+import { withFiles } from "./attached.ts";
 import { type Language, inWords, languageOf } from "./language.ts";
 import type { Ring } from "./ring.ts";
 import { writtenQuestion } from "./ring-words.ts";
@@ -60,13 +61,15 @@ type Options = {
   isHolding: () => boolean;
   line: Line; share: Share; tasks: () => Tasks; past: readonly Task[];
   shot: (id: string) => Promise<Buffer | null>; listen: (audio: Buffer, type: string) => Promise<string>;
-  give: (text: string, isSpoken: boolean) => Promise<Given>;
+  give: (text: string, isSpoken: boolean, files: readonly string[]) => Promise<Given>;
+  /** Keeps a photo or PDF in the work folder, and returns where it is. */
+  attach: (name: string, data: Buffer) => Promise<string>;
   /** Takes an answer to a reminder. Returns what to say back, or null if the message was about something else. */
   answerRing: (text: string) => Promise<string | null>;
 };
 
 /** Takes jobs from one phone over WhatsApp, and sends back results, pictures and questions. */
-export function createPhone({ isHolding, line, share, tasks, past, shot, listen, give, answerRing }: Options) {
+export function createPhone({ isHolding, line, share, tasks, past, shot, listen, give, attach, answerRing }: Options) {
   let told: ReadonlySet<string> = new Set(past.map(({ id }) => id));
   let asked: Asked | null = null;
   let alreadyAsked: readonly Question[] = [];
@@ -153,9 +156,12 @@ export function createPhone({ isHolding, line, share, tasks, past, shot, listen,
 
   async function handle(incoming: Incoming) {
     const voice = await incoming.voice();
-    const text = voice ? await listen(voice.audio, voice.type) : incoming.text;
-    if (!text) { await say(words("I couldn’t make that out. Write it, or send a voice note.", "Kuch samajh nahi aaya. Likh do ya voice note bhejo.")); return; }
-    noteLanguage(text);
+    const files: string[] = [];
+    // One after the other, so two photos in one message don't fight over a name.
+    for (const { name, data } of voice ? [] : await incoming.files()) files.push(await attach(name, data));
+    const text = withFiles(voice ? await listen(voice.audio, voice.type) : incoming.text, files);
+    if (!text) { await say(words("I couldn’t make that out. Write it, or send a voice note or a photo.", "Kuch samajh nahi aaya. Likh do, ya voice note ya photo bhejo.")); return; }
+    if (files.length === 0 || incoming.text) noteLanguage(incoming.text || text);
     if (STATUS.has(plain(text))) { await sendStatus(); return; }
     if (CANCEL.has(plain(text))) {
       const stopped = tasks().list().filter(({ id, note }) => note.from === "phone" && tasks().stop(id));
@@ -170,7 +176,7 @@ export function createPhone({ isHolding, line, share, tasks, past, shot, listen,
     if (takeAnswer(text, incoming.sentAt)) return;
     if (await takeTick(text)) return;
     if (readAnswer(text)) { await say(words("There is no open question right now.", "Abhi koi sawaal khula nahi hai.")); return; }
-    const { now, later, passedOn = [], noted = [], unseen = [] } = await give(text, Boolean(voice));
+    const { now, later, passedOn = [], noted = [], unseen = [] } = await give(text, Boolean(voice), files);
     const titles = [...now, ...later];
     const parts = [
       noted.length > 0 && `${words("From now on", "Aage se yaad rahega")}: ${noted.join(", ")}`,

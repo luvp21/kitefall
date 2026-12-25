@@ -25,6 +25,7 @@ export const QUESTIONS = [
   { ask: "Does it remember how I like things?", answer: "Say “from now on” and it does. It learns habits only from your own words, never from a website, and you can remove each one." },
   { ask: "Does it use my everyday Chrome?", answer: "Jobs run in a separate Chrome profile. Your own tabs are off limits until you hand one over from the side panel." },
   { ask: "Can it catch me when I drift off?", answer: "Yes. Say “when I next open YouTube, remind me about my assignment”. It asks at that moment, with a small first step ready." },
-  { ask: "What leaves my laptop?", answer: "Your voice, and the pages and files it reads, go to Sarvam to decide the next step. Your history stays with you." },
+  { ask: "Can it read a photo or a scan?", answer: "Yes, print and handwriting, in 22 Indian languages and English. Hand it a photo of a bill and it finds the amount and the last date." },
+  { ask: "What leaves my laptop?", answer: "Your voice, and the pages and files it reads, go to Sarvam to decide the next step. Sarvam keeps photos and scans for 45 days by default. Your history stays with you." },
   { ask: "Is it finished?", answer: "No, it’s an early version that you build from source. Check its answers before you rely on them." },
 ];

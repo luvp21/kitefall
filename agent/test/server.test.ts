@@ -17,8 +17,10 @@ const settings = { isVoiceOn: false, checkInAt: "", weekGoal: 0, treat: "" };
 const ringing = { language: "English" as const, id: "r1", title: "Mumma ko call", details: "", person: "Mumma", at: 0, mood: "asking" as const, isListening: false, number: null, message: "", round: 0, moment: null, moves: [], putOffDays: 0 };
 const tasks = createTasks(async (_, report) => { report.step("file", "Writing a.txt"); report.list([page]); return { isDone: true, summary: "ok", details: "", files: ["a.txt"] }; }, () => {});
 const reachedPlans: string[] = [];
+const given: [string, readonly string[]][] = [];
+const kept: [string, number][] = [];
 const control = await createControl({
-  give: async (text) => { tasks.add([{ title: text, details: text }], { said: text }); return { now: [text], later: [] }; }, later: { list: () => [], remove: () => {} }, page: async () => null,
+  give: async (text, _, files) => { given.push([text, files]); tasks.add([{ title: text, details: text }], { said: text }); return { now: [text], later: [] }; }, attach: async (name, data) => { kept.push([name, data.length]); return `Attached/${name}`; }, later: { list: () => [], remove: () => {} }, page: async () => null,
   settings: { get: () => settings, set: async (update) => ({ ...settings, ...update }) }, ring: { get: () => ringing, answer: async ({ kind }) => { answered.push(kind); return true; }, saveNumber: async (number) => number.length > 9 }, tandem: { get: () => null, start: async () => ({ now: [], later: [] }), again: () => {}, break: () => {}, stop: () => {} }, lift: { get: () => null, start: () => {}, done: () => {}, ask: () => {}, answer: () => {}, stop: () => {} }, mine: { list: () => [], set: async (list) => list, add: async (item) => [item] },
   tell: (task, text) => tasks.tell(task, text), learned: { list: async () => ({ ways: [], knowHow: [] }), settle: async (task, isKept) => { settled.push([task, isKept]); return true; }, forgetWay: async (way) => { forgotten.push(way); }, forgetKnowHow: async (name) => { forgotten.push(name); } },
   moments: { meet: () => {}, sites: () => [{ id: "plan", site: "youtube.com" }], opened: (plan) => { reachedPlans.push(plan); return true; } }, port: PORT, tasks, bridge: createBridge(() => false), machine: async () => ({ cpu: 1, memoryGb: 1, totalGb: 2, cores: 2, canRunCommands: true, system: "ubuntu" as const }),
@@ -118,4 +120,17 @@ test("only the extension hears which sites are waited for, or says that one was 
   assert.deepEqual(await (await post("/api/sites", {}, { Origin })).json(), [{ id: "plan", site: "youtube.com" }]);
   assert.equal((await post("/api/opened", { id: "plan" }, { Origin })).status, 200);
   assert.deepEqual(reachedPlans, ["plan"]);
+});
+
+test("takes a file from the board, and hands it to the job", async () => {
+  const send = (name: string, headers: Record<string, string> = {}, body = "abc") => fetch(`${base}/api/file`, { method: "POST", headers: { "Content-Type": "application/octet-stream", "X-File-Name": encodeURIComponent(name), ...headers }, body });
+  assert.deepEqual(await (await send("बिल.pdf")).json(), { file: "Attached/बिल.pdf" });
+  assert.deepEqual(kept.at(-1), ["बिल.pdf", 3]);
+  assert.equal((await send("run.sh")).status, 400);
+  assert.equal((await send("bill.pdf", { "Content-Type": "text/plain" })).status, 400, "a page elsewhere could send this without being asked");
+  assert.equal((await send("bill.pdf", { Origin: "https://evil.example" })).status, 403);
+  await post("/api/tasks", { text: "", files: ["Attached/बिल.pdf"] });
+  assert.deepEqual(given.at(-1)?.[1], ["Attached/बिल.pdf"]);
+  assert.match(given.at(-1)?.[0] ?? "", /^Read this/);
+  for (const body of [{ text: "" }, { text: "read", files: ["../.env"] }, { text: "read", files: ["Attached/../.env"] }]) assert.equal((await post("/api/tasks", body)).status, 400);
 });

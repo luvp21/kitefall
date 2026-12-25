@@ -5,6 +5,7 @@ import { HELPERS_TOOL, type Helper, readBriefs, sendHelpers, tellLead } from "./
 import { KEEP_PRIVATE, type Library, createLookups, siteOf } from "./crew/lookups.ts";
 import { PLAN_TOOL, type Plan, allDone, movedTo, readPlan, withPlanStep } from "./crew/plan.ts";
 import { type Closed, heardNow, takeTurns } from "./crew/turns.ts";
+import { SCRIPTS, WRITING, type Writing } from "./document-ai.ts";
 import { deletesFiles, describeDelete, isOwnCleanup, isPrivateField, isPublicUrl, needsYes } from "./gate.ts";
 import { readVideo, writeTranscript } from "./lecture.ts";
 import { type Listed, createLinks } from "./links.ts";
@@ -13,6 +14,7 @@ import type { PluginTool } from "./plugins.ts";
 import { MAX_PAGES, canPreview, makePreview } from "./preview.ts";
 import { type Details, canKeep, carriesDetails } from "./details.ts";
 import { type Did, type Lesson, isKeepable } from "./know-how.ts";
+import { readDocument } from "./read-document.ts";
 import type { Move, nextMove } from "./sarvam.ts";
 import { inPlainPlaces, readText, run, workPath, writeFile } from "./sandbox.ts";
 import type { Surface } from "./surface.ts";
@@ -150,7 +152,8 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
     written = [...written, nameOf(path)];
     if (before === null) ownFiles = new Set([...ownFiles, nameOf(path).replace(/^\.\//, "")]);
     const change = describeChange(name, before, after);
-    if (change) report.show({ change });
+    // A photo that was read makes room for what is written from it.
+    if (change) report.show({ change, ...(isShown ? {} : { pages: null }) });
     return "Written.";
   }
 
@@ -257,6 +260,17 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
       const { file, text: said } = await writeTranscript(folder, words(path), { signal, onProgress });
       report.show({ output: lastLines(said) });
       return `Saved as ${file}:\n${said}`;
+    },
+    async read_document({ path, language: script, writing, is_every_page: isEveryPage }) {
+      const name = short(nameOf(words(path)), 50);
+      step("file", `Reading ${name}`);
+      // The user sees the page that is being read. If it can't be drawn, it can still be read.
+      if (canPreview(words(path))) await makePreview(folder, words(path), signal).then(async (pages) => { await savePages(pages); report.show({ pages: { count: pages.length, at: Date.now() } }); }, (cause) => console.warn("The document could not be shown:", cause.message));
+      const { file, text: read, sent } = await readDocument(folder, words(path), {
+        signal, script: SCRIPTS[words(script)] ?? SCRIPTS.English, writing: WRITING.find((kind) => kind === writing) ?? ("printed" satisfies Writing), isEveryPage: isEveryPage === true,
+        onSending: (pages) => step("file", `Sarvam is looking at ${pages === 1 ? "the page" : `${pages} pages`}`),
+      });
+      return `Saved as ${file}. ${sent > 0 ? "Read from a picture, so unclear words may be guesses." : "This is the file's own text, so nothing had to be guessed."}\n${read}`;
     },
     async read_video({ url }) {
       const id = videoId(words(url));

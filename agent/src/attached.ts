@@ -1,0 +1,51 @@
+import { run } from "./sandbox.ts";
+
+const FOLDER = "Attached";
+export const MAX_FILE = 25_000_000;
+export const MAX_FILES = 5;
+const MAX_NAME = 80;
+const MAX_COPIES = 99;
+const TAKEN = 17;
+/** Pictures, documents and tables. Nothing that could be run. */
+const KINDS = ["jpg", "jpeg", "png", "webp", "tif", "tiff", "bmp", "gif", "pdf", "docx", "xlsx", "pptx", "odt", "ods", "odp", "csv", "txt", "md"];
+/** Exactly what `keepAttached` gives back, so nobody can point a job at another place. */
+export const attachedPath = /^Attached\/[^/\0\r\n]{1,120}$/;
+
+/** A plain name with a kind that is allowed, or null. */
+export function readName(name: string): { stem: string; kind: string } | null {
+  const last = name.normalize("NFKC").split(/[\\/]/).at(-1) ?? "";
+  const kind = /\.([a-z]+)$/i.exec(last)?.[1].toLowerCase() ?? "";
+  if (!KINDS.includes(kind)) return null;
+  const stem = last.slice(0, -kind.length - 1).replace(/[^\p{L}\p{M}\p{N} _()-]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, MAX_NAME).trim();
+  return { stem: stem || "File", kind };
+}
+
+/** Puts a file from the user in the work folder, without ever replacing another one. Returns where it is. */
+export async function keepAttached(folder: string, name: string, data: Buffer): Promise<string> {
+  const known = readName(name);
+  if (!known) throw new Error("Kitefall can take photos, PDFs, Office files and text");
+  if (data.length === 0) throw new Error("That file is empty");
+  for (let copy = 1; copy <= MAX_COPIES; copy++) {
+    const path = `${FOLDER}/${known.stem}${copy > 1 ? ` ${copy}` : ""}.${known.kind}`;
+    // Written from inside the sandbox, so a link planted in the folder can't lead outside it.
+    const { code } = await run(folder, `mkdir -p ${FOLDER} && { [ -e "$1" ] && exit ${TAKEN}; set -C; cat > "$1"; }`, { input: data, args: [path] });
+    if (code === 0) return path;
+    if (code !== TAKEN) throw new Error("The file could not be saved. Files need the sandbox, see the README");
+  }
+  throw new Error("There are too many files with that name already");
+}
+
+const WHERE = "Attached, in the work folder:";
+/** The user's message together with what they attached to it. */
+export const withFiles = (text: string, files: readonly string[]) => (files.length === 0 ? text : `${text || "Read this, tell me what it says and do what it needs."}\n${WHERE} ${files.join(", ")}`);
+/** Files without a word are one job, so there is nothing to split. Null if the user did say something. */
+export function onlyFiles(text: string, files: readonly string[]): { title: string; details: string } | null {
+  if (files.length === 0 || text !== withFiles("", files)) return null;
+  const [name] = files.map((file) => file.slice(FOLDER.length + 1).replace(/\.[^.]+$/, ""));
+  return { title: `See what “${name}” needs`, details: text };
+}
+/** Makes sure that every job knows about the files, whatever the model wrote down. */
+export const carryFiles = (details: string, files: readonly string[]) => {
+  const missing = files.filter((file) => !details.includes(file));
+  return missing.length === 0 ? details : `${details}\n${WHERE} ${missing.join(", ")}`;
+};

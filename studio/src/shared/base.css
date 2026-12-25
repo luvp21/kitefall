@@ -23,11 +23,21 @@ button, input, textarea { font: inherit; color: inherit; }
 .composer[data-tools="true"] { flex-direction: column; align-items: stretch; }
 .composer .bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .composer:not([data-tools="true"]) .bar { flex: none; }
+.composer:not([data-tools="true"])[data-files="true"] { flex-wrap: wrap; }
+.composer[data-over="true"] { outline: 2px solid var(--ink); outline-offset: -2px; }
+.composer .ways { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+/* No width of its own, so a long file name can never make the box wider. */
+.attached { display: flex; flex: none; flex-wrap: wrap; gap: 4px; box-sizing: border-box; width: 0; min-width: 100%; margin: 0; padding: 2px 2px 4px; list-style: none; }
+.attached li { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; height: 36px; padding: 0 4px 0 12px; border-radius: 10px; background: var(--well); color: var(--ink); transition: opacity var(--quick); }
+.attached li[data-sending="true"] { opacity: .55; }
+.attached li > svg { flex: none; color: var(--ink-2); }
+.attached li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .round { display: grid; place-items: center; flex: none; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--ink); cursor: pointer; transition: background-color var(--quick), color var(--quick), transform var(--quick) var(--ease); }
 .round:hover { background: var(--hover); }
 .round:active { transform: scale(.97); }
 .round.solid { background: var(--ink); color: var(--page); }
 .round.solid:hover { background: var(--ink-hover); }
+.round.quiet { color: var(--ink-2); }
 .round:disabled { background: var(--well); color: var(--ink-3); cursor: default; }
 .round.small { position: relative; width: 28px; height: 28px; border-radius: 8px; color: var(--ink-2); }
 .round.small::after { content: ""; position: absolute; inset: -8px; }

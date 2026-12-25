@@ -6,6 +6,8 @@ const SANDBOX = "+14155238886";
 const SEND_GAP_MS = 3100;
 const MAX_BODY = 1500;
 const MAX_VOICE_BYTES = 8_000_000;
+/** What can come with a message, and what it is called here, as WhatsApp gives no name. */
+const FILE_NAMES: Record<string, string> = { "image/jpeg": "Photo from my phone.jpg", "image/png": "Picture from my phone.png", "image/webp": "Picture from my phone.webp", "application/pdf": "Document from my phone.pdf" };
 
 const message = z.object({
   sid: z.string(), body: z.string().nullable(), from: z.string(), direction: z.string(), num_media: z.string().nullable(),
@@ -13,7 +15,7 @@ const message = z.object({
 });
 const mediaList = z.object({ media_list: z.array(z.object({ sid: z.string(), content_type: z.string() })) });
 
-export type Incoming = { text: string; sentAt: number; voice: () => Promise<{ audio: Buffer; type: string } | null> };
+export type Incoming = { text: string; sentAt: number; voice: () => Promise<{ audio: Buffer; type: string } | null>; /** Photos and PDFs that came with it. */ files: () => Promise<{ name: string; data: Buffer }[]> };
 export type Line = { poll: () => Promise<Incoming[]>; send: (text: string, mediaUrl?: string) => Promise<void> };
 type Account = { sid: string; token: string; own: string; from?: string };
 
@@ -41,13 +43,20 @@ export function openLine({ sid, token, own, from = SANDBOX }: Account): Line {
     return response;
   }
 
+  const mediaOf = async (messageSid: string) => mediaList.parse(await (await ask(`/Messages/${messageSid}/Media.json`)).json()).media_list;
+  const load = async (messageSid: string, sid: string) => Buffer.from(await (await ask(`/Messages/${messageSid}/Media/${sid}`)).arrayBuffer());
   async function voiceOf(messageSid: string) {
-    const { media_list: media } = mediaList.parse(await (await ask(`/Messages/${messageSid}/Media.json`)).json());
+    const media = await mediaOf(messageSid);
     const recording = media.find(({ content_type: type }) => type.startsWith("audio/"));
     if (!recording) return null;
-    const audio = Buffer.from(await (await ask(`/Messages/${messageSid}/Media/${recording.sid}`)).arrayBuffer());
+    const audio = await load(messageSid, recording.sid);
     if (audio.length > MAX_VOICE_BYTES) throw new Error("That voice note is too long");
     return { audio, type: recording.content_type.split(";")[0] };
+  }
+
+  async function filesOf(messageSid: string) {
+    const known = (await mediaOf(messageSid)).flatMap(({ sid: file, content_type: type }) => { const name = FILE_NAMES[type.split(";")[0]]; return name ? [{ file, name }] : []; });
+    return Promise.all(known.map(async ({ file, name }) => ({ name, data: await load(messageSid, file) })));
   }
 
   async function post(text: string, mediaUrl?: string) {
@@ -65,7 +74,7 @@ export function openLine({ sid, token, own, from = SANDBOX }: Account): Line {
       if (!old) return [];
       return messages.filter((item) => !old.has(item.sid) && item.direction === "inbound" && item.from === phone).reverse().map((item) => ({
         text: item.body?.trim() ?? "", sentAt: Date.parse(item.date_sent ?? item.date_created),
-        voice: async () => (Number(item.num_media) > 0 ? voiceOf(item.sid) : null),
+        voice: async () => (Number(item.num_media) > 0 ? voiceOf(item.sid) : null), files: async () => (Number(item.num_media) > 0 ? filesOf(item.sid) : []),
       }));
     },
     send(text, mediaUrl) {

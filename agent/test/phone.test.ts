@@ -11,13 +11,13 @@ test("a WhatsApp reply answers the reminder that is open, and anything else is a
   const sent: string[] = [];
   const given: string[] = [];
   let inbox: Incoming[] = [];
-  const write = (text: string, sentAt = Date.now()): Incoming => ({ text, sentAt, voice: async () => null });
+  const write = (text: string, sentAt = Date.now()): Incoming => ({ text, sentAt, voice: async () => null, files: async () => [] });
   const tasks = createTasks(async () => ({ isDone: true, summary: "", details: "", files: [] }), () => {});
   const phone = createPhone({
     isHolding: () => false, tasks: () => tasks, past: [], shot: async () => null, listen: async () => "", share: { put: () => null, stop: () => {} },
     line: { poll: async () => { const now = inbox; inbox = []; return now; }, send: async (text) => { sent.push(text); } },
     give: async (text) => { given.push(text); return { now: [text], later: [] }; },
-    answerRing: async (text) => { if (text !== "call") return null; phone.unring(); return "number"; },
+    attach: async (name) => `Attached/${name}`, answerRing: async (text) => { if (text !== "call") return null; phone.unring(); return "number"; },
   });
   phone.ring(ring);
   assert.match(sent[0], /Call Mumma now, or send a message instead\?\*\n.*\*message\*/);
@@ -30,4 +30,22 @@ test("a WhatsApp reply answers the reminder that is open, and anything else is a
   assert.equal(sent.filter((text) => text === "number").length, 1);
   assert.match(sent.join("\n"), /Okay, the laptop is on it/);
   assert.match(sent.join("\n"), /Theek hai, laptop sambhal lega/, "a Hinglish message gets a Hinglish reply");
+});
+
+test("a photo from the phone becomes a job, with or without words", async () => {
+  const given: [string, readonly string[]][] = [];
+  const photo = (text: string): Incoming => ({ text, sentAt: Date.now(), voice: async () => null, files: async () => [{ name: "Photo.jpg", data: Buffer.from("x") }] });
+  let inbox = [photo("yes"), photo("")];
+  const tasks = createTasks(async () => ({ isDone: true, summary: "", details: "", files: [] }), () => {});
+  const phone = createPhone({
+    isHolding: () => false, tasks: () => tasks, past: [], shot: async () => null, listen: async () => "", share: { put: () => null, stop: () => {} }, answerRing: async () => null,
+    line: { poll: async () => { const now = inbox; inbox = []; return now; }, send: async () => {} },
+    give: async (text, _, files) => { given.push([text, files]); return { now: [text], later: [] }; }, attach: async (name) => `Attached/${name}`,
+  });
+  phone.start();
+  await new Promise((done) => setTimeout(done, 100));
+  phone.stop();
+  assert.deepEqual(given.map(([, files]) => files), [["Attached/Photo.jpg"], ["Attached/Photo.jpg"]]);
+  assert.match(given[0][0], /^yes\n.*Attached\/Photo\.jpg$/);
+  assert.match(given[1][0], /^Read this/);
 });

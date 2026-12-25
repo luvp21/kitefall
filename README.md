@@ -16,6 +16,9 @@ question for the break.
 Everything you put off hangs over you as a kite, and finishing it cuts the string. There are no points or streaks to lose, and
 [the reasons are in the research](docs/why-kites.md).
 
+A bill, a form or a page of handwritten notes? Drop in a photo. Kitefall reads it, checks that the amounts add up and leaves you one step,
+such as what to pay and by when.
+
 "When I next open YouTube, remind me about my assignment." It notices the moment, and has the first small step ready. Which sites you
 open never leaves Chrome.
 

@@ -2,7 +2,7 @@
 name: study-notes
 description: Turn a lecture, video, recording, PDF or chapter into notes to study from, with questions to test yourself.
 ---
-1. Get the text. For a YouTube link use read_video. For a local recording use transcribe. For a PDF or Office file run `markitdown FILE`.
+1. Get the text. For a YouTube link use read_video. For a local recording use transcribe. For a PDF, or a photo or scan of notes, use read_document. For an Office file run `markitdown FILE`.
 2. Read all of it before writing. If the end says there is more in a file, read the rest with commands.
 3. Write the notes with python-docx (script in .scripts in the work folder) as a .docx in the work folder, in the language you were told to write in, keeping technical terms in English:
    - The whole thing in 3 lines

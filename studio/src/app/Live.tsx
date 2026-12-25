@@ -1,5 +1,6 @@
 import { Volume2 } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useAttached } from "../shared/useAttached";
 import { Composer } from "../shared/Composer";
 import { State } from "../shared/parts";
 import { noteAfter, post } from "../shared/agent";
@@ -66,10 +67,13 @@ export function Live({ tasks, later, said, lift, tandem, say, act, onOpen, onAll
   const latest = useRef({ shown, isFocus });
   useLayoutEffect(() => { latest.current = { shown, isFocus }; });
 
+  const attached = useAttached(say);
+
   async function give(text: string): Promise<boolean> {
     try {
-      const given = await post<Given>("/api/tasks", { text, minutes });
+      const given = await post<Given>("/api/tasks", { text, minutes, files: attached.files.flatMap(({ path }) => path ?? []) });
       setMinutes(null);
+      if (given.added + given.later.length + given.passedOn.length > 0) attached.clear();
       say(noteAfter(text, given));
       return given.isLift || given.added + given.later.length + given.passedOn.length > 0;
     } catch (cause) {
@@ -98,7 +102,7 @@ export function Live({ tasks, later, said, lift, tandem, say, act, onOpen, onAll
         {lift && <LiftCard key={lift.startedAt} lift={lift} act={act} />}
         {said && !lift && <p className="said" role="status" lang={/\p{Script=Devanagari}/u.test(said) ? "hi" : undefined} key={said}><Volume2 size={18} strokeWidth={1.5} aria-hidden="true" />{said}</p>}
         {queued.length > 0 && <p className="queue"><State status="queued" /> {queued.map(({ title }) => title).join(", ")}</p>}
-        {!(isFocus && lift) && <Composer mic={mic} onTalk={talk} onGive={give} placeholder={minutes ? "Say the whole pile. Kitefall takes the boring ones" : isHome ? "Say it all at once" : "Hand over something else"} hasAutoFocus={isHome} tools={tandem || lift ? undefined : <TogetherSwitch minutes={minutes} onChange={setMinutes} />} />}
+        {!(isFocus && lift) && <Composer mic={mic} attached={attached} onTalk={talk} onGive={give} placeholder={minutes ? "Say the whole pile. Kitefall takes the boring ones" : isHome ? "Say it all at once" : "Hand over something else"} hasAutoFocus={isHome} tools={tandem || lift ? undefined : <TogetherSwitch minutes={minutes} onChange={setMinutes} />} />}
       </div>
       {isHome && <Pile tasks={tasks} later={later} startedId={lift?.taskId} act={act} onOpen={onOpen} onAll={onAll} />}
     </main>

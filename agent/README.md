@@ -60,6 +60,20 @@ npm run tools
 - `Alt` is the `Option` key.
 - Chrome windows are placed for a 1440 × 860 screen. For another size, add `KITEFALL_SCREEN=1728x1080` to `.env`.
 
+### Hand it a photo, a scan or a file
+
+Attach it with the paper clip, paste it, or drop it on the message box, on the board or in the side panel. On WhatsApp, send a photo
+or a PDF. Say what should happen with it, or send it without a word: a photo of a bill comes back with the amount, the last date and
+one step left for you.
+
+- Sarvam's Document AI reads print and handwriting in 22 Indian languages and English. A PDF that already has text is read on your
+  laptop, and only its scanned pages are sent.
+- It guesses words it can't make out. Kitefall checks that amounts add up, but look at the paper before you pay or sign.
+- Up to 5 files of 25 MB each, and the first 60 pages of a PDF. They are kept in the `Attached` folder inside your work folder.
+- Reading costs ₹0.50 a page from your Sarvam credits.
+
+This needs the sandbox and the document tools from above.
+
 ### Teach it something new
 
 - **Skills:** put a folder with a `SKILL.md` in `~/.kitefall/skills`. It is the open [Agent Skills](https://agentskills.io) format, so
@@ -225,6 +239,7 @@ Files go in `~/Kitefall`. To use another folder, set `KITEFALL_FOLDER`. Run `npm
 
 - **Saaras** turns voice notes, lectures and other recordings into text.
 - **Sarvam 105B** puts results into words, understands your answers to reminders, and cuts a job into tiny moves.
+- **Document AI** reads photos, scans and handwriting.
 - **Bulbul** says them out loud, on the laptop or as a WhatsApp voice reply, with its own voice for each language.
 - **Token Factory** (`deepseekv4.1-flash-1214`) splits a message into jobs, does them one tool call at a time, and runs the helpers and the checker.
 
@@ -247,6 +262,9 @@ Files go in `~/Kitefall`. To use another folder, set `KITEFALL_FOLDER`. Run `npm
   can't leave that website or use any other tab.
 - **Your browsing stays in Chrome.** For "when I open YouTube", the extension compares addresses by itself. Kitefall only hears
   which of your plans came up, never which page you opened.
+- **Photos and scanned pages go to Sarvam** to be read, without their file name and without the place a photo was taken. Sarvam
+  [keeps documents for 45 days](https://docs.sarvam.ai/doc-ai/resources/data-retention) by default, and Kitefall has no way to delete them sooner.
+  Don't hand over a page you wouldn't want kept there.
 - **Your history stays here.** Tasks, their steps and the last picture of each window are kept in `~/.kitefall/history`, readable
   only by you. Delete any of them from the Tasks page.
 - **WhatsApp works for one number only.** Your laptop asks Twilio for new messages, so nobody can send it any directly. Only a
