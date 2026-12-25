@@ -44,3 +44,6 @@ jobs:
           kill %1; sleep 2; cat agent.log
           grep -q "Kitefall is ready" agent.log
           ! grep -q "sandbox did not start" agent.log
+      - name: See what LibreOffice needs
+        if: always()
+        run: node ../.github/office-check.ts

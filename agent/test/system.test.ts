@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -61,6 +62,23 @@ test("a Mac command can't reach the keychain, the clipboard, other apps or the i
   for (const command of banned) {
     const { code, output } = await run(folder, `${command}`, { timeLimitMs: 15_000 });
     assert.notEqual(code, 0, `${command} worked: ${output.slice(0, 200)}`);
+  }
+});
+
+test("a Mac command can't start anything outside the sandbox", { skip: !isMac }, async () => {
+  const escaped = join(homedir(), `kitefall-escaped-${process.pid}`);
+  const submit = (tool: string, label: string) => `${tool} submit -l ${label} -- /usr/bin/touch ${escaped}`;
+  try {
+    await run(folder, submit("launchctl", "kitefall.test.a"));
+    // A copy has another path, so only the sandbox itself can stop it.
+    await run(folder, `cp /bin/launchctl ./copied && ${submit("./copied", "kitefall.test.b")}`);
+    await run(folder, `cp /usr/bin/open ./opener && ./opener -a Calculator`);
+    await new Promise((done) => setTimeout(done, 3000));
+    await assert.rejects(readFile(escaped), { code: "ENOENT" });
+    assert.equal(spawnSync("/usr/bin/pgrep", ["-x", "Calculator"]).status, 1, "Calculator was opened");
+  } finally {
+    for (const label of ["kitefall.test.a", "kitefall.test.b"]) spawnSync("/bin/launchctl", ["remove", label]);
+    await rm(escaped, { force: true });
   }
 });
 

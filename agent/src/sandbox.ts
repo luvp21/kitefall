@@ -8,7 +8,7 @@ const MAX_CAPTURE = 200_000;
 const NODE_HOME = resolve(dirname(process.execPath), "..");
 
 export type Ran = { code: number | null; output: string; timedOut: boolean };
-type Options = { input?: string; args?: string[]; signal?: AbortSignal; timeLimitMs?: number; onOutput?: (soFar: string) => void };
+type Options = { input?: string; args?: string[]; signal?: AbortSignal; timeLimitMs?: number; /** For Kitefall's own LibreOffice command only. */ isOffice?: boolean; onOutput?: (soFar: string) => void };
 
 /** Where a command finds the work folder. Ubuntu's sandbox gives it a made-up place, while a Mac's can only use the real one. */
 export const workPath = (folder: string) => (isMac ? folder : "/work");
@@ -16,8 +16,8 @@ export const workPath = (folder: string) => (isMac ? folder : "/work");
 export const inPlainPlaces = (folder: string, text: string) => (isMac ? text.replaceAll(folder, "/work").replace(/\$TMPDIR\b|\$\{TMPDIR\}/g, "/tmp") : text);
 
 /** Runs a command that can use system programs and the work folder, and nothing else on this laptop or the internet. */
-export async function run(folder: string, command: string, { input = "", args = [], signal, timeLimitMs = TIME_LIMIT_MS, onOutput }: Options = {}): Promise<Ran> {
-  const { child, stop, clean } = await (isMac ? startOnMac : startOnLinux)(folder, NODE_HOME, command, args);
+export async function run(folder: string, command: string, { input = "", args = [], signal, timeLimitMs = TIME_LIMIT_MS, isOffice = false, onOutput }: Options = {}): Promise<Ran> {
+  const { child, stop, clean } = isMac ? await startOnMac(folder, NODE_HOME, command, args, isOffice) : startOnLinux(folder, NODE_HOME, command, args);
   try {
     return await new Promise((done, fail) => {
       let output = "";
