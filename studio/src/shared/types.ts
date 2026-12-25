@@ -1,5 +1,7 @@
 export type StepKind = "search" | "web" | "press" | "type" | "command" | "file" | "skill" | "plugin";
-export type Later = { id: string; title: string; details: string; isOnce: boolean; next: number | null };
+export type Later = { id: string; title: string; details: string; isOnce: boolean; next: number | null; reminder: { person: string } | null };
+/** A reminder that is due, and what is ready for it. */
+export type Ring = { id: string; title: string; person: string; at: number; mood: "asking" | "calling" | "writing" | "message" | "checking"; isListening: boolean; number: string | null; message: string };
 export type Given = { added: number; later: string[]; isLift: boolean };
 /** The user and Kitefall working side by side. Questions wait for the break. */
 export type Tandem = { phase: "focus" | "break" | "over"; minutes: number; startedAt: number; endsAt: number; yours: { taskId: string; title: string } | null };

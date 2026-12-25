@@ -2,7 +2,7 @@ import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/Segme
 import { Table, pixel, proportional } from "@astryxdesign/core/Table";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { Settle } from "@lucasmarkes/hairline/react";
-import { X } from "lucide-react";
+import { Bell, X } from "lucide-react";
 import { useMemo } from "react";
 import { useNow } from "../shared/agent";
 import { YourStep } from "../shared/YourStep";
@@ -59,7 +59,7 @@ export function Tasks({ tasks, later, place, act }: { tasks: Task[]; later: Late
       {later.length > 0 && (
         <section className="now"><h2>Later</h2><ul>{later.map((item) => (
           <li key={item.id}><div className="row">
-            <span className="name">{item.title}</span><span className="muted name">{item.details}</span>
+            <span className="name">{item.reminder && <Bell size={14} strokeWidth={1.75} role="img" aria-label="Reminder" />} {item.title}</span><span className="muted name">{item.details}</span>
             <span className="time num">{item.next ? comingUp(item.next) : ""}{!item.isOnce && ", repeats"}<button className="round small" type="button" onClick={() => void act("/api/not-later", { id: item.id })} aria-label={`Don’t do “${item.title}” later`} title="Remove"><X size={14} strokeWidth={1.75} /></button></span>
           </div></li>
         ))}</ul></section>

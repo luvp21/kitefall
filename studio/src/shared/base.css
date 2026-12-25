@@ -114,3 +114,26 @@ button, input, textarea { font: inherit; color: inherit; }
 .state .spin { animation: turn 1.1s linear infinite; }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
+
+/* A reminder that is due. It drops in over whatever is on the screen. */
+.ring { position: fixed; z-index: 30; top: 72px; left: 50%; display: grid; grid-template-columns: 148px minmax(0, 1fr); width: min(620px, calc(100vw - 32px)); border-radius: 24px; background: #fff; box-shadow: 0 0 0 1px rgb(21 33 46 / .07), 0 24px 64px -12px rgb(21 33 46 / .38); transform: translateX(-50%); animation: ring-in var(--slow) var(--ease); }
+.ring .side { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 148px; border-radius: 24px 0 0 24px; background: linear-gradient(#a9cde8, #e4eff6); text-align: center; }
+.ring .side svg:not(.code) { transform-origin: 50% 10%; animation: ring-bell 2.4s ease-in-out infinite; }
+.ring .side b { font: 500 32px/38px var(--head); letter-spacing: -.02em; }
+.ring .side span { color: #33475a; }
+.ring .code { width: 124px; height: 124px; border-radius: 10px; background: #fff; fill: var(--ink); }
+.ring .words { position: relative; min-width: 0; padding: 18px 20px; }
+.ring h2 { margin-right: 36px; font-size: 21px; line-height: 27px; overflow-wrap: anywhere; }
+.ring .words > p { margin-top: 4px; color: var(--ink-2); overflow-wrap: anywhere; }
+.ring .words a:not(.btn) { color: var(--ink); white-space: nowrap; }
+.ring .words > .hears { display: flex; align-items: center; gap: 6px; color: #8f2b0c; font-weight: 500; }
+.ring .buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.ring .btn { text-decoration: none; }
+.ring form { display: flex; gap: 8px; margin-top: 12px; }
+.ring input, .ring textarea { box-sizing: border-box; flex: 1; width: 100%; min-width: 0; min-height: 36px; padding: 7px 12px; border: 1px solid var(--line-2); border-radius: 18px; background: #fff; }
+.ring textarea { display: block; margin-top: 10px; border-radius: 12px; resize: none; field-sizing: content; }
+.ring .words > .round { position: absolute; top: 10px; right: 10px; }
+@keyframes ring-in { from { opacity: 0; transform: translate(-50%, -28px); } }
+@keyframes ring-bell { 0%, 30%, 100% { transform: rotate(0); } 6%, 18% { transform: rotate(13deg); } 12%, 24% { transform: rotate(-13deg); } }
+@media (max-width: 30rem) { .ring { grid-template-columns: minmax(0, 1fr); } .ring .side { min-height: 84px; padding-block: 12px; border-radius: 24px 24px 0 0; } }
+@media (prefers-reduced-motion: reduce) { .ring, .ring .side svg { animation: none !important; } }

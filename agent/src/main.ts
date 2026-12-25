@@ -18,7 +18,10 @@ import { cut, help, readStuck } from "./lift-words.ts";
 import { createLift } from "./lift.ts";
 import { hearAnswer, idleMs } from "./room.ts";
 import { openPlugins } from "./plugins.ts";
-import { openRoutines, readWhen } from "./routines.ts";
+import { popUp } from "./popup.ts";
+import { type Ring, SNOOZE_MINUTES, createRinger } from "./ring.ts";
+import { type Heard, KINDS, findNumber, numberLabel, readNumber, spokenQuestion, understand, writeMessage, writtenQuestion } from "./ring-words.ts";
+import { openRoutines, readReminderWhen, readWhen } from "./routines.ts";
 import { openSettings } from "./settings.ts";
 import { CHROME, OPEN_FOLDER, SYSTEM, isMac } from "./system.ts";
 import { watchSettled } from "./settle.ts";
@@ -80,7 +83,7 @@ const tasks = createTasks(
   (list) => { history.save(list); control.showTasks(list); phone?.review(list); tellIfSettled(list); if (isTickedElsewhere(list)) lift.stop(); },
   history.past,
 );
-const routines = await openRoutines(join(home, "later.json"), ({ title, details, said, from }) => tasks.add([{ title, details }], { said, from }), (list) => control.showLater(list));
+const routines = await openRoutines(join(home, "later.json"), ({ title, details, said, from }) => tasks.add([{ title, details }], { said, from }), (item, at) => ringer.add(item, at), (list) => control.showLater(list));
 const clockWords = new Intl.DateTimeFormat("en-IN", { weekday: "short", hour: "numeric", minute: "2-digit" });
 
 /** Starts what can start now, and keeps the rest for its time. Returns the name of each job. */
@@ -94,9 +97,9 @@ async function give(text: string, isSpoken: boolean, from: Source): Promise<Give
 
 /** Finds the jobs in a message, and keeps the ones for another time. */
 async function sortOut(text: string, from: Source) {
-  const jobs = (await splitTasks(text)).map((job) => ({ ...job, time: readWhen(job) }));
+  const jobs = (await splitTasks(text)).map((job) => ({ ...job, time: job.reminder ? readReminderWhen(job) : readWhen(job) }));
   const now = jobs.filter(({ time }) => !time);
-  for (const { title, details, time } of jobs) if (time) routines.add({ title, details, said: text, from, ...time });
+  for (const { title, details, time, reminder } of jobs) if (time) routines.add({ title, details, said: text, from, reminder, ...time });
   const later = jobs.flatMap(({ title, time }) => {
     if (!time) return [];
     const next = routines.list().find((item) => item.title === title && item.when === time.when)?.next;
@@ -109,6 +112,7 @@ const lastPicture = async (id: string) => shots.get(id) ?? history.picture(id);
 const phone = account && createPhone({
   isHolding: () => tandem.isHolding(), line: openLine(account), share: await openShare(), tasks: () => tasks, past: history.past, shot: lastPicture, listen,
   give: async (text, isSpoken) => { const { now, later } = await give(text, isSpoken, "phone"); return [...now, ...later]; },
+  answerRing: answerFromPhone,
 });
 
 /** Jobs from the laptop are answered on its speakers. Voice notes from the phone are answered with one. */
@@ -181,6 +185,56 @@ function goAgain() {
   tandem.start(minutes, next ? { taskId: next.id, title: next.title } : null);
   if (next) startLift(next.id);
 }
+const CHOICES = {
+  person: [{ name: "call", label: "Call now" }, { name: "message", label: "Message" }, { name: "later", label: `In ${SNOOZE_MINUTES} min` }],
+  thing: [{ name: "going", label: "Doing it now" }, { name: "later", label: `In ${SNOOZE_MINUTES} min` }, { name: "done", label: "Already done" }],
+  checking: [{ name: "done", label: "Yes, done" }, { name: "later", label: "Not yet" }],
+};
+let asking = new AbortController();
+const ringer = createRinger({
+  numberOf: (person) => findNumber(person, details.list()), write: writeMessage, settle: routines.settle,
+  ask(ring) {
+    asking.abort();
+    asking = new AbortController();
+    if (ring.round === 0) phone?.ring(ring);
+    void popUp("Kitefall", writtenQuestion(ring), CHOICES[ring.mood === "checking" ? "checking" : ring.person ? "person" : "thing"], asking.signal)
+      .then((name) => { const kind = KINDS.find((item) => item === name); if (kind) return answerRing({ kind }, true); });
+    void askAloud(ring, asking.signal).catch((cause) => console.error("The reminder could not be said out loud:", cause));
+  },
+  quiet() { asking.abort(); speaker.hush(); phone?.unring(); },
+  handOver: ({ title, details: about }) => tasks.add([{ title, details: about }], { said: title }),
+  leave: ({ title }) => { tasks.leave({ title, details: title }); },
+  onChange: (state) => control.showRing(state),
+});
+/** Says the question and listens once. A muted Kitefall does neither, and an unclear answer changes nothing. */
+async function askAloud(ring: Ring, signal: AbortSignal) {
+  if (!settings.get().isVoiceOn) return;
+  const line = ring.person ? spokenQuestion(ring) : await forSpeaking(spokenQuestion(ring));
+  const recording = await speak(line, "wav");
+  await speaker.play(recording, () => settings.get().isVoiceOn && !signal.aborted);
+  // Only one of them can use the microphone at a time.
+  if (signal.aborted || !settings.get().isVoiceOn || lift.get()?.mood === "listening") return;
+  ringer.listening(true);
+  const said = await hearAnswer(signal).finally(() => { if (!signal.aborted) ringer.listening(false); });
+  const heard = said && !signal.aborted ? await understand(ring, said) : null;
+  if (heard && !signal.aborted) await answerRing(heard, !control.isWatched());
+}
+/** The number to dial and the text to send are on the board, so it opens if the user isn't looking at it. */
+async function answerRing(heard: Heard, needsBoard: boolean): Promise<boolean> {
+  if (needsBoard && ringer.get()?.person && (heard.kind === "call" || heard.kind === "message")) openOutside(`http://127.0.0.1:${port}/`);
+  return ringer.answer(heard);
+}
+async function answerFromPhone(text: string): Promise<string | null> {
+  const ring = ringer.get();
+  const heard = ring && await understand(ring, text);
+  if (!ring || !heard || ringer.get()?.id !== ring.id || !await ringer.answer(heard)) return null;
+  const { person, number, message } = ringer.get() ?? ring;
+  if (heard.kind === "call") return number ? `📞 ${person}: ${number}\nNumber pe tap karke call karo.` : `${person} ka number nahi pata. Laptop pe ek baar daal do.`;
+  if (heard.kind === "message") return `Ye bhej do:\n\n${message}${number ? `\n\nhttps://wa.me/${number.slice(1)}?text=${encodeURIComponent(message)}` : ""}`;
+  if (heard.kind === "later") return `Theek hai, ${heard.minutes ?? SNOOZE_MINUTES} minute baad yaad dilaunga.`;
+  return heard.kind === "do_it" ? "Theek hai, main karta hoon." : heard.kind === "going" ? "Badhiya. Thodi der mein poochunga." : "👍";
+}
+const ringLooks = setInterval(() => { routines.look(); ringer.look(); }, LIFT_LOOKS_EVERY_MS);
 const liftLooks = setInterval(() => { tandem.look(); void lift.look().catch(logLift); }, LIFT_LOOKS_EVERY_MS);
 
 /** The daily nudge. It stays quiet when nothing is waiting for the user. */
@@ -197,9 +251,20 @@ checkIn.setTime(settings.get().checkInAt);
 const tellIfSettled = watchSettled((all, news) => void tellHowItWent(all, news).catch((cause) => console.error("It could not be said out loud:", cause)), history.past);
 const readMachine = watchMachine();
 const control = await createControl({
-  give: (text, isSpoken) => give(text, isSpoken, "laptop"), later: routines, page: history.page,
+  give: (text, isSpoken) => give(text, isSpoken, "laptop"), later: { list: routines.list, remove: (id) => { routines.remove(id); ringer.drop(id); } }, page: history.page,
   port, tasks, bridge, machine: async () => ({ ...await readMachine(), canRunCommands, system: SYSTEM }),
   mine: details,
+  ring: {
+    get: ringer.get, answer: (heard) => answerRing(heard, false),
+    async saveNumber(text) {
+      const { person } = ringer.get() ?? {};
+      const number = readNumber(text);
+      if (!person || !number) return false;
+      await details.add({ label: numberLabel(person), value: number });
+      ringer.renumber();
+      return true;
+    },
+  },
   tandem: { get: tandem.get, start: startTandem, again: goAgain, break: tandem.takeBreak, stop: tandem.stop },
   lift: {
     get: lift.get, start: startLift, stop: lift.stop,
@@ -230,11 +295,16 @@ async function keepLastPicture(id: string) {
   shots.delete(id);
 }
 
+/** Opens a folder, or a page in the user's own browser. */
+function openOutside(what: string) {
+  spawn(OPEN_FOLDER, [what], { detached: true, stdio: "ignore" }).on("error", (cause) => console.error(`${what} could not be opened:`, cause)).unref();
+}
+
 /** Opens the folder a file is in. The file itself is never opened, as an agent wrote it. */
 async function showFile(file: string): Promise<boolean> {
   const path = await realpath(join(folder, file)).catch(() => null);
   if (!path?.startsWith(folder + sep)) return false;
-  spawn(OPEN_FOLDER, [dirname(path)], { detached: true, stdio: "ignore" }).on("error", (cause) => console.error("The folder could not be opened:", cause)).unref();
+  openOutside(dirname(path));
   return true;
 }
 
@@ -257,6 +327,8 @@ async function close() {
   routines.stop();
   checkIn.stop();
   clearInterval(liftLooks);
+  clearInterval(ringLooks);
+  asking.abort();
   lift.stop();
   await plugins.close();
   speaker.hush();

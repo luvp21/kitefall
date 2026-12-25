@@ -2,15 +2,20 @@ import { readFile, rename, writeFile } from "node:fs/promises";
 import { Cron } from "croner";
 import { z } from "zod";
 
-const routine = z.object({ id: z.uuid(), title: z.string(), details: z.string(), when: z.string(), said: z.string(), from: z.enum(["laptop", "phone"]), isOnce: z.boolean() });
+const routine = z.object({ id: z.uuid(), title: z.string(), details: z.string(), when: z.string(), said: z.string(), from: z.enum(["laptop", "phone"]), isOnce: z.boolean(),
+  /** Something the user does themselves. Kitefall speaks up just before it, instead of doing it. */
+  reminder: z.object({ person: z.string(), /** After a wait, such as ten minutes, it comes on time and not early. */ isExact: z.boolean().default(false) }).nullable().default(null) });
 export type Routine = z.infer<typeof routine>;
 export type Upcoming = Routine & { next: number | null };
 
+/** How long before its time a reminder speaks up. */
+export const EARLY_MS = 2 * 60_000;
 const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
-type Said = { repeat: "now" | "once" | "daily" | "weekdays" | "weekly"; time: string; date: string; weekday: string };
+type Said = { repeat: "now" | "once" | "daily" | "weekdays" | "weekly"; time: string; date: string; weekday: string; inMinutes?: number };
 
 /** Turns a plain time and date into a clock pattern. The model never writes the pattern itself, as it gets those wrong. Null means now. */
-export function readWhen({ repeat, time, date, weekday }: Said): { when: string; isOnce: boolean } | null {
+export function readWhen({ repeat, time, date, weekday, inMinutes = 0 }: Said, now = Date.now()): { when: string; isOnce: boolean } | null {
+  if (inMinutes > 0) return { when: new Date(now + inMinutes * 60_000).toISOString(), isOnce: true };
   const [, hour, minute] = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(time.trim()) ?? [];
   if (repeat === "now" || hour === undefined) return null;
   const at = `${Number(minute)} ${Number(hour)} * *`;
@@ -18,11 +23,21 @@ export function readWhen({ repeat, time, date, weekday }: Said): { when: string;
   if (repeat === "weekdays") return { when: `${at} 1-5`, isOnce: false };
   if (repeat === "weekly") return WEEKDAYS.includes(weekday) ? { when: `${at} ${WEEKDAYS.indexOf(weekday)}`, isOnce: false } : null;
   const when = `${date.trim()}T${hour.padStart(2, "0")}:${minute}:00`;
-  return Date.parse(when) > Date.now() ? { when, isOnce: true } : null;
+  return Date.parse(when) > now ? { when, isOnce: true } : null;
+}
+
+const localDate = (date: Date) => [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((part) => String(part).padStart(2, "0")).join("-");
+/** A reminder with a time always waits for it, even if the model called it "now" or left the day out: then it is the next time the clock says so. */
+export function readReminderWhen(given: Said, now = Date.now()) {
+  if (!given.time.trim() || (given.repeat !== "now" && !(given.repeat === "once" && !given.date.trim()))) return readWhen(given, now);
+  const date = new Date(now);
+  const [hour, minute] = given.time.split(":").map(Number);
+  if (hour * 60 + minute <= date.getHours() * 60 + date.getMinutes()) date.setDate(date.getDate() + 1);
+  return readWhen({ ...given, repeat: "once", date: localDate(date) }, now);
 }
 
 /** Jobs for later. They are kept on disk, and start by themselves while Kitefall is running. */
-export async function openRoutines(file: string, onDue: (routine: Routine) => void, onChange: (list: Upcoming[]) => void) {
+export async function openRoutines(file: string, onDue: (routine: Routine) => void, onRing: (routine: Routine, at: number) => void, onChange: (list: Upcoming[]) => void) {
   const text = await readFile(file, "utf8").catch((cause) => { if (cause.code === "ENOENT") return "[]"; throw cause; });
   let routines: readonly Routine[] = z.array(routine).parse(JSON.parse(text));
   const clocks = new Map<string, Cron>();
@@ -44,14 +59,17 @@ export async function openRoutines(file: string, onDue: (routine: Routine) => vo
     if (item.isOnce) remove(item.id);
     else onChange(list());
   }
-  const wind = (item: Routine) => { clocks.set(item.id, new Cron(item.when, { protect: true, unref: true }, () => run(item))); };
+  /** Reminders are looked at every second, as they come before the time on their clock. */
+  const rung = new Map<string, number>();
+  const nextOf = (item: Routine) => (item.isOnce ? Date.parse(item.when) : clocks.get(item.id)?.nextRun()?.getTime() ?? null);
+  const wind = (item: Routine) => { clocks.set(item.id, item.reminder ? new Cron(item.when, { paused: true }) : new Cron(item.when, { protect: true, unref: true }, () => run(item))); };
 
   return {
     list,
     /** Starts the clocks. A one-time job that came due while the laptop was off starts now. */
     start() {
       for (const item of routines) {
-        if (item.isOnce && Date.parse(item.when) <= Date.now()) run(item);
+        if (!item.reminder && item.isOnce && Date.parse(item.when) <= Date.now()) run(item);
         else wind(item);
       }
       onChange(list());
@@ -62,6 +80,17 @@ export async function openRoutines(file: string, onDue: (routine: Routine) => vo
       save([...routines, added]);
     },
     remove,
+    /** Speaks up for every reminder whose time is near. A one-time reminder stays on the list until it is dealt with, so a restart can't lose it. */
+    look(now = Date.now()) {
+      for (const item of routines) {
+        const at = item.reminder && nextOf(item);
+        if (!at || at - now > (item.reminder?.isExact ? 0 : EARLY_MS) || rung.get(item.id) === at) continue;
+        rung.set(item.id, at);
+        onRing(item, at);
+      }
+    },
+    /** A reminder was dealt with. Repeating ones come back at their next time. */
+    settle(id: string) { if (routines.find((item) => item.id === id)?.isOnce) remove(id); },
     stop: () => { for (const clock of clocks.values()) clock.stop(); },
   };
 }

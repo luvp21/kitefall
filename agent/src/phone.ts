@@ -1,3 +1,5 @@
+import type { Ring } from "./ring.ts";
+import { writtenQuestion } from "./ring-words.ts";
 import type { Share } from "./share.ts";
 import { type Task, type Tasks, isOver } from "./tasks.ts";
 import type { Incoming, Line } from "./twilio.ts";
@@ -43,14 +45,17 @@ type Options = {
   line: Line; share: Share; tasks: () => Tasks; past: readonly Task[];
   shot: (id: string) => Promise<Buffer | null>; listen: (audio: Buffer, type: string) => Promise<string>;
   give: (text: string, isSpoken: boolean) => Promise<string[]>;
+  /** Takes an answer to a reminder. Returns what to say back, or null if the message was about something else. */
+  answerRing: (text: string) => Promise<string | null>;
 };
 
 /** Takes jobs from one phone over WhatsApp, and sends back results, pictures and questions. */
-export function createPhone({ isHolding, line, share, tasks, past, shot, listen, give }: Options) {
+export function createPhone({ isHolding, line, share, tasks, past, shot, listen, give, answerRing }: Options) {
   let told: ReadonlySet<string> = new Set(past.map(({ id }) => id));
   let asked: Asked | null = null;
   let alreadyAsked: readonly Question[] = [];
   let reminded: readonly string[] = [];
+  let rangAt: number | null = null;
   let isStopped = false;
 
   const say = (text: string, link?: string | null) => line.send(text, link ?? undefined).catch((cause) => console.error("WhatsApp could not send that:", cause.message));
@@ -132,6 +137,11 @@ export function createPhone({ isHolding, line, share, tasks, past, shot, listen,
       await say(stopped.length > 0 ? `Rok diya: ${stopped.map(({ title }) => title).join(", ")}` : "Rokne ke liye kuch chal nahi raha.");
       return;
     }
+    // With a job's question and a reminder both open, the one that came last is the one being answered.
+    if (rangAt !== null && rangAt > (asked?.at ?? 0) && incoming.sentAt >= Math.floor(rangAt / SECOND) * SECOND) {
+      const reply = await answerRing(text);
+      if (reply) { await say(reply); return; }
+    }
     if (takeAnswer(text, incoming.sentAt)) return;
     if (await takeTick(text)) return;
     if (readAnswer(text)) { await say("Abhi koi sawaal khula nahi hai."); return; }
@@ -159,6 +169,12 @@ export function createPhone({ isHolding, line, share, tasks, past, shot, listen,
 
   return {
     review,
+    /** A reminder that is due. */
+    ring(ring: Ring) {
+      rangAt = Date.now();
+      void say(`🔔 *${writtenQuestion(ring)}*\n${ring.mood === "checking" ? "Reply *haan* ya *nahi*." : ring.person ? "Reply *call*, *message* ya *10 min baad*." : "Reply *karta hoon*, *ho gaya* ya *10 min baad*."}`);
+    },
+    unring() { rangAt = null; },
     /** The daily nudge, as a numbered list. */
     remind(open: readonly Task[]) {
       reminded = open.map(({ id }) => id);

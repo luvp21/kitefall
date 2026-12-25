@@ -111,13 +111,26 @@ Stuck? Press **I'm stuck** and say why, or tap a reason:
 If the laptop is quiet for longer than the move should take, it asks once what is in the way, then waits for you. It never scolds, counts slips or looks at
 which websites you open.
 
-The microphone is on only while the board asks "What's in the way?", for 15 seconds at most. A silent room is never sent anywhere, and muting Kitefall keeps
+The microphone is on only while the board asks "What's in the way?" or a reminder asks its question, for 15 seconds at most. A silent room is never sent anywhere, and muting Kitefall keeps
 the microphone off. Your answer goes to Sarvam. On Ubuntu, noticing a quiet laptop needs GNOME, its usual desktop.
 
 ### Do it later, or every day
 
 Say when: "kal subah 9 baje" or "roz raat 8 baje". Jobs for later are listed on the Tasks page and start by themselves while
 Kitefall is running. A one-time job that was missed starts the next time you open it.
+
+### Reminders that help you do it
+
+Say anything you have to do yourself: "8 baje Mumma ko call karna hai", "roz raat 9 baje dawai leni hai" or "10 minute baad gas band karni hai".
+At 7:58, two minutes early, Kitefall asks out loud, in a pop-up, on the board and on WhatsApp if you use it: call now, or message?
+
+- **Call now** shows a code. Scan it with your phone and the number is ready to dial. Kitefall asks for a number once and keeps it on this laptop.
+- **Message now** writes a short message for you to change, and opens it in WhatsApp. You press send.
+- **In 10 min**, or any time you say, brings it back. After a call, Kitefall checks whether you got through.
+
+Without an answer it asks twice more over about 12 minutes, waits another 20, then leaves it on your list. "10 minute baad" comes exactly on time, not early.
+After asking, the microphone listens for one answer, 15 seconds at most, unless Kitefall is muted. Kitefall has to be running: a one-time reminder that was
+missed comes up the next time you start it, but a missed daily one waits for its next time.
 
 ### Add the side panel to your own Chrome
 

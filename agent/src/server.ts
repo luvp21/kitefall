@@ -6,6 +6,8 @@ import { listen } from "./listen.ts";
 import type { Health } from "./machine.ts";
 import { type Details, canKeep, details } from "./details.ts";
 import type { Lift } from "./lift.ts";
+import type { Ring } from "./ring.ts";
+import { type Heard, KINDS } from "./ring-words.ts";
 import type { Tandem } from "./tandem.ts";
 import { type Settings, settingsUpdate } from "./settings.ts";
 import type { Upcoming } from "./routines.ts";
@@ -28,6 +30,7 @@ const stepBody = z.object({ id: z.string(), isDone: z.boolean() });
 const detailsBody = z.object({ details });
 const tandemBody = z.object({ order: z.enum(["again", "break", "stop"]) });
 const liftBody = z.discriminatedUnion("order", [z.object({ order: z.literal("start"), id: z.string() }), z.object({ order: z.enum(["done", "ask", "stop"]) }), z.object({ order: z.literal("answer"), text: z.string().trim().min(1).max(500) })]);
+const ringBody = z.union([z.object({ id: z.string(), kind: z.enum(KINDS), minutes: z.number().int().min(1).max(720).optional() }), z.object({ id: z.string(), number: z.string().max(40) })]);
 const idBody = z.object({ id: z.string() });
 const idsBody = z.object({ ids: z.array(z.string()).max(1000) });
 const fileBody = z.object({ id: z.string(), file: z.string().min(1).max(500) });
@@ -65,13 +68,14 @@ async function readJson<T>(request: IncomingMessage, schema: z.ZodType<T, unknow
 export type Given = { now: string[]; later: string[]; isLift?: boolean };
 type Pair = { get: () => Tandem | null; start: (text: string, minutes: number) => Promise<Given>; again: () => void; break: () => void; stop: () => void };
 type Lifter = { get: () => Lift | null; start: (taskId: string) => void; done: () => void; ask: () => void; answer: (text: string) => void; stop: () => void };
+type Bell = { get: () => Ring | null; answer: (heard: Heard) => Promise<boolean>; /** False if that isn't a phone number. */ saveNumber: (number: string) => Promise<boolean> };
 type Options = {
   give: (text: string, isSpoken: boolean) => Promise<Given>; later: { list: () => Upcoming[]; remove: (id: string) => void }; page: (id: string, number: number) => Promise<Buffer | null>;
-  port: number; tasks: Tasks; bridge: Bridge; machine: () => Promise<Health>; settings: { get: () => Settings; set: (update: Partial<Settings>) => Promise<Settings> }; mine: Details; lift: Lifter; tandem: Pair; shot: (id: string) => Promise<Buffer | null>; showFile: (file: string) => Promise<boolean>;
+  port: number; tasks: Tasks; bridge: Bridge; machine: () => Promise<Health>; settings: { get: () => Settings; set: (update: Partial<Settings>) => Promise<Settings> }; mine: Details; ring: Bell; lift: Lifter; tandem: Pair; shot: (id: string) => Promise<Buffer | null>; showFile: (file: string) => Promise<boolean>;
 };
 
 /** The control page. Only this laptop can open it, and only this page and our own extension can give orders. */
-export async function createControl({ give, later, page, port, tasks, bridge, machine, settings, mine, lift, tandem, shot, showFile }: Options) {
+export async function createControl({ give, later, page, port, tasks, bridge, machine, settings, mine, ring, lift, tandem, shot, showFile }: Options) {
   const extension = `chrome-extension://${await extensionId()}`;
   const panels = new Map<string, ServerResponse>();
   /** Chrome doesn't say who opens a live connection, so a panel first proves who it is and gets a ticket. */
@@ -117,6 +121,14 @@ export async function createControl({ give, later, page, port, tasks, bridge, ma
       else lift[given.order]();
       return { ok: true };
     },
+    "/api/ring": async (request) => {
+      const given = await readJson(request, ringBody);
+      // A tap meant for a reminder that is gone must not answer the next one.
+      if (ring.get()?.id !== given.id) return { ok: false };
+      if ("kind" in given) return { ok: await ring.answer(given) };
+      if (!await ring.saveNumber(given.number)) throw new BadRequest("That doesn’t look like a phone number. Try all ten digits.");
+      return { ok: true };
+    },
     "/api/details": async (request) => {
       const { details: list } = await readJson(request, detailsBody);
       const secret = list.find((item) => !canKeep(item));
@@ -153,6 +165,7 @@ export async function createControl({ give, later, page, port, tasks, bridge, ma
       response.write(`event: later\ndata: ${JSON.stringify(later.list())}\n\n`);
       response.write(`event: lift\ndata: ${JSON.stringify(lift.get())}\n\n`);
       response.write(`event: tandem\ndata: ${JSON.stringify(tandem.get())}\n\n`);
+      response.write(`event: ring\ndata: ${JSON.stringify(ring.get())}\n\n`);
       watchers.add(response);
       if (panel) panels.set(panel, response);
       request.on("close", () => {
@@ -215,6 +228,8 @@ export async function createControl({ give, later, page, port, tasks, bridge, ma
     showLater: (list: readonly Upcoming[]) => tell("later", list),
     showTandem: (state: Tandem | null) => tell("tandem", state),
     showLift: (state: Lift | null) => tell("lift", state),
+    showRing: (state: Ring | null) => tell("ring", state),
+    isWatched: () => watchers.size > 0,
     /** Shows what is being said out loud. */
     showSaid: (line: string) => tell("said", { line }),
     stop: () => { clearInterval(pulse); server.close(); server.closeAllConnections(); },

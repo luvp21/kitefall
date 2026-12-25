@@ -3,6 +3,7 @@ import { TALK_MODEL, defineTool, nextMove } from "./sarvam.ts";
 
 const MAX_TASKS = 6;
 const MAX_DAYS = 3650;
+const MAX_WAIT = 7 * 24 * 60;
 const TOOL = defineTool("save_tasks", "Save each separate job the user wants done.", {
   tasks: {
     type: "array",
@@ -15,10 +16,13 @@ const TOOL = defineTool("save_tasks", "Save each separate job the user wants don
         due: { type: "string", description: "The last date for it, such as 2026-01-31, if they said one. Otherwise empty." },
         repeat: { type: "string", enum: ["now", "once", "daily", "weekdays", "weekly"], description: "now is usual. Use the others only if the user asked for a later or repeating time." },
         time: { type: "string", description: "Local 24-hour time such as 21:00. Empty for now." },
+        in_minutes: { type: "integer", description: "Only if they gave a wait instead of a time: 10 for '10 minute baad', 60 for 'ek ghante mein'. Otherwise 0." },
         date: { type: "string", description: "Only for once: the date, such as 2026-01-31. Otherwise empty." },
         weekday: { type: "string", enum: ["", "sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"], description: "Only for weekly" },
+        is_reminder: { type: "boolean", description: "True only if the USER does it themselves at that time: calling or messaging someone, taking medicine, leaving, drinking water, or anything they ask to be reminded of. False if the agent can do it at that time, such as searching, writing or filling a form." },
+        person: { type: "string", description: "Only for a reminder to call or message someone: who, as the user calls them, such as Mumma or Rohit. Otherwise empty." },
       },
-      required: ["title", "details", "put_off_days", "due", "repeat", "time", "date", "weekday"],
+      required: ["title", "details", "put_off_days", "due", "repeat", "time", "in_minutes", "date", "weekday", "is_reminder", "person"],
     },
   },
 });
@@ -26,8 +30,10 @@ const prompt = () => `Now it is ${new Date().toLocaleString("en-IN", { dateStyle
 The user hands over pending work to an agent, often as one messy voice note in Hindi, Hinglish or English.
 Split it into separate jobs. Steps of one job stay together as one, and all work on one project or file is one job. Never save the same job twice. Copy shared facts, such as the user's own details, into every job that needs them.
 Work only the user can do in person, such as a call, a visit or a payment, is a job too: the agent prepares it for them. Add nothing they didn't say. If there is no job in it, save an empty list.
-Work with a deadline is a job that starts now: "kal tak chahiye" has repeat now. "roz raat 9 baje" is daily at 21:00. "kal subah 9 baje karna" is once, on that date at 09:00.`;
-const saved = z.object({ tasks: z.array(z.object({ title: z.string().trim().min(1).max(120), details: z.string().trim().min(1).max(4000), repeat: z.enum(["now", "once", "daily", "weekdays", "weekly"]).catch("now"), time: z.string().catch(""), date: z.string().catch(""), weekday: z.string().catch(""),
+Work with a deadline is a job that starts now: "kal tak chahiye" has repeat now. "roz raat 9 baje" is daily at 21:00. "kal subah 9 baje karna" is once, on that date at 09:00.
+"8 baje Mumma ko call karna hai" is a reminder, once, today at 20:00 if that is still ahead, with person Mumma. "10 minute baad yaad dilana" is a reminder, once, with in_minutes 10. The title of a reminder names only the thing itself, such as "Gas band karna", without "yaad dilana" or the time. In details, keep what it is about.`;
+const saved = z.object({ tasks: z.array(z.object({ title: z.string().trim().min(1).max(120), details: z.string().trim().min(1).max(4000), repeat: z.enum(["now", "once", "daily", "weekdays", "weekly"]).catch("now"), time: z.string().catch(""), in_minutes: z.number().int().min(0).max(MAX_WAIT).catch(0), date: z.string().catch(""), weekday: z.string().catch(""),
+  is_reminder: z.boolean().catch(false), person: z.string().trim().max(60).catch(""),
   put_off_days: z.number().int().min(0).max(MAX_DAYS).catch(0), due: z.iso.date().nullable().catch(null) })) });
 
 type Job = z.infer<typeof saved>["tasks"][number];
@@ -42,5 +48,5 @@ export const withoutRepeats = <T extends Pick<Job, "title" | "details">>(jobs: r
 /** Turns one voice note or message into separate tasks. */
 export async function splitTasks(said: string) {
   const { move } = await nextMove(TALK_MODEL, [{ role: "system", content: prompt() }, { role: "user", content: said }], [TOOL], undefined, "save_tasks");
-  return withoutRepeats(saved.parse(move?.args).tasks).slice(0, MAX_TASKS).map(({ put_off_days: putOffDays, ...job }) => ({ ...job, putOffDays }));
+  return withoutRepeats(saved.parse(move?.args).tasks).slice(0, MAX_TASKS).map(({ put_off_days: putOffDays, is_reminder: isReminder, in_minutes: inMinutes, person, ...job }) => ({ ...job, putOffDays, inMinutes, reminder: isReminder ? { person, isExact: inMinutes > 0 } : null }));
 }

@@ -1,6 +1,7 @@
 import { Volume2, VolumeX } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Brand } from "../shared/Mark";
+import { RingCard } from "../shared/RingCard";
 import { post, useAgent } from "../shared/agent";
 import { isActive } from "../shared/types";
 import { Live } from "./Live";
@@ -14,7 +15,7 @@ const NOTE_LASTS_MS = 7000;
 
 export function App() {
   const place = usePlace();
-  const { tasks, later, health, settings, said, lift, tandem, isOnline } = useAgent();
+  const { tasks, later, health, settings, said, lift, ring, tandem, isOnline } = useAgent();
   const [note, setNote] = useState<string | null>(null);
   const say = useCallback((text: string | null) => setNote(text), []);
   useEffect(() => {
@@ -28,7 +29,7 @@ export function App() {
   const waiting = tandem?.phase === "focus" ? 0 : tasks?.filter(({ status }) => status === "waiting").length ?? 0;
   const isTasksPage = place.path === "/tasks";
   const isYouPage = place.path === "/you";
-  useEffect(() => { document.title = waiting > 0 ? `(${waiting}) needs you · Kitefall` : isYouPage ? "You · Kitefall" : isTasksPage ? "Tasks · Kitefall" : "Kitefall"; }, [waiting, isTasksPage]);
+  useEffect(() => { document.title = ring ? `🔔 ${ring.title}` : waiting > 0 ? `(${waiting}) needs you · Kitefall` : isYouPage ? "You · Kitefall" : isTasksPage ? "Tasks · Kitefall" : "Kitefall"; }, [waiting, isTasksPage, isYouPage, ring?.title]);
 
   const link = (path: string, label: string, count = 0) => (
     <a href={path} aria-current={place.path === path ? "page" : undefined} onClick={(event) => { if (event.metaKey || event.ctrlKey) return; event.preventDefault(); place.go(path); }}>
@@ -49,6 +50,7 @@ export function App() {
       {health && !health.canRunCommands && (health.system === "mac"
         ? <p className="banner">macOS didn’t start Kitefall’s sandbox, so it can’t run commands or write files. Restart Kitefall to try again.</p>
         : <p className="banner">Ubuntu is blocking Kitefall’s sandbox, so it can’t run commands or write files yet. <a href="https://github.com/luvp21/bada-bhai/tree/main/agent#allow-the-sandbox-ubuntu-only" target="_blank" rel="noreferrer">See the one-time fix</a></p>)}
+      {ring && <RingCard key={ring.id} ring={ring} act={act} />}
       {isYouPage && <You settings={settings} act={act} say={say} />}
       {tasks && !isYouPage && (isTasksPage ? <Tasks tasks={tasks} later={later} place={place} act={act} /> : <Live tasks={tasks} said={said} lift={lift} tandem={tandem} say={say} act={act} onOpen={(id) => place.set("task", id)} />)}
       {tasks && <TaskDetail task={tasks.find(({ id }) => id === openId) ?? null} act={act} say={say} onClose={() => place.set("task", null)} />}

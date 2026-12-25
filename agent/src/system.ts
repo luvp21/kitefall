@@ -13,7 +13,7 @@ export const CHROME_FLAGS = isMac ? [] : ["--ozone-platform=x11"];
 /** Where programs live that the user installed, such as ffmpeg. Homebrew uses the first on newer Macs. */
 export const PROGRAMS = isMac ? "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" : "/usr/local/bin:/usr/bin";
 export const LANGUAGE = isMac ? "en_US.UTF-8" : "C.UTF-8";
-/** Shows a folder in Files or Finder. */
+/** Opens a folder in Files or Finder, and a web address in the browser. */
 export const OPEN_FOLDER = isMac ? "open" : "xdg-open";
 
 const GNOME_IDLE = ["call", "--session", "--dest", "org.gnome.Mutter.IdleMonitor", "--object-path", "/org/gnome/Mutter/IdleMonitor/Core", "--method", "org.gnome.Mutter.IdleMonitor.GetIdletime"];

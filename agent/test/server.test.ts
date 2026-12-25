@@ -8,10 +8,12 @@ import { createTasks } from "../src/tasks.ts";
 const PORT = 4791;
 const base = `http://127.0.0.1:${PORT}`;
 const shown: string[] = [];
+const answered: string[] = [];
+const ringing = { id: "r1", title: "Mumma ko call", details: "", person: "Mumma", at: 0, mood: "asking" as const, isListening: false, number: null, message: "", round: 0 };
 const tasks = createTasks(async (_, report) => { report.step("file", "Writing a.txt"); return { isDone: true, summary: "ok", details: "", files: ["a.txt"] }; }, () => {});
 const control = await createControl({
   give: async (text) => { tasks.add([{ title: text, details: text }], { said: text }); return { now: [text], later: [] }; }, later: { list: () => [], remove: () => {} }, page: async () => null,
-  settings: { get: () => ({ isVoiceOn: false, checkInAt: "" }), set: async (update) => ({ isVoiceOn: false, checkInAt: "", ...update }) }, tandem: { get: () => null, start: async () => ({ now: [], later: [] }), again: () => {}, break: () => {}, stop: () => {} }, lift: { get: () => null, start: () => {}, done: () => {}, ask: () => {}, answer: () => {}, stop: () => {} }, mine: { list: () => [], set: async (list) => list, add: async (item) => [item] },
+  settings: { get: () => ({ isVoiceOn: false, checkInAt: "" }), set: async (update) => ({ isVoiceOn: false, checkInAt: "", ...update }) }, ring: { get: () => ringing, answer: async ({ kind }) => { answered.push(kind); return true; }, saveNumber: async (number) => number.length > 9 }, tandem: { get: () => null, start: async () => ({ now: [], later: [] }), again: () => {}, break: () => {}, stop: () => {} }, lift: { get: () => null, start: () => {}, done: () => {}, ask: () => {}, answer: () => {}, stop: () => {} }, mine: { list: () => [], set: async (list) => list, add: async (item) => [item] },
   port: PORT, tasks, bridge: createBridge(() => false), machine: async () => ({ cpu: 1, memoryGb: 1, totalGb: 2, cores: 2, canRunCommands: true, system: "ubuntu" as const }),
   shot: async (id) => (id === "known" ? Buffer.from("jpg") : null), showFile: async (file) => { shown.push(file); return true; },
 });
@@ -54,6 +56,14 @@ test("the extension can give orders, and only it can open a panel", async () => 
   assert.equal((await post("/api/panel", { panel: "w" })).status, 400);
   assert.equal((await post("/api/lift", { order: "done" })).status, 200);
   assert.equal((await post("/api/lift", { order: "answer", text: " " })).status, 400);
+});
+
+test("only the reminder on the screen can be answered", async () => {
+  assert.deepEqual(await (await post("/api/ring", { id: "old", kind: "call" })).json(), { ok: false });
+  assert.deepEqual(await (await post("/api/ring", { id: "r1", kind: "call" })).json(), { ok: true });
+  assert.equal((await post("/api/ring", { id: "r1", kind: "explode" })).status, 400);
+  assert.equal((await post("/api/ring", { id: "r1", number: "12" })).status, 400);
+  assert.deepEqual(answered, ["call"]);
 });
 
 test("forgets a task when asked", async () => {

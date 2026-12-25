@@ -3,6 +3,7 @@ import { LayoutGrid, Square } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { obey } from "../../../agent/extension/tab.js";
 import { Composer } from "../shared/Composer";
+import { RingCard } from "../shared/RingCard";
 import { Mark } from "../shared/Mark";
 import { ChecksView } from "../shared/Bench";
 import { YourStep } from "../shared/YourStep";
@@ -50,7 +51,7 @@ function Job({ task, act }: { task: Task; act: (path: string, body: unknown) => 
 
 export function Panel({ windowId }: { windowId: number }) {
   const panel = `window-${windowId}`;
-  const { tasks, isOnline } = useAgent({ panel, onOrder: (order) => void carryOut(order).catch((cause: Error) => setNote(cause.message)) });
+  const { tasks, ring, isOnline } = useAgent({ panel, onOrder: (order) => void carryOut(order).catch((cause: Error) => setNote(cause.message)) });
   const { tab, isHanded, hand } = useHandedTab(windowId);
   const [note, setNote] = useState<string | null>(null);
   const act = (path: string, body: unknown) => void post(path, body).catch((cause: Error) => setNote(cause.message));
@@ -90,6 +91,7 @@ export function Panel({ windowId }: { windowId: number }) {
   return (
     <div className="panel">
       <header className="head"><span className="brand"><Mark size={20} />Kitefall</span><a className="round" href={BOARD} target="_blank" rel="noreferrer" aria-label="Open the full board" title="Open the full board"><LayoutGrid size={18} strokeWidth={1.5} /></a></header>
+      {ring && <RingCard key={ring.id} ring={ring} act={act} />}
       <main>
         {isOnline === false && <section className="hello"><h1>Kitefall isn’t running</h1><p>Start it on this laptop and this panel connects by itself.</p></section>}
         {isOnline && current.length + finished.length === 0 && <section className="hello"><h1>What have you been putting off?</h1><p>Press <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>B</kbd> on any page and say it. Press again to send.</p></section>}
