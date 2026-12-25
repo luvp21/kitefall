@@ -1,3 +1,4 @@
+import type { Language } from "./language.ts";
 import type { Heard } from "./ring-words.ts";
 import type { Routine } from "./routines.ts";
 
@@ -9,7 +10,7 @@ export const SNOOZE_MINUTES = 10;
 
 /** asking: now or later? calling: the number is ready to dial. message: the text is ready to send. checking: did it work out? */
 export type Mood = "asking" | "calling" | "writing" | "message" | "checking";
-export type Ring = { id: string; title: string; details: string; person: string; at: number; mood: Mood; isListening: boolean; number: string | null; message: string; round: number };
+export type Ring = { language: Language; id: string; title: string; details: string; person: string; at: number; mood: Mood; isListening: boolean; number: string | null; message: string; round: number };
 type Options = {
   /** Shows and says the question wherever the user is. */
   ask: (ring: Ring) => void;
@@ -75,8 +76,8 @@ export function createRinger({ ask, quiet, numberOf, write, handOver, leave, set
 
   return {
     get: () => ring,
-    add({ id, title, details, reminder }: Routine, at: number) {
-      queue({ id, title, details, person: reminder?.person ?? "", at, mood: "asking", isListening: false, number: null, message: "", round: 0 });
+    add({ id, title, details, reminder, language }: Routine, at: number) {
+      queue({ id, language, title, details, person: reminder?.person ?? "", at, mood: "asking", isListening: false, number: null, message: "", round: 0 });
     },
     /** What the user picked, by button, voice, pop-up or WhatsApp. Returns false if nothing is being asked. */
     async answer({ kind, minutes = SNOOZE_MINUTES }: Heard): Promise<boolean> {

@@ -1,5 +1,6 @@
 /* Shared by the app and the side panel */
 @import "./tokens.css";
+@import "./crew.css";
 html, body { overflow-x: clip; }
 body { margin: 0; background: var(--page); color: var(--ink); font: 400 15px/22px var(--type); font-synthesis: none; -webkit-font-smoothing: antialiased; caret-color: var(--kite); }
 ::selection { background: var(--select); color: var(--ink); }

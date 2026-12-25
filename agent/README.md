@@ -79,15 +79,35 @@ npm run tools
 
 Kitefall can't call your dentist or sign a letter. It gets the number, timings, papers and words ready, and leaves you one small step.
 The job says "Your turn" until you tick it, and never counts as done before that. Open steps come up once a day, at 7 pm
-unless you change it on the You page. On WhatsApp, answer *1 ho gaya*.
+unless you change it on the You page. On WhatsApp, answer *1 done*.
 
 Save your name, address and college on the **You** page and forms fill themselves. These stay in `~/.kitefall/details.json`, readable
 only by you, and are sent to Sarvam only for a job that needs them. Contact details and full addresses are never put into a web address or a search. Passwords, cards and ID
 numbers are refused.
 
+### Your language
+
+Everything is in English until you use something else. Say or write a job in Hindi or Hinglish and that job, its questions, its result and its voice
+are in Hinglish. The same goes for Tamil, Telugu, Kannada, Malayalam, Bengali, Gujarati, Punjabi, Odia and Marathi, in which the voice is best and a few
+of the fixed lines stay in English.
+
+### How a job gets done
+
+- **One agent leads.** It makes a plan you can see, with the points that must be true at the end, and it alone writes files and presses buttons.
+- **Helpers look things up side by side.** For four products it sends four helpers. Each comes back with facts and the page each fact is from. A fact from a
+  page the helper never opened is marked as not confirmed.
+- **Another agent checks.** Files and planned jobs are opened by a second agent that didn't do them and can't change them. It compares them with your
+  own words and sends mistakes back, twice at most. If something is still not right, you are told. Small jobs skip this.
+- **Jobs hand over to each other.** "Compare laptops, add up my expenses, then write which one I can afford" runs the first two together, and the third
+  gets both results. Later the same day, "now turn that into slides" still knows what "that" is.
+- **You can change your mind.** Say "keep it under 50,000" while it works, on the board or on WhatsApp, and the job hears it before its next move.
+- **It survives a restart.** Work that was cut off carries on by itself, unless it had already pressed or typed something on a website.
+
+[Why it is built this way](../docs/crew.md), with the research behind it.
+
 ### Learn something
 
-*Karpathy se AI/ML seekhna hai. Unke 5 beginner videos order mein khol do, aur pehle wale ke notes bana do.*
+*I want to learn AI from Andrej Karpathy. Open his 5 beginner videos in the right order, and make notes from the first one.*
 
 - **It picks and orders them.** Kitefall looks through YouTube, the teacher's own channel and playlists, checks what each video expects you to
   know already, and puts them in an order where each one needs only what came before it.
@@ -113,13 +133,13 @@ It never says yes for you, however long you are busy. A session ends if Kitefall
 
 ### Get me started
 
-Starting is the hard part. Press **Get me started** on a step that is left for you, or say what you can't begin: *resume bhejna hai, shuru nahi ho
-raha*. Kitefall cuts it into two to four tiny moves, the first about a minute long, and stays with you by voice. Your kite climbs with each one.
+Starting is the hard part. Press **Get me started** on a step that is left for you, or say what you can't begin: *I can't start on
+my résumé*. Kitefall cuts it into two to four tiny moves, the first about a minute long, and stays with you by voice. Your kite climbs with each one.
 
 Stuck? Press **I'm stuck** and say why, or tap a reason:
 
 - Too big, unclear, awkward or boring: the move is replaced by a smaller one, with the exact words if you need them.
-- *Tum kar do*: Kitefall takes the job, and still asks before anything final.
+- "You do it": Kitefall takes the job, and still asks before anything final.
 - Not now: it goes quiet and brings the move back later.
 
 If the laptop is quiet for longer than the move should take, it asks once what is in the way, then waits for you. It never scolds, counts slips or looks at
@@ -143,19 +163,20 @@ kite falls, Kitefall tells you how long it hung and how little it took, and it's
 
 ### Do it later, or every day
 
-Say when: "aaj raat 11 baje", "kal subah 9 baje" or "roz raat 8 baje". Jobs for later are listed on the Tasks page and start by themselves while
+Say when: "tonight at 11", "tomorrow at 9 am" or "every day at 8 pm". Jobs for later are listed on the Tasks page and start by themselves while
 Kitefall is running. A one-time job that was missed starts the next time you open it.
 
 ### Reminders that help you do it
 
-Say anything you have to do yourself: "8 baje Mumma ko call karna hai", "roz raat 9 baje dawai leni hai" or "10 minute baad gas band karni hai".
+Say anything you have to do yourself: "call Mum at 8", "take my medicine every night at 9" or "turn off the
+gas in 10 minutes".
 At 7:58, two minutes early, Kitefall asks out loud, in a pop-up, on the board and on WhatsApp if you use it: call now, or message?
 
 - **Call now** shows a code. Scan it with your phone and the number is ready to dial. Kitefall asks for a number once and keeps it on this laptop.
 - **Message now** writes a short message for you to change, and opens it in WhatsApp. You press send.
 - **In 10 min**, or any time you say, brings it back. After a call, Kitefall checks whether you got through.
 
-Without an answer it asks twice more over about 12 minutes, waits another 20, then leaves it on your list. "10 minute baad" comes exactly on time, not early.
+Without an answer it asks twice more over about 12 minutes, waits another 20, then leaves it on your list. "In 10 minutes" comes exactly on time, not early.
 After asking, the microphone listens for one answer, 15 seconds at most, unless Kitefall is muted. Kitefall has to be running: a one-time reminder that was
 missed comes up the next time you start it, but a missed daily one waits for its next time.
 
@@ -175,8 +196,8 @@ works. If a shortcut does nothing, set it at `chrome://extensions/shortcuts`.
 3. Install [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) if you
    want pictures and voice replies. Without it you get text only.
 
-Send work as text or a voice note. Kitefall sends back results and pictures, and asks before anything final: reply *haan* or
-*nahi*. Send *status* to see how it is going, or *cancel* to stop. Don't send *stop*, which leaves Twilio's sandbox. You
+Send work as text or a voice note. Kitefall sends back results and pictures, and asks before anything final: reply *yes* or
+*no*. Send *status* to see how it is going, or *cancel* to stop. Don't send *stop*, which leaves Twilio's sandbox. You
 have to join the sandbox again every three days.
 
 ### Files and settings
@@ -188,9 +209,9 @@ Files go in `~/Kitefall`. To use another folder, set `KITEFALL_FOLDER`. Run `npm
 ## How it uses Sarvam
 
 - **Saaras** turns voice notes, lectures and other recordings into text.
-- **Sarvam 105B** splits a message into jobs, and puts the results into words.
-- **Bulbul** says them out loud, on the laptop or as a WhatsApp voice reply.
-- **Token Factory** (`deepseekv4.1-flash-1214`) does each job, one tool call at a time.
+- **Sarvam 105B** puts results into words, understands your answers to reminders, and cuts a job into tiny moves.
+- **Bulbul** says them out loud, on the laptop or as a WhatsApp voice reply, with its own voice for each language.
+- **Token Factory** (`deepseekv4.1-flash-1214`) splits a message into jobs, does them one tool call at a time, and runs the helpers and the checker.
 
 ## Open source it is built on
 

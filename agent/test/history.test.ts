@@ -12,8 +12,8 @@ beforeEach(async () => { folder = await mkdtemp(join(tmpdir(), "kitefall-history
 after(() => Promise.all(folders.map((path) => rm(path, { recursive: true, force: true }))));
 
 const makeTask = (update: Partial<Task> = {}): Task => ({
-  id: crypto.randomUUID(), title: "Fill the form", details: "x", note: { id: crypto.randomUUID(), text: "fill it", from: "laptop", isSpoken: false }, tab: null, status: "done", slot: null,
-  steps: [{ kind: "web", text: "Opening example.com", at: 5 }], bench: null, list: null, putOffDays: 0, due: null, isRoutine: false, stepDoneAt: null, question: null, result: { isDone: true, summary: "ok", details: "", files: [], yourStep: null }, addedAt: 1, startedAt: 2, endedAt: 9, ...update,
+  id: crypto.randomUUID(), title: "Fill the form", details: "x", note: { id: crypto.randomUUID(), text: "fill it", from: "laptop", isSpoken: false, language: "English" }, tab: null, status: "done", slot: null,
+  steps: [{ kind: "web", text: "Opening example.com", at: 5 }], bench: null, plan: null, helpers: null, check: null, after: [], wasCutOff: false, tokens: 0, list: null, putOffDays: 0, due: null, isRoutine: false, stepDoneAt: null, question: null, result: { isDone: true, summary: "ok", details: "", files: [], yourStep: null }, addedAt: 1, startedAt: 2, endedAt: 9, ...update,
 });
 
 test("brings finished tasks back after a restart, readable only by the user", async () => {
@@ -32,8 +32,21 @@ test("work cut off by a restart comes back as stopped, never as waiting for a ye
   const { past } = await openHistory(folder);
   assert.deepEqual([past[0].status, past[0].question, past[0].slot, past[0].endedAt], ["stopped", null, null, 5]);
   let ran = 0;
-  createTasks(async () => { ran += 1; return { isDone: true, summary: "", details: "", files: [] }; }, () => {}, past);
-  assert.equal(ran, 0);
+  const tasks = createTasks(async () => { ran += 1; return { isDone: true, summary: "", details: "", files: [] }; }, () => {}, past);
+  assert.equal(ran, 0, "nothing starts by itself");
+  assert.equal(tasks.carryOn(past[0].id), true);
+  assert.deepEqual([ran, tasks.list()[0].steps.length], [1, 1], "and it knows what it had done");
+  assert.equal(tasks.carryOn(past[0].id), false);
+});
+
+test("closing keeps what was going on, even though it is stopped right after", async () => {
+  const history = await openHistory(folder);
+  const task = makeTask({ status: "working", result: null, endedAt: null });
+  history.save([task]);
+  await history.close();
+  history.save([{ ...task, status: "stopped" }]);
+  await history.flush();
+  assert.equal((await openHistory(folder)).past[0].wasCutOff, true);
 });
 
 test("keeps an unreadable file aside instead of losing it", async (context) => {

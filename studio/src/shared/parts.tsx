@@ -1,8 +1,8 @@
-import { Ban, Check, BookOpen, Clock3, FileText, Globe, Hand, Keyboard, LoaderCircle, MousePointer2, Plug, Search, SquareTerminal, X } from "lucide-react";
+import { Ban, Check, BookOpen, Clock3, FileText, Globe, Hand, Keyboard, LoaderCircle, MessageSquareText, MousePointer2, Plug, Search, SquareTerminal, Users, X } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import type { Question, Status, Step, StepKind } from "./types";
 
-const STEP_ICONS: Record<StepKind, typeof Globe> = { search: Search, web: Globe, press: MousePointer2, type: Keyboard, command: SquareTerminal, file: FileText, skill: BookOpen, plugin: Plug };
+const STEP_ICONS: Record<StepKind, typeof Globe> = { search: Search, web: Globe, press: MousePointer2, type: Keyboard, command: SquareTerminal, file: FileText, skill: BookOpen, plugin: Plug, crew: Users, you: MessageSquareText };
 export function StepLine({ step, isOneLine = false, hasDetail = false }: { step: Step; isOneLine?: boolean; hasDetail?: boolean }) {
   const Icon = STEP_ICONS[step.kind];
   return <span className={isOneLine ? "step one" : "step"}><Icon size={16} strokeWidth={1.5} aria-hidden="true" /><span>{step.text}{hasDetail && step.detail && <code>{step.detail}</code>}</span></span>;

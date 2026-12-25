@@ -1,0 +1,65 @@
+/* The plan is one thread with a knot for every step. Black is behind it, grey is still ahead. */
+.plan-line { flex: none; padding: 0 16px 12px; }
+.plan-line .threads { display: flex; gap: 4px; }
+.plan-line i { flex: 1; height: 2px; border-radius: 1px; background: var(--line-2); transition: background-color var(--slow) var(--ease); }
+.plan-line i[data-state="done"] { background: var(--ink); }
+.plan-line i[data-state="doing"] { background: var(--thread); }
+.plan-line p { display: flex; justify-content: space-between; gap: 16px; margin-top: 8px; color: var(--ink-2); }
+.plan-line p span:first-child { min-width: 0; overflow: hidden; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }
+.plan-line p span:last-child { flex: none; }
+
+/* Helpers hang on one thread that splits into a branch for each of them. */
+.helpers { display: grid; align-content: start; box-sizing: border-box; min-height: 100%; margin: 0; padding: 4px 16px 12px; list-style: none; }
+.helpers li { position: relative; min-width: 0; padding: 8px 0 12px 32px; animation: rise var(--slow) var(--ease) backwards; }
+.helpers li:nth-child(2) { animation-delay: 80ms; } .helpers li:nth-child(3) { animation-delay: 160ms; } .helpers li:nth-child(4) { animation-delay: 240ms; }
+.helpers li::before { content: ""; position: absolute; top: -12px; left: 8px; box-sizing: border-box; width: 16px; height: 32px; border: solid var(--thread); border-width: 0 0 1px 1px; border-bottom-left-radius: 10px; }
+.helpers li:not(:last-child)::after { content: ""; position: absolute; top: 8px; bottom: 0; left: 8px; width: 1px; background: var(--thread); }
+.helpers p { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.helpers p > svg { flex: none; color: var(--ink-2); }
+.helpers li[data-state="done"] p > svg, .helpers li[data-state="partial"] p > svg { color: var(--done); }
+.helpers b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.helpers time { margin-left: auto; color: var(--ink-2); }
+.helpers .doing, .helpers .found { display: block; padding-left: 24px; overflow: hidden; color: var(--ink-2); text-overflow: ellipsis; white-space: nowrap; }
+.helpers .doing, .check-list .doing { animation: rise var(--soft) var(--ease); }
+.helpers .found { display: flex; justify-content: space-between; gap: 16px; }
+.helpers .found span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.helpers small { flex: none; color: var(--ink-3); font-size: 13px; line-height: 22px; }
+.helpers .spin, .check-list .spin { animation: turn 1.1s linear infinite; }
+
+.check-list { box-sizing: border-box; min-height: 100%; padding: 16px; background: var(--surface); }
+.check-list h3 { display: flex; align-items: center; gap: 8px; }
+.check-list .doing { padding-left: 24px; color: var(--ink-2); }
+.check-list ul { display: grid; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
+.check-list li { display: flex; align-items: flex-start; gap: 8px; min-width: 0; color: var(--ink-2); }
+.check-list li svg { flex: none; margin-top: 4px; color: var(--ink-3); }
+.check-list li span { min-width: 0; overflow-wrap: anywhere; }
+.check-list li[data-met] { color: var(--ink); }
+.check-list li[data-met="true"], .check-list li[data-met="false"] { animation: rise var(--soft) var(--ease) backwards; }
+.check-list li[data-met="true"] svg { color: var(--done); }
+.check-list li[data-met="false"] svg { color: var(--bad); }
+.check-list small { display: block; color: var(--ink-2); font-size: 13px; line-height: 20px; }
+.checked, .window footer > .checked { display: flex; align-items: center; gap: 8px; margin-top: 8px; color: var(--ink-2); }
+.checked svg { flex: none; }
+.checked[data-good="true"] svg { color: var(--done); }
+.checked[data-good="false"] svg { color: var(--bad); }
+
+.view > .helpers, .view > .check-list { height: 100%; overflow-y: auto; scrollbar-width: thin; }
+
+.facts { margin-top: 8px; }
+.facts details { border-top: 1px solid var(--line); }
+.facts summary { display: flex; justify-content: space-between; gap: 16px; padding: 12px 0; border-radius: 4px; cursor: pointer; list-style: none; }
+.facts summary::-webkit-details-marker { display: none; }
+.facts summary:hover b { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.facts ul { display: grid; gap: 8px; margin: 0; padding: 0 0 16px; list-style: none; }
+.facts li { overflow-wrap: anywhere; }
+.facts a { color: var(--ink-2); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.facts em { color: var(--bad); font-style: normal; }
+.detail .check-list { min-height: 0; padding: 0; background: none; }
+.plan-steps { display: grid; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
+.plan-steps li { display: flex; align-items: flex-start; gap: 8px; color: var(--ink-2); }
+.plan-steps svg { flex: none; margin-top: 4px; }
+.plan-steps li[data-state="done"] svg { color: var(--done); }
+.plan-steps li[data-state="doing"] { color: var(--ink); font-weight: 500; }
+.tell { display: flex; gap: 8px; margin-top: 20px; }
+.tell .field { flex: 1; }
+@media (prefers-reduced-motion: reduce) { .helpers li, .helpers .doing, .check-list li, .check-list .doing { animation: none; } }

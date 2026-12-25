@@ -67,3 +67,43 @@ test("forgets only finished tasks", async () => {
   tasks.forget(ids);
   assert.deepEqual(tasks.list().map(({ title }) => title), ["Task 1"]);
 });
+
+test("a job that needs two others waits for both, and hears what it builds on", async () => {
+  const finish = new Map<string, () => void>();
+  const tasks = createTasks(({ title }) => new Promise((resolve) => { finish.set(title, () => resolve(done)); }), () => {});
+  tasks.add([{ title: "A", details: "x", key: 1 }, { title: "B", details: "x", key: 2 }, { title: "C", details: "x", key: 3, needs: [1, 2] }]);
+  const status = () => tasks.list().map((task) => task.status);
+  assert.deepEqual(status(), ["working", "working", "queued"]);
+  finish.get("A")?.(); await wait(5);
+  assert.deepEqual(status(), ["done", "working", "queued"]);
+  finish.get("B")?.(); await wait(5);
+  assert.deepEqual(status(), ["done", "done", "working"]);
+  assert.deepEqual(tasks.list()[2].after, tasks.list().slice(0, 2).map(({ id }) => id));
+});
+
+test("nothing is built on a job that was stopped", async () => {
+  const tasks = createTasks(() => new Promise(() => {}), () => {});
+  const [id] = tasks.add([{ title: "A", details: "x", key: 1 }, { title: "B", details: "x", key: 2, needs: [1] }]);
+  tasks.stop(id);
+  await wait(5);
+  // The work itself never ends here, so the stop is only a request until it does.
+  assert.equal(tasks.list()[1].status, "queued");
+  const other = createTasks(async (_, _report, signal) => new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason))), () => {});
+  const [first] = other.add([{ title: "A", details: "x", key: 1 }, { title: "B", details: "x", key: 2, needs: [1] }]);
+  other.stop(first);
+  await wait(5);
+  assert.deepEqual(other.list().map(({ status }) => status), ["stopped", "stopped"]);
+  assert.match(other.list()[1].result?.summary ?? "", /needed “A”/);
+});
+
+test("a change reaches a job that is going on exactly once, and not one that is over", async () => {
+  const heard: (readonly string[])[] = [];
+  let finish = () => {};
+  const tasks = createTasks(async (_, report) => { await new Promise<void>((resolve) => { finish = resolve; }); heard.push(report.hear(), report.hear()); return done; }, () => {});
+  const [id] = tasks.add(jobs(1));
+  assert.equal(tasks.tell(id, "Under 500 please"), true);
+  assert.equal(tasks.list()[0].steps.at(-1)?.kind, "you");
+  finish(); await wait(5);
+  assert.deepEqual(heard, [["Under 500 please"], []]);
+  assert.equal(tasks.tell(id, "Too late"), false);
+});

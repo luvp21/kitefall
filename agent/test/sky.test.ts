@@ -68,9 +68,12 @@ test("the goal is reached once, by the cut that gets there", () => {
 
 test("says only what is true, and never scolds", () => {
   const [kite] = kitesOf([job("Form", { putOffDays: 60 })]);
-  assert.equal(cutLine(kite, null), "Cut loose! 2 महीने से लटका था, कट गया।");
-  assert.equal(cutLine({ ...kite, hungDays: 0 }, null), "Cut loose! कट गया।");
-  assert.match(cutLine({ ...kite, isComeback: true }, null), /वापसी/);
-  assert.match(cutLine(kite, { goal: 5, treat: "Biryani" }), /5 पतंगें पूरी। अब इनाम का time: Biryani।$/);
-  assert.equal(writtenCut(kite), "🪁 *Cut loose!* Form\n2 mahine se latka tha, ab kat gaya.");
+  assert.equal(cutLine(kite, null), "Cut loose! That one hung over you for 2 months.");
+  assert.equal(cutLine({ ...kite, hungDays: 1 }, { goal: 5, treat: "Biryani" }), "Cut loose! That one hung over you for 1 day. That makes 5 this week. Time for your treat: Biryani.");
+  assert.match(writtenCut(kite), /Form\nIt hung over you for 2 months\. Now it’s gone\.$/);
+  assert.equal(cutLine(kite, null, true), "Cut loose! 2 महीने से लटका था, कट गया।");
+  assert.equal(cutLine({ ...kite, hungDays: 0 }, null, true), "Cut loose! कट गया।");
+  assert.match(cutLine({ ...kite, isComeback: true }, null, true), /वापसी/);
+  assert.match(cutLine(kite, { goal: 5, treat: "Biryani" }, true), /5 पतंगें पूरी। अब इनाम का time: Biryani।$/);
+  assert.equal(writtenCut(kite, true), "🪁 *Cut loose!* Form\n2 mahine se latka tha, ab kat gaya.");
 });

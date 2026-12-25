@@ -1,5 +1,9 @@
 import type { Bench } from "./bench.ts";
+import type { Check } from "./crew/checker.ts";
+import type { Helper } from "./crew/helpers.ts";
+import type { Plan } from "./crew/plan.ts";
 import type { HandedTab } from "./handed-tab.ts";
+import { type Language, inWords, languageOf } from "./language.ts";
 import type { Listed } from "./links.ts";
 import type { Question, Reporter, Result } from "./worker.ts";
 
@@ -8,17 +12,25 @@ const KEPT_STEPS = 80;
 /** A guess for a job Kitefall hasn't looked at. */
 const LEFT_MINUTES = 25;
 
-export const stepKinds = ["search", "web", "press", "type", "command", "file", "skill", "plugin"] as const;
+export const stepKinds = ["search", "web", "press", "type", "command", "file", "skill", "plugin", "crew", "you"] as const;
 export type StepKind = (typeof stepKinds)[number];
 
 export type Status = "queued" | "working" | "waiting" | "done" | "failed" | "stopped";
 export const sources = ["laptop", "phone"] as const;
 export type Source = (typeof sources)[number];
 /** The message a task came from. Tasks from one message share it. */
-export type Note = { id: string; text: string; from: Source; isSpoken: boolean };
+export type Note = { id: string; text: string; from: Source; isSpoken: boolean; /** What they are answered in. */ language: Language };
 export type Task = {
   id: string; title: string; details: string; note: Note; tab: HandedTab | null; status: Status; slot: number | null;
   steps: { kind: StepKind; text: string; detail?: string; at: number }[]; bench: Bench | null;
+  /** How the lead goes about it, who looks things up for it, and what the checker saw. */
+  plan: Plan | null; helpers: readonly Helper[] | null; check: Check | null;
+  /** Jobs whose results this one builds on. It starts once they are over. */
+  after: readonly string[];
+  /** Kitefall was closed in the middle of it. */
+  wasCutOff: boolean;
+  /** Everything the models read and wrote for it. */
+  tokens: number;
   /** Pages it opened for the user, in the order to look at them. */
   list: Listed[] | null;
   /** How long the user says they have been putting it off, and its last date. */
@@ -30,6 +42,10 @@ export type Task = {
 };
 export type Work = (task: Task, report: Reporter, signal: AbortSignal) => Promise<Result>;
 
+type Item = { title: string; details: string; putOffDays?: number; due?: string | null; /** Its number in the message, and the numbers of the jobs it needs. */ key?: number; needs?: readonly number[]; after?: readonly string[] };
+type From = { said?: string; tab?: HandedTab | null; from?: Source; isSpoken?: boolean; isRoutine?: boolean; language?: Language };
+const FRESH = { status: "queued", slot: null, steps: [], bench: null, plan: null, helpers: null, check: null, after: [], wasCutOff: false, tokens: 0, list: null, stepDoneAt: null, question: null, result: null, startedAt: null, endedAt: null } satisfies Partial<Task>;
+
 export const isOver = ({ status }: Pick<Task, "status">) => status === "done" || status === "failed" || status === "stopped";
 
 /** Runs several tasks side by side and tells listeners whenever anything changes. */
@@ -37,6 +53,8 @@ export function createTasks(work: Work, onChange: (tasks: readonly Task[]) => vo
   let tasks: readonly Task[] = past;
   const answers = new Map<string, (answer: string) => void>();
   const stops = new Map<string, AbortController>();
+  /** What the user said about a job while it was going on, until its agent has heard it. */
+  const inbox = new Map<string, readonly string[]>();
 
   const get = (id: string) => tasks.find((task) => task.id === id);
   function change(id: string, update: Partial<Task>) {
@@ -48,6 +66,9 @@ export function createTasks(work: Work, onChange: (tasks: readonly Task[]) => vo
     step: (kind, text, detail) => change(id, { steps: [...(get(id)?.steps ?? []), { kind, text, ...(detail ? { detail } : {}), at: Date.now() }].slice(-KEPT_STEPS) }),
     show: (part) => change(id, { bench: { change: null, checks: null, output: "", pages: null, draft: null, ...get(id)?.bench, ...part } }),
     list: (list) => change(id, { list }),
+    crew: (part) => change(id, part),
+    used: (tokens) => change(id, { tokens: (get(id)?.tokens ?? 0) + tokens }),
+    hear: () => { const said = inbox.get(id) ?? []; inbox.delete(id); return said; },
     ask: (question) => new Promise((resolve, reject) => {
       const giveUp = () => { answers.delete(id); reject(signal.reason); };
       signal.addEventListener("abort", giveUp, { once: true });
@@ -72,17 +93,25 @@ export function createTasks(work: Work, onChange: (tasks: readonly Task[]) => vo
       change(id, { status: result.isDone ? "done" : "failed", result });
     } catch (cause) {
       if (!stop.signal.aborted) console.error(`Task "${task.title}" failed:`, cause);
-      change(id, stop.signal.aborted ? { status: "stopped" } : { status: "failed", result: { isDone: false, summary: "Kuch gadbad ho gayi. Ek baar phir try karo.", details: "", files: [] } });
+      change(id, stop.signal.aborted ? { status: "stopped" } : { status: "failed", result: { isDone: false, summary: inWords(task.note.language, "Something went wrong. Try it once more.", "Kuch gadbad ho gayi. Ek baar phir try karo."), details: "", files: [] } });
     } finally {
       stops.delete(id);
+      inbox.delete(id);
       const bench = get(id)?.bench;
       change(id, { ...(bench ? { bench: { ...bench, draft: null } } : {}), question: null, endedAt: Date.now(), slot: null });
       startNext();
     }
   }
 
+  /** A job can't build on something that was never finished. What had ended before it was asked for doesn't matter: the user knew. */
+  function blockIfHopeless({ id, after, addedAt, note }: Task) {
+    const lost = after.map(get).find((task) => task && isOver(task) && task.status !== "done" && (task.endedAt ?? 0) >= addedAt);
+    if (lost) change(id, { status: "stopped", endedAt: Date.now(), result: { isDone: false, summary: inWords(note.language, `This needed “${lost.title}”, which wasn’t finished.`, `Iske liye “${lost.title}” chahiye tha, jo poora nahi hua.`), details: "", files: [] } });
+  }
+
   function startNext() {
-    for (const task of tasks.filter(({ status }) => status === "queued")) {
+    tasks.filter(({ status }) => status === "queued").forEach(blockIfHopeless);
+    for (const task of tasks.filter((item) => item.status === "queued" && item.after.every((id) => { const needed = get(id); return !needed || isOver(needed); }))) {
       const used = new Set(tasks.map(({ slot }) => slot));
       const slot = Array.from({ length: MAX_AT_ONCE }, (_, index) => index).find((index) => !used.has(index));
       if (slot === undefined) return;
@@ -92,11 +121,13 @@ export function createTasks(work: Work, onChange: (tasks: readonly Task[]) => vo
 
   return {
     list: () => tasks,
-    add(items: readonly { title: string; details: string; putOffDays?: number; due?: string | null }[], { said = "", tab = null, from = "laptop", isSpoken = false, isRoutine = false }: { said?: string; tab?: HandedTab | null; from?: Source; isSpoken?: boolean; isRoutine?: boolean } = {}): string[] {
-      const note = { id: crypto.randomUUID(), text: said, from, isSpoken };
+    add(items: readonly Item[], { said = "", tab = null, from = "laptop", isSpoken = false, isRoutine = false, language }: From = {}): string[] {
+      const note: Note = { id: crypto.randomUUID(), text: said, from, isSpoken, language: language ?? languageOf(said || items[0]?.details || "") };
       const addedAt = Date.now();
-      const added = items.map(({ title, details, putOffDays = 0, due = null }): Task => ({
-        id: crypto.randomUUID(), title, details, note, tab, status: "queued", slot: null, steps: [], bench: null, list: null, putOffDays, due, isRoutine, stepDoneAt: null, question: null, result: null, addedAt, startedAt: null, endedAt: null,
+      const ids = items.map(() => crypto.randomUUID());
+      const idOf = (key: number) => ids[items.findIndex((item) => item.key === key)];
+      const added = items.map(({ title, details, putOffDays = 0, due = null, needs = [], after = [] }, index): Task => ({
+        ...FRESH, id: ids[index], title, details, note, tab, putOffDays, due, isRoutine, addedAt, after: [...after, ...needs.map(idOf).filter((id) => id && id !== ids[index])],
       }));
       tasks = [...tasks, ...added];
       onChange(tasks);
@@ -108,8 +139,8 @@ export function createTasks(work: Work, onChange: (tasks: readonly Task[]) => vo
       const id = crypto.randomUUID();
       const at = Date.now();
       tasks = [...tasks, {
-        id, title, details, note: { id: crypto.randomUUID(), text: details, from: "laptop", isSpoken: false }, tab: null, status: "done", slot: null, steps: [], bench: null, list: null, putOffDays, due, isRoutine: false, stepDoneAt: null, question: null,
-        result: { isDone: true, summary: "", details: "", files: [], yourStep: { text: details, minutes: LEFT_MINUTES } }, addedAt: at, startedAt: null, endedAt: at,
+        ...FRESH, id, title, details, note: { id: crypto.randomUUID(), text: details, from: "laptop", isSpoken: false, language: languageOf(details) }, tab: null, status: "done", putOffDays, due, isRoutine: false,
+        result: { isDone: true, summary: "", details: "", files: [], yourStep: { text: details, minutes: LEFT_MINUTES } }, addedAt: at, endedAt: at,
       }];
       onChange(tasks);
       return id;
@@ -120,6 +151,24 @@ export function createTasks(work: Work, onChange: (tasks: readonly Task[]) => vo
       const resolve = answers.get(id);
       resolve?.(answer);
       return Boolean(resolve);
+    },
+    /** Passes on what the user says about a job that isn't finished. Its agent hears it before its next move. False if the job is over. */
+    tell(id: string, said: string): boolean {
+      const task = get(id);
+      if (!task || isOver(task)) return false;
+      if (task.question?.kind === "question") return this.answer(id, said);
+      if (task.status === "queued") { change(id, { details: `${task.details}\n${said}` }); return true; }
+      inbox.set(id, [...(inbox.get(id) ?? []), said]);
+      reporterFor(id, new AbortController().signal).step("you", `You said: ${said.length > 90 ? `${said.slice(0, 89)}…` : said}`);
+      return true;
+    },
+    /** Picks up a job that was cut off, with everything it had done so far. */
+    carryOn(id: string): boolean {
+      const task = get(id);
+      if (!task?.wasCutOff) return false;
+      change(id, { status: "queued", wasCutOff: false, result: null, startedAt: null, endedAt: null, helpers: task.helpers?.filter(({ state }) => state !== "working") ?? null, check: null });
+      startNext();
+      return true;
     },
     stop(id: string): boolean {
       const task = get(id);
@@ -145,7 +194,7 @@ export function createTasks(work: Work, onChange: (tasks: readonly Task[]) => vo
     again(id: string): boolean {
       const task = get(id);
       if (!task || !isOver(task) || task.tab) return false;
-      this.add([task], { said: task.note.text });
+      this.add([{ ...task, needs: [] }], { said: task.note.text, language: task.note.language });
       return true;
     },
     /** Forgets finished tasks. Tasks that are still going stay. */

@@ -9,7 +9,7 @@ import { findNumber, readNumber, spokenQuestion, writtenQuestion } from "../src/
 import { type Routine, openRoutines } from "../src/routines.ts";
 
 const MINUTE = 60_000;
-const mumma: Routine = { id: "00000000-0000-4000-8000-000000000001", title: "Mumma ko call", details: "Diwali ke baare mein", when: "2999-01-01T20:00:00", said: "", from: "laptop", isOnce: true, reminder: { person: "Mumma", isExact: false } };
+const mumma: Routine = { id: "00000000-0000-4000-8000-000000000001", language: "Hinglish", title: "Mumma ko call", details: "Diwali ke baare mein", when: "2999-01-01T20:00:00", said: "", from: "laptop", isOnce: true, reminder: { person: "Mumma", isExact: false } };
 const water: Routine = { ...mumma, id: "00000000-0000-4000-8000-000000000002", title: "Paani peena", reminder: { person: "", isExact: false } };
 
 function setUp() {
@@ -112,7 +112,8 @@ test("finds and reads phone numbers", () => {
 });
 
 test("asks about a person and a thing differently", () => {
-  const ring = { person: "Mumma", title: "Mumma ko call", mood: "asking", at: Date.now() } as Ring;
+  const ring = { language: "Hinglish", person: "Mumma", title: "Mumma ko call", mood: "asking", at: Date.now() } as Ring;
+  assert.match(spokenQuestion({ ...ring, language: "English" }), /time to call Mumma\. Do you want to call now, or send a message/);
   assert.match(spokenQuestion(ring), /Mumma को call .* message/);
   assert.match(writtenQuestion({ ...ring, person: "", title: "Dawai lena" }), /^Dawai lena/);
   assert.match(writtenQuestion({ ...ring, mood: "checking" }), /baat ho gayi/);

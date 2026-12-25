@@ -1,20 +1,24 @@
 import { setTimeout } from "node:timers/promises";
 import { type Bench, describeChange, lastLines, readChecks } from "./bench.ts";
+import { type Check, checkWork, tellFixes } from "./crew/checker.ts";
+import { HELPERS_TOOL, type Helper, readBriefs, sendHelpers, tellLead } from "./crew/helpers.ts";
+import { KEEP_PRIVATE, type Library, createLookups, siteOf } from "./crew/lookups.ts";
+import { PLAN_TOOL, type Plan, allDone, movedTo, readPlan, withPlanStep } from "./crew/plan.ts";
+import { type Closed, heardNow, takeTurns } from "./crew/turns.ts";
 import { deletesFiles, describeDelete, isOwnCleanup, isPrivateField, isPublicUrl, needsYes } from "./gate.ts";
 import { readVideo, writeTranscript } from "./lecture.ts";
 import { type Listed, createLinks } from "./links.ts";
-import { type Language, withoutDashes } from "./language.ts";
+import { type Language, inWords, withoutDashes } from "./language.ts";
 import type { PluginTool } from "./plugins.ts";
-import { canPreview, makePreview } from "./preview.ts";
+import { MAX_PAGES, canPreview, makePreview } from "./preview.ts";
 import { type Details, canKeep, carriesDetails } from "./details.ts";
-import { type Message, type Move, WORK_MODEL, nextMove } from "./sarvam.ts";
-import { search } from "./search.ts";
+import type { Move, nextMove } from "./sarvam.ts";
 import { inPlainPlaces, readText, run, workPath, writeFile } from "./sandbox.ts";
 import type { Surface } from "./surface.ts";
 import type { Skill } from "./skills.ts";
-import type { StepKind } from "./tasks.ts";
+import type { StepKind, Task } from "./tasks.ts";
 import { NEEDS_SANDBOX, TOOLS, instructions } from "./tools.ts";
-import { type Video, describe, findVideos, readDetails, videoId } from "./youtube.ts";
+import { readDetails, videoId } from "./youtube.ts";
 
 const MAX_STEPS = 45;
 const WRAP_UP_AFTER = 18;
@@ -22,9 +26,13 @@ const MAX_TOKENS = 3_000_000;
 const SETTLE_MS = 600;
 const MAX_OUTPUT = 6000;
 const SHOW_OUTPUT_EVERY_MS = 250;
-const MAX_PAGES_AT_ONCE = 5;
-const ENOUGH_LOOKUPS = 4;
+const ENOUGH_LOOKUPS = 5;
 const MAX_LOOKUPS = 9;
+/** One look, and one more after repairs. A third rarely found anything new. */
+const MAX_CHECKS = 2;
+/** Where the agent keeps its scripts and trial pictures. */
+const OWN_PLACES = /(^|\/)\.[^/]+\//;
+const MAX_ROUNDS_OF_HELPERS = 2;
 
 /** `canSkip` marks tidying up, which can be left undone. */
 export type Question = { kind: "approve" | "question" | "takeover"; text: string; detail?: string; canSkip?: boolean };
@@ -34,17 +42,20 @@ export type Reporter = {
   show: (part: Partial<Bench>) => void;
   /** Keeps pages in the order the user should look at them. */
   list: (pages: Listed[]) => void;
+  /** Shows the plan, the helpers and the check on the board. */
+  crew: (part: Partial<Pick<Task, "plan" | "helpers" | "check">>) => void;
+  used: (tokens: number) => void;
+  /** What the user said about this job since the last time it was asked. */
+  hear: () => readonly string[];
   /** Resolves with the user's answer. For approvals, "yes" is the only yes. */
   ask: (question: Question) => Promise<string>;
 };
 export type Result = { isDone: boolean; summary: string; details: string; files: string[]; yourStep?: { text: string; minutes: number } | null };
-type Context = { folder: string; language: Language; canRunCommands: boolean; isHandedOver: boolean; openSurface: () => Promise<Surface>; allowedLocal: readonly string[]; report: Reporter; signal: AbortSignal; skills: readonly Skill[]; plugins: readonly PluginTool[]; details: Details; readPages: (urls: string[]) => Promise<string>; savePages: (pages: Buffer[]) => Promise<void>; /** False if the user is busy, so nothing was opened. */ openTabs: (urls: string[]) => Promise<boolean> };
+type Context = { folder: string; /** The user's own message. */ said: string; /** Stands in for the model in tests. */ think?: typeof nextMove; /** Other jobs from the same message. Somebody else does those. */ others: readonly string[]; /** What earlier jobs pass on, or how far this one had come. */ earlier: string; /** Links the user already has from earlier jobs. */ trusted: string; language: Language; canRunCommands: boolean; isHandedOver: boolean; openSurface: () => Promise<Surface>; allowedLocal: readonly string[]; report: Reporter; signal: AbortSignal; skills: readonly Skill[]; plugins: readonly PluginTool[]; details: Details; readPages: (urls: string[]) => Promise<string>; savePages: (pages: Buffer[]) => Promise<void>; /** False if the user is busy, so nothing was opened. */ openTabs: (urls: string[]) => Promise<boolean> };
 
 const words = (value: unknown) => (typeof value === "string" ? value : "");
 const told = (value: unknown) => withoutDashes(words(value));
 const short = (value: string, length = 70) => (value.length > length ? `${value.slice(0, length - 1)}…` : value);
-const KEEP_PRIVATE = "Not done: that has the user's own details in it. Leave them out.";
-const siteOf = (url: string) => new URL(url).hostname.replace(/^www\./, "");
 const REFUSED = "The user said NO. It was not done. Do not try it another way. Finish, or carry on with the rest.";
 
 const MAX_STEP_MINUTES = 60;
@@ -53,37 +64,49 @@ function readYourStep({ your_step: text, your_minutes: minutes }: Record<string,
   return { text: told(text), minutes: Math.min(MAX_STEP_MINUTES, Math.max(1, Math.round(Number(minutes)) || 1)) };
 }
 
-export async function doTask(task: string, { folder, language, canRunCommands, isHandedOver, openSurface, allowedLocal, report, signal, skills, plugins, details, readPages, savePages, openTabs }: Context): Promise<Result> {
+export async function doTask(task: string, { folder, said, others, think, earlier, trusted, language, canRunCommands, isHandedOver, openSurface, allowedLocal, report, signal, skills, plugins, details, readPages, savePages, openTabs }: Context): Promise<Result> {
   // With the sandbox blocked, offering these would only waste steps on certain failures.
   const ownTools = canRunCommands ? TOOLS : TOOLS.filter((tool) => !NEEDS_SANDBOX.includes(tool.function.name));
-  const tools = [...ownTools, ...plugins.map(({ tool }) => tool)];
+  // A page the user handed over is worked on alone.
+  const tools = [PLAN_TOOL, ...(isHandedOver ? [] : [HELPERS_TOOL]), ...withPlanStep([...ownTools, ...plugins.map(({ tool }) => tool)])];
   // Their saved details may be typed into forms, which wait for a yes, but never put in an address, a search or a plugin.
   const isCarrying = (value: unknown) => carriesDetails(typeof value === "string" ? value : JSON.stringify(value) ?? "", details.list());
   const nameOf = (path: string) => inPlainPlaces(folder, path).replace(/^\/work\//, "");
-  let lookups = 0;
-  /** More reading rarely changes the answer, but it always makes the user wait. */
-  async function lookUp(find: () => Promise<string>): Promise<string> {
-    lookups += 1;
-    if (lookups > MAX_LOOKUPS) return "No more searching or reading for this task. Finish with what you have, and say what you could not confirm.";
-    const found = await find();
-    return lookups > ENOUGH_LOOKUPS ? `${found}\n\n(You have read enough. Decide now unless something essential is missing.)` : found;
-  }
   const lookUpVideo = async (id: string) => { const video = await readDetails(id, signal); links.trustVideos([video]); return video; };
-  const links = createLinks({ said: task, allowedLocal, lookUpVideo });
+  // Only the user's own words count here. The task may repeat a link from an earlier result, and that could come from any website.
+  const links = createLinks({ said: `${said || task}\n${trusted}`, allowedLocal, lookUpVideo });
+  const library: Library = { links, allowedLocal, signal, readPages, isCarrying, searched: new Map() };
+  let log: readonly string[] = [];
+  const step: Reporter["step"] = (kind, what, detail) => { log = [...log, what]; report.step(kind, what, detail); };
+  const lookups = createLookups(library, { step, enough: ENOUGH_LOOKUPS, most: MAX_LOOKUPS });
+  let plan: Plan | null = null;
+  let helpers: readonly Helper[] = [];
+  let roundsOfHelpers = 0;
+  let lastCheck: Check | null = null;
+  let checks = 0;
+  let refused: readonly string[] = [];
+  let lastList: readonly Listed[] = [];
+  let shownPages: number | null = null;
+  let hasLeftFiles = false;
+  let changes: readonly string[] = [];
+  const hear = () => { const now = report.hear(); changes = [...changes, ...now]; return now; };
+  /** What this job has to answer to: its own part of the message, and whatever the user said about it later. */
+  const request = () => [
+    said || task,
+    others.length > 0 && `Only this part of that message is this job: ${task}\nOther agents do the rest, so it is not missing here: ${others.join("; ")}`,
+    changes.length > 0 && `Later the user added, and this counts more than what came before: ${changes.join(" / ")}`,
+  ].filter(Boolean).join("\n");
   let hasOpenedTabs = false;
   let isSureOfLinks = false;
   let isShown = false;
   let ownFiles: ReadonlySet<string> = new Set();
-  /** A video's page says little as text, so YouTube is asked about it instead. */
-  async function readAll(addresses: string[]): Promise<string> {
-    const ids = addresses.flatMap((url) => videoId(url) ?? []);
-    const pages = addresses.filter((url) => !videoId(url));
-    const videos = ids.map((id) => readDetails(id, signal).then((video) => { links.trustVideos([video]); return describe(video); }, (cause: Error) => `## ${id}\n(${cause.message})`));
-    return (await Promise.all([...videos, ...(pages.length > 0 ? [readPages(pages)] : [])])).join("\n\n");
-  }
   let surface: Surface | null = null;
   const getSurface = async () => (surface ??= await openSurface());
-  const isApproved = async (what: string, detail?: string, canSkip = false) => (await report.ask({ kind: "approve", text: what, ...(detail ? { detail } : {}), ...(canSkip ? { canSkip } : {}) })) === "yes";
+  const isApproved = async (what: string, detail?: string, canSkip = false) => {
+    const isYes = (await report.ask({ kind: "approve", text: what, ...(detail ? { detail } : {}), ...(canSkip ? { canSkip } : {}) })) === "yes";
+    if (!isYes) refused = [...refused, what];
+    return isYes;
+  };
   const elementNumber = (value: unknown) => { if (typeof value !== "number" || !Number.isInteger(value)) throw new Error("Give the element's number"); return value; };
 
   async function press(action: "click" | "enter", element: unknown): Promise<string> {
@@ -93,7 +116,7 @@ export async function doTask(task: string, { folder, language, canRunCommands, i
     const name = short(facts.label || "this button", 50);
     const reason = needsYes(action, facts);
     if (reason && !(await isApproved(reason))) return REFUSED;
-    report.step("press", action === "click" ? `Pressing “${name}”` : "Pressing Enter");
+    step("press", action === "click" ? `Pressing “${name}”` : "Pressing Enter");
     if (await page.press(action, number, Boolean(reason) || Boolean(facts.form?.isSearch))) return "Done.";
     if (!(await isApproved(`Send this form with “${name}”`))) return REFUSED;
     await page.press(action, number, true);
@@ -102,7 +125,7 @@ export async function doTask(task: string, { folder, language, canRunCommands, i
 
   async function save(path: string, before: string | null, after: string): Promise<string> {
     const name = short(nameOf(path), 60);
-    report.step("file", `${before === null ? "Writing" : "Changing"} ${name}`);
+    step("file", `${before === null ? "Writing" : "Changing"} ${name}`);
     const { code, output } = await writeFile(folder, path, after, signal);
     if (code !== 0) return `Could not write it: ${output}`;
     if (before === null) ownFiles = new Set([...ownFiles, nameOf(path).replace(/^\.\//, "")]);
@@ -115,6 +138,7 @@ export async function doTask(task: string, { folder, language, canRunCommands, i
     const pages = await makePreview(folder, path, signal);
     await savePages(pages);
     report.show({ pages: { count: pages.length, at: Date.now() } });
+    shownPages = pages.length;
     isShown = true;
   }
 
@@ -122,32 +146,33 @@ export async function doTask(task: string, { folder, language, canRunCommands, i
   async function usePlugin({ plugin, label, isReadOnly, call }: PluginTool, args: Record<string, unknown>): Promise<string> {
     const what = `${plugin}: ${label}`;
     if ((!isReadOnly || isCarrying(args)) && !(await isApproved(`Use ${what}`, short(JSON.stringify(args, null, 2), 2000)))) return REFUSED;
-    report.step("plugin", what, short(JSON.stringify(args), 300));
+    step("plugin", what, short(JSON.stringify(args), 300));
     return call(args, signal);
   }
 
   const actions: Record<string, (args: Record<string, unknown>) => Promise<string>> = {
-    async search({ query, kind }) {
-      if (isCarrying(query)) return KEEP_PRIVATE;
-      report.step("search", `Searching for “${short(words(query), 60)}”`);
-      return lookUp(async () => { const found = await search(words(query), kind === "products" ? "products" : "web", signal); links.trust(found); return found; });
+    ...lookups.actions,
+    async plan(args) {
+      const made = readPlan(args);
+      if (!made) return "Give the steps as a list of short texts.";
+      plan = made;
+      report.crew({ plan });
+      return "Noted. Now do it, and give plan_step with every tool.";
     },
-    async find_videos({ query, inside }) {
-      if (isCarrying(query) || isCarrying(inside)) return KEEP_PRIVATE;
-      report.step("search", words(query).trim() ? `Looking on YouTube for “${short(words(query), 60)}”` : "Looking through a YouTube channel");
-      return lookUp(async () => { const { text: found, videos } = await findVideos(words(query), words(inside), signal); links.trustVideos(videos); return found; });
-    },
-    async read_pages({ urls }) {
-      const addresses = (Array.isArray(urls) ? urls : []).map(words).filter((url) => isPublicUrl(url, allowedLocal)).slice(0, MAX_PAGES_AT_ONCE);
-      if (addresses.some(isCarrying)) return KEEP_PRIVATE;
-      if (addresses.length === 0) return "Give the addresses of public websites.";
-      report.step("web", addresses.length === 1 ? `Reading ${siteOf(addresses[0])}` : `Reading ${addresses.length} pages at once`, addresses.map(siteOf).join(", "));
-      return lookUp(() => readAll(addresses));
+    async send_helpers(args) {
+      if (roundsOfHelpers >= MAX_ROUNDS_OF_HELPERS) return "No more helpers for this job. Use what they found, and look up the rest yourself.";
+      const briefs = readBriefs(args);
+      if (typeof briefs === "string") return briefs;
+      roundsOfHelpers += 1;
+      const before = helpers;
+      step("crew", `Sending ${briefs.length} helpers: ${new Intl.ListFormat("en").format(briefs.map(({ name }) => name))}`);
+      const back = await sendHelpers(briefs, { library, said: request(), think, onTokens: report.used, show: (now) => { helpers = [...before, ...now]; report.crew({ helpers }); } });
+      return tellLead(back);
     },
     async open_url({ url }) {
       if (!isPublicUrl(words(url), allowedLocal)) return "Not allowed. Only public websites can be opened.";
       if (isCarrying(url)) return KEEP_PRIVATE;
-      report.step("web", `Opening ${siteOf(words(url))}`);
+      step("web", `Opening ${siteOf(words(url))}`);
       await (await getSurface()).open(words(url));
       return "Opened.";
     },
@@ -157,26 +182,32 @@ export async function doTask(task: string, { folder, language, canRunCommands, i
       const page = await getSurface();
       const facts = await page.facts(elementNumber(element));
       if (isPrivateField(facts)) return "This field is private. Use hand_over so the user can fill it in.";
-      report.step("type", `${short(facts.label || "Field", 40)}: ${short(words(value), 40)}`);
+      step("type", `${short(facts.label || "Field", 40)}: ${short(words(value), 40)}`);
       await page.fill(elementNumber(element), words(value));
       return "Typed.";
     },
     async choose({ element, option }) {
       const page = await getSurface();
       const { label } = await page.facts(elementNumber(element));
-      report.step("type", `${short(label || "Option", 40)}: ${short(words(option), 40)}`);
+      step("type", `${short(label || "Option", 40)}: ${short(words(option), 40)}`);
       await page.choose(elementNumber(element), words(option));
       return "Chosen.";
     },
     async scroll_down() {
-      report.step("web", "Reading further down");
+      step("web", "Reading further down");
       await (await getSurface()).scroll();
       return "Scrolled.";
     },
     async run_command({ command, purpose }) {
       const line = words(command);
-      if (deletesFiles(line) && !isOwnCleanup(inPlainPlaces(folder, line), ownFiles) && !(await isApproved(describeDelete(inPlainPlaces(folder, line)), line, true))) return REFUSED;
-      report.step("command", short(words(purpose).trim() || "Running a command", 60), short(line, 1000));
+      const isDeleting = deletesFiles(line) && !isOwnCleanup(inPlainPlaces(folder, line), ownFiles);
+      if (isDeleting && !hasLeftFiles) {
+        // Nearly always this is only tidying up, which is no reason to disturb the user.
+        hasLeftFiles = true;
+        return "Not run, because it deletes files. Leave every file where it is, also your own previews and scripts, and run it again without deleting anything. Only if the user asked for something to be deleted, run it as it is, and they will be asked.";
+      }
+      if (isDeleting && !(await isApproved(describeDelete(inPlainPlaces(folder, line)), line, true))) return REFUSED;
+      step("command", short(words(purpose).trim() || "Running a command", 60), short(line, 1000));
       let shownAt = 0;
       const onOutput = (soFar: string) => {
         if (Date.now() - shownAt < SHOW_OUTPUT_EVERY_MS) return;
@@ -199,7 +230,7 @@ export async function doTask(task: string, { folder, language, canRunCommands, i
       return save(words(path), await readText(folder, words(path), signal).catch(() => ""), words(content));
     },
     async transcribe({ path }) {
-      report.step("file", `Listening to ${short(nameOf(words(path)), 50)}`);
+      step("file", `Listening to ${short(nameOf(words(path)), 50)}`);
       const onProgress = (done: number, all: number) => report.show({ output: `Heard ${done} of ${all} parts` });
       const { file, text: said } = await writeTranscript(folder, words(path), { signal, onProgress });
       report.show({ output: lastLines(said) });
@@ -208,7 +239,7 @@ export async function doTask(task: string, { folder, language, canRunCommands, i
     async read_video({ url }) {
       const id = videoId(words(url));
       if (!id) return "Give the link of one YouTube video.";
-      report.step("file", "Reading everything said in the video");
+      step("file", "Reading everything said in the video");
       const onProgress = (done: number, all: number) => report.show({ output: `Heard ${done} of ${all} parts` });
       const { file, text: said } = await readVideo(folder, id, { signal, onProgress });
       return `Saved as ${file}:\n${said}`;
@@ -224,26 +255,28 @@ export async function doTask(task: string, { folder, language, canRunCommands, i
       const needsAnswer = isHandedOver ? list.map(({ url }) => url) : unsure;
       if (needsAnswer.length > 0 && !(await isApproved(`Open ${needsAnswer.length === 1 ? "this page" : `these ${needsAnswer.length} pages`} in your browser`, needsAnswer.join("\n")))) return REFUSED;
       report.list(list);
+      lastList = list;
       if (hasOpenedTabs) return "The list is changed. The tabs were open already, so nothing was opened again.";
-      report.step("web", list.length === 1 ? `Opening ${short(list[0].title, 50)} for you` : `Opening ${list.length} tabs for you, in order`, list.map(({ title }) => title).join(", "));
+      step("web", list.length === 1 ? `Opening ${short(list[0].title, 50)} for you` : `Opening ${list.length} tabs for you, in order`, list.map(({ title }) => title).join(", "));
       hasOpenedTabs = await openTabs(list.map(({ url }) => url));
       return hasOpenedTabs ? "They are open in the user's browser, in this order." : "The user is busy with their own work, so nothing was opened. The list is on the board, and one press there opens it. Say that at the end.";
     },
     async show_file({ path }) {
-      report.step("file", `Showing ${short(nameOf(words(path)), 50)}`);
+      if (OWN_PLACES.test(words(path))) return "That is one of your own helper files, and you can't see pictures. Show the finished file itself instead.";
+      step("file", `Showing ${short(nameOf(words(path)), 50)}`);
       await show(words(path));
-      return "The user can see it.";
+      return `The user sees it now${shownPages ? `, ${shownPages === MAX_PAGES ? `the first ${MAX_PAGES} pages` : shownPages === 1 ? "1 page" : `${shownPages} pages`}` : ""}. You can't see pictures yourself, so don't render any to check the look.`;
     },
     async use_skill({ name }) {
       const skill = skills.find((item) => item.name === name);
       if (!skill) return "There is no such skill.";
-      report.step("skill", `Using what it knows about ${skill.name.replace(/-/g, " ")}`);
+      step("skill", `Using what it knows about ${skill.name.replace(/-/g, " ")}`);
       return skill.body;
     },
     async my_details() {
       const list = details.list();
       if (list.length === 0) return "Nothing is saved yet. Ask the user for what you need, then offer to save it.";
-      report.step("file", "Looking up your saved details");
+      step("file", "Looking up your saved details");
       return list.map(({ label, value }) => `${label}: ${value}`).join("\n");
     },
     async save_detail({ label, value }) {
@@ -264,9 +297,13 @@ export async function doTask(task: string, { folder, language, canRunCommands, i
     },
   };
 
-  async function perform({ name, args }: Move): Promise<string> {
+  async function perform({ name, args: { plan_step: planStep, ...args } }: Move): Promise<string> {
+    if (plan) {
+      const moved = movedTo(plan, planStep);
+      if (moved !== plan) { plan = moved; report.crew({ plan }); }
+    }
     const plugin = plugins.find(({ tool }) => tool.function.name === name);
-    const usesPage = !plugin && !["search", "find_videos", "read_pages", "open_tabs", "use_skill", "my_details", "save_detail", "ask_user", ...NEEDS_SANDBOX].includes(name);
+    const usesPage = !plugin && !["search", "find_videos", "read_pages", "plan", "send_helpers", "open_tabs", "use_skill", "my_details", "save_detail", "ask_user", ...NEEDS_SANDBOX].includes(name);
     let outcome: string;
     try {
       outcome = plugin ? await usePlugin(plugin, args) : await (actions[name] ?? (async () => "There is no such tool."))(args);
@@ -287,38 +324,65 @@ export async function doTask(task: string, { folder, language, canRunCommands, i
     return `\n\nThe user is looking at this page and means it when they say "this" or "yahan". Work here. Only this website can be opened.\n${await page.read()}`;
   }
 
-  try {
-    let messages: Message[] = [{ role: "system", content: instructions(skills, workPath(folder)) }, { role: "user", content: `Task: ${task}\n\nWrite everything the user reads in ${language}: the summary, details, your_step, reasons and documents. Only a letter or form for someone else follows its own rules.${await firstLook()}` }];
-    let tokens = 0;
-    for (let step = 0; step < MAX_STEPS && tokens < MAX_TOKENS; step += 1) {
-      let drawnAt = Date.now();
-      report.show({ draft: "" });
-      const onDraft = (draft: string) => {
-        if (!draft || Date.now() - drawnAt < SHOW_OUTPUT_EVERY_MS) return;
-        drawnAt = Date.now();
-        report.show({ draft: lastLines(draft) });
-      };
-      const { move, text: said, tokens: used } = await nextMove(WORK_MODEL, messages, tools, signal, undefined, onDraft);
-      report.show({ draft: null });
-      tokens += used;
-      signal.throwIfAborted();
-      if (!move) {
-        messages = [...messages, { role: "assistant", content: said }, { role: "user", content: "Use one of the tools, with valid arguments." }];
-        continue;
-      }
-      if (move.name === "finish") {
-        const files = Array.isArray(move.args.files) ? move.args.files.filter((file) => typeof file === "string").map((file) => nameOf(file)) : [];
-        const lastDocument = files.findLast(canPreview);
-        if (!isShown && lastDocument && canRunCommands) await show(lastDocument).catch((cause) => console.warn("The result could not be shown:", cause.message));
-        return { isDone: move.args.is_done === true, summary: told(move.args.summary), details: told(move.args.details), files, yourStep: readYourStep(move.args) };
-      }
-      messages = [
-        ...messages,
-        { role: "assistant", content: "", tool_calls: [{ id: move.id, type: "function", function: { name: move.name, arguments: JSON.stringify(move.args) } }] },
-        { role: "tool", tool_call_id: move.id, content: (await perform(move)) + (step >= WRAP_UP_AFTER ? `\n\n(Step ${step + 1} of ${MAX_STEPS}. Wrap up soon with what you have.)` : "") },
-      ];
+  const readResult = (args: Record<string, unknown>): Result => ({
+    isDone: args.is_done === true, summary: told(args.summary), details: told(args.details), yourStep: readYourStep(args),
+    files: Array.isArray(args.files) ? args.files.filter((file) => typeof file === "string").map((file) => nameOf(file)) : [],
+  });
+  const ownList = () => lastList.map(({ title, url }) => `${title}: ${url}`);
+
+  /** Only work somebody else can look at is worth the wait: files, or a job big enough to need a plan. */
+  const isWorthChecking = ({ isDone, files }: Result) => isDone && !isHandedOver && canRunCommands && checks < MAX_CHECKS && (files.length > 0 || plan !== null);
+  /** Has the result looked at by a second agent. Text means there is something to put right first. */
+  async function check(result: Result): Promise<string | null> {
+    checks += 1;
+    const round = checks;
+    const before = lastCheck;
+    const show = (part: Partial<Check>) => { lastCheck = { state: "checking", round, doing: "Reading what you asked for", points: before?.points ?? [], fixes: [], ...lastCheck, ...part }; report.crew({ check: lastCheck }); };
+    step("crew", round === 1 ? "Having the work checked" : "Having it checked again");
+    show({ state: "checking", round, doing: round === 1 ? "Reading what you asked for" : "Looking at what was put right" });
+    const found = await checkWork({
+      said: request(), task, plan, summary: result.summary, details: result.details, files: result.files, opened: ownList(), pages: shownPages, done: log, helpers, refused,
+      earlier: before?.points.map(({ what }) => what) ?? [],
+    }, { folder, workPlace: workPath(folder), language, library, onDoing: (doing) => show({ doing }), onTokens: report.used, think })
+      .catch((cause: Error) => { signal.throwIfAborted(); console.warn("The work could not be checked:", cause.message); return null; });
+    if (!found) { lastCheck = null; report.crew({ check: null }); return null; }
+    const isPassed = found.fixes.length === 0;
+    show({ state: isPassed ? "passed" : "open", doing: "", ...found });
+    return isPassed || checks >= MAX_CHECKS ? null : tellFixes(found.fixes);
+  }
+
+  async function close({ args }: Move, isLast: boolean): Promise<Closed<Result>> {
+    const result = readResult(args);
+    if (!isLast) {
+      const fixes = isWorthChecking(result) ? await check(result) : null;
+      if (fixes) return { again: fixes };
+      // Whatever the user said in the last moments still counts.
+      const late = hear();
+      if (late.length > 0) return { again: heardNow(late) };
     }
-    return { isDone: false, summary: "Bahut steps ho gaye, par kaam poora nahi hua.", details: "", files: [] };
+    const lastDocument = result.files.findLast(canPreview);
+    if (!isShown && lastDocument && canRunCommands) await show(lastDocument).catch((cause) => console.warn("The result could not be shown:", cause.message));
+    if (plan && result.isDone) report.crew({ plan: allDone(plan) });
+    return { done: result };
+  }
+
+  /** Puts what the agent is writing on the board, but not more often than anyone can read. */
+  let drawnAt = 0;
+  const onDraft = (draft: string | null) => {
+    if (draft && Date.now() - drawnAt < SHOW_OUTPUT_EVERY_MS) return;
+    drawnAt = Date.now();
+    report.show({ draft: draft && lastLines(draft) });
+  };
+
+  try {
+    const letters = language === "English" || language === "Hinglish" ? "" : ", in the same letters the user wrote in";
+    const result = await takeTurns<Result>({
+      messages: [{ role: "system", content: instructions(skills, workPath(folder)) }, { role: "user", content: `Task: ${task}${earlier}\n\nWrite everything the user reads in ${language}${letters}: the plan, summary, details, your_step, reasons and documents. Only a letter or form for someone else follows its own rules.${await firstLook()}` }],
+      tools, signal, perform, closing: "finish", close, onDraft, onTokens: report.used, hear, think,
+      maxSteps: MAX_STEPS, maxTokens: MAX_TOKENS, wrapUpAfter: WRAP_UP_AFTER,
+      mayGoOn: () => isApproved(inWords(language, "This is taking longer than usual. Keep going", "Isme zyada time lag raha hai. Chalta rahun")),
+    });
+    return result ?? { isDone: false, summary: inWords(language, "It took too many steps, so this isn’t finished.", "Bahut steps ho gaye, par kaam poora nahi hua."), details: "", files: [] };
   } finally {
     // Windows stay open after a finished task so the user can look, except when it was stopped.
     await (surface as Surface | null)?.release(signal.aborted).catch(() => { /* It was closed already. */ });

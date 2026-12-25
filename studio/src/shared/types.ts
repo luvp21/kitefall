@@ -1,8 +1,13 @@
-export type StepKind = "search" | "web" | "press" | "type" | "command" | "file" | "skill" | "plugin";
+export type StepKind = "search" | "web" | "press" | "type" | "command" | "file" | "skill" | "plugin" | "crew" | "you";
+/** Someone the job sent out to look something up. `isSeen` is false if that page never came up in its reading. */
+export type Helper = { id: string; name: string; goal: string; state: "working" | "done" | "partial" | "failed"; doing: string; facts: { text: string; source: string; isSeen: boolean }[]; missing: string; startedAt: number; endedAt: number | null };
+export type Plan = { steps: { text: string; state: "todo" | "doing" | "done" }[]; doneWhen: string[] };
+/** A second agent looking at the work. "open" means something was still not right after its last look. */
+export type Check = { state: "checking" | "passed" | "open"; round: number; doing: string; points: { what: string; isMet: boolean; proof: string }[] };
 export type Later = { id: string; title: string; details: string; isOnce: boolean; next: number | null; reminder: { person: string } | null };
 /** A reminder that is due, and what is ready for it. */
 export type Ring = { id: string; title: string; person: string; at: number; mood: "asking" | "calling" | "writing" | "message" | "checking"; isListening: boolean; number: string | null; message: string };
-export type Given = { added: number; later: string[]; isLift: boolean };
+export type Given = { added: number; later: string[]; passedOn: string[]; isLift: boolean };
 /** The user and Kitefall working side by side. Questions wait for the break. */
 export type Tandem = { phase: "focus" | "break" | "over"; minutes: number; startedAt: number; endsAt: number; yours: { taskId: string; title: string } | null };
 /** Work that was only ever the user's own. Kitefall just keeps it on the list. */
@@ -23,7 +28,7 @@ export type Question = { kind: "approve" | "question" | "takeover"; text: string
 export type Listed = { url: string; title: string; by: string; why: string; seconds: number | null; doneAt: number | null };
 export type Task = {
   id: string; title: string; details: string; note: { id: string; text: string; from: "laptop" | "phone" }; tab: { site: string } | null; status: Status;
-  steps: Step[]; stepCount?: number; bench: Bench | null; list: Listed[] | null; question: Question | null; result: { isDone: boolean; summary: string; details: string; files: string[]; yourStep: { text: string; minutes: number } | null } | null;
+  steps: Step[]; stepCount?: number; bench: Bench | null; list: Listed[] | null; plan: Plan | null; helpers: Helper[] | null; check: Check | null; after: string[]; wasCutOff: boolean; question: Question | null; result: { isDone: boolean; summary: string; details: string; files: string[]; yourStep: { text: string; minutes: number } | null } | null;
   putOffDays: number; due: string | null; isRoutine: boolean; stepDoneAt: number | null;
   addedAt: number; startedAt: number | null; endedAt: number | null;
 };

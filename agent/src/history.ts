@@ -3,6 +3,10 @@ import { join } from "node:path";
 import { z } from "zod";
 import { handedTab } from "./handed-tab.ts";
 import { lineMarks } from "./bench.ts";
+import { savedCheck } from "./crew/checker.ts";
+import { savedHelper } from "./crew/helpers.ts";
+import { savedPlan } from "./crew/plan.ts";
+import { LANGUAGES, languageOf } from "./language.ts";
 import { listed } from "./links.ts";
 import { type Task, isOver, sources, stepKinds } from "./tasks.ts";
 
@@ -22,20 +26,22 @@ const savedBench = z.object({
   draft: z.string().nullable().default(null).transform(() => null),
 });
 const savedTask = z.object({
-  id: z.uuid(), title: z.string(), details: z.string(), note: z.object({ id: z.uuid(), text: z.string(), from: z.enum(sources).default("laptop"), isSpoken: z.boolean().default(false) }), tab: handedTab.nullable(),
+  id: z.uuid(), title: z.string(), details: z.string(), note: z.object({ id: z.uuid(), text: z.string(), from: z.enum(sources).default("laptop"), isSpoken: z.boolean().default(false), language: z.enum(LANGUAGES).optional() }).transform((note) => ({ ...note, language: note.language ?? languageOf(note.text) })), tab: handedTab.nullable(),
   status: z.enum(["queued", "working", "waiting", "done", "failed", "stopped"]), slot: z.number().nullable(),
   steps: z.array(z.object({ kind: z.enum(stepKinds), text: z.string(), detail: z.string().optional(), at: z.number() })),
   bench: savedBench.nullable().default(null),
   list: z.array(listed).nullable().default(null),
+  plan: savedPlan.nullable().default(null), helpers: z.array(savedHelper).nullable().default(null), check: savedCheck.nullable().default(null),
+  after: z.array(z.string()).default([]), wasCutOff: z.boolean().default(false), tokens: z.number().default(0),
   question: z.unknown(), result: z.object({ isDone: z.boolean(), summary: z.string(), details: z.string().default(""), files: z.array(z.string()), yourStep: z.object({ text: z.string(), minutes: z.number() }).nullable().default(null) }).nullable(),
   putOffDays: z.number().default(0), due: z.string().nullable().default(null), stepDoneAt: z.number().nullable().default(null), isRoutine: z.boolean().default(false),
   addedAt: z.number(), startedAt: z.number().nullable(), endedAt: z.number().nullable(),
 });
 
-/** Work can't be picked up halfway after a restart, so it is marked as stopped instead of looking busy forever. */
+/** What was still going on when Kitefall closed is marked as stopped, so it doesn't look busy forever, and as cut off, so it can be picked up again. */
 const settle = (task: z.infer<typeof savedTask>): Task => {
   const isFinished = isOver(task);
-  return { ...task, slot: null, question: null, status: isFinished ? task.status : "stopped", endedAt: task.endedAt ?? task.steps.at(-1)?.at ?? task.addedAt };
+  return { ...task, slot: null, question: null, status: isFinished ? task.status : "stopped", wasCutOff: isFinished ? task.wasCutOff : true, endedAt: task.endedAt ?? task.steps.at(-1)?.at ?? task.addedAt };
 };
 
 /** Keeps every task and the last picture of its window in one private folder on this laptop. */
@@ -61,6 +67,7 @@ export async function openHistory(folder: string) {
   }
 
   let latest: readonly Task[] | null = null;
+  let isClosed = false;
   let timer: NodeJS.Timeout | null = null;
   let saving: Promise<void> = Promise.resolve();
 
@@ -83,11 +90,14 @@ export async function openHistory(folder: string) {
   return {
     past: await load(),
     save(tasks: readonly Task[]) {
+      if (isClosed) return;
       latest = tasks;
       timer ??= setTimeout(() => void write(), SAVE_AFTER_MS);
     },
     /** Saves whatever is still waiting to be written. */
     flush: write,
+    /** Saves everything as it is now and keeps nothing after that. What is stopped by closing stays marked as going on, so it is picked up next time. */
+    close(): Promise<void> { isClosed = true; return write(); },
     savePicture: (id: string, picture: Buffer) => writeFile(pictureOf(id), picture, { mode: OWNER_ONLY }),
     picture: async (id: string): Promise<Buffer | null> => (isId(id) ? readFile(pictureOf(id)).catch(() => null) : null),
     savePages: async (id: string, list: readonly Buffer[]) => { await Promise.all(list.map((page, index) => writeFile(pageOf(id, index), page, { mode: OWNER_ONLY }))); },

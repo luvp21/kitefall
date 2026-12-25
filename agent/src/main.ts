@@ -10,13 +10,14 @@ import { keepGoing } from "./focus.ts";
 import { openHistory } from "./history.ts";
 import { listen } from "./listen.ts";
 import { HOME as home } from "./paths.ts";
+import { type Language, inWords, languageOf } from "./language.ts";
 import { createPhone } from "./phone.ts";
 import { canSandbox } from "./sandbox.ts";
 import { watchMachine } from "./machine.ts";
 import { type Given, createControl } from "./server.ts";
+import { canCarryOn, tellEarlier, tellProgress } from "./crew/handoff.ts";
 import { cut, help, readStuck } from "./lift-words.ts";
 import { createLift } from "./lift.ts";
-import { languageOf } from "./language.ts";
 import { hearAnswer, idleMs } from "./room.ts";
 import { openPlugins } from "./plugins.ts";
 import { popUp } from "./popup.ts";
@@ -30,7 +31,7 @@ import { watchSettled } from "./settle.ts";
 import { keepOwn, shareOut } from "./share-out.ts";
 import { openShare } from "./share.ts";
 import { loadSkills } from "./skills.ts";
-import { splitTasks } from "./split.ts";
+import { type Earlier, splitTasks } from "./split.ts";
 import { type Source, type Task, createTasks, isOver } from "./tasks.ts";
 import { createTandem } from "./tandem.ts";
 import { openTabs, withoutKeys } from "./open-tabs.ts";
@@ -41,6 +42,11 @@ import { doTask } from "./worker.ts";
 const SHOT_EVERY_MS = 700;
 const LIFT_LOOKS_EVERY_MS = 1000;
 const QUIET_SECONDS = 90;
+/** "Now turn that into slides" may come much later the same day. */
+const REMEMBERED_MS = 12 * 60 * 60_000;
+const MAX_RECENT = 8;
+/** Work that was cut off longer ago than this is left alone, as the user may have done it by now. */
+const CARRIES_ON_WITHIN_MS = 6 * 60 * 60_000;
 const { env } = process;
 const port = Number(env.KITEFALL_PORT ?? 4747);
 const allowedLocal = env.KITEFALL_ALLOW_LOCAL?.split(",") ?? [];
@@ -78,9 +84,15 @@ async function openWindowFor({ id, slot }: Task) {
   return window.surface;
 }
 
+/** The jobs this one builds on. */
+const earlierOf = ({ after }: Task) => after.flatMap((id) => tasks.list().find((task) => task.id === id) ?? []);
+
 const tasks = createTasks(
   (task, report, signal) => doTask(`${task.title}\n${task.details}`, {
-    folder, language: languageOf(task.note.text || task.details), canRunCommands, allowedLocal, report: keepGoing(report, tandem.isHolding), signal, skills, details, isHandedOver: task.tab !== null,
+    folder, said: task.note.text, language: task.note.language, canRunCommands,
+    others: tasks.list().filter(({ id, note }) => note.id === task.note.id && id !== task.id).map(({ title }) => title),
+    earlier: tellEarlier(earlierOf(task)) + tellProgress(task), trusted: earlierOf(task).flatMap(({ list }) => (list ?? []).map(({ url }) => url)).join(" "),
+    allowedLocal, report: keepGoing(report, tandem.isHolding), signal, skills, details, isHandedOver: task.tab !== null,
     // A page the user handed over is worked on alone, so its text can never reach their other accounts.
     plugins: task.tab ? [] : plugins.tools,
     readPages: async (urls) => (await getChrome()).readPages(urls), savePages: (pages) => history.savePages(task.id, pages),
@@ -90,36 +102,43 @@ const tasks = createTasks(
   (list) => { history.save(list); control.showTasks(list); phone?.review(list); tellIfSettled(list); tellIfCut(list); if (isTickedElsewhere(list)) lift.stop(); },
   history.past,
 );
-const routines = await openRoutines(join(home, "later.json"), ({ title, details, said, from, isOnce }) => tasks.add([{ title, details }], { said, from, isRoutine: !isOnce }), (item, at) => ringer.add(item, at), (list) => control.showLater(list));
+const routines = await openRoutines(join(home, "later.json"), ({ title, details, said, from, isOnce, language }) => tasks.add([{ title, details }], { said, from, isRoutine: !isOnce, language }), (item, at) => ringer.add(item, at), (list) => control.showLater(list));
 const clockWords = new Intl.DateTimeFormat("en-IN", { weekday: "short", hour: "numeric", minute: "2-digit" });
 
 /** Starts what can start now, and keeps the rest for its time. Returns the name of each job. */
 async function give(text: string, isSpoken: boolean, from: Source): Promise<Given> {
   const stuck = from === "laptop" ? readStuck(text) : null;
-  if (stuck) { startLift(null, stuck.goal); return { now: [], later: [], isLift: true }; }
-  const { now, later } = await sortOut(text, from);
-  if (now.length > 0) tasks.add(now, { said: text, from, isSpoken });
-  return { now: now.map(({ title }) => title), later };
+  if (stuck) { startLift(null, stuck.goal, languageOf(text)); return { now: [], later: [], isLift: true }; }
+  const { now, later, passedOn, language } = await sortOut(text, from);
+  if (now.length > 0) tasks.add(now, { said: text, from, isSpoken, language });
+  return { now: now.map(({ title }) => title), later, passedOn };
 }
 
-/** Finds the jobs in a message, and keeps the ones for another time. */
+/** The jobs a new message could be about: what is going on, and what was finished not long ago. */
+const recentJobs = () => tasks.list().filter((task) => !isOver(task) || (task.status === "done" && task.startedAt !== null && Date.now() - (task.endedAt ?? 0) < REMEMBERED_MS)).slice(-MAX_RECENT);
+
+/** Finds the jobs in a message, and keeps the ones for another time. What changes a job that is going on is passed on to it. */
 async function sortOut(text: string, from: Source) {
-  const { own, handed } = keepOwn(text, await splitTasks(text));
+  const recent = recentJobs();
+  const { language, jobs: found } = await splitTasks(text, recent.map((task): Earlier => ({ title: task.title, isGoingOn: !isOver(task), summary: task.result?.summary ?? "" })));
+  const passedOn = found.flatMap(({ about, isChange, details }) => (about !== null && isChange && tasks.tell(recent[about].id, details) ? [recent[about].title] : []));
+  const fresh = found.filter(({ about, isChange }) => about === null || !isChange || isOver(tasks.list().find(({ id }) => id === recent[about].id) ?? recent[about]));
+  const { own, handed } = keepOwn(text, fresh.map(({ about, ...job }) => ({ ...job, after: about === null ? [] : [recent[about].id] })));
   const jobs = handed.map((job) => ({ ...job, time: readGivenWhen(job) }));
   const now = jobs.filter(({ time }) => !time);
-  for (const { title, details, time, reminder } of jobs) if (time) routines.add({ title, details, said: text, from, reminder, ...time });
+  for (const { title, details, time, reminder } of jobs) if (time) routines.add({ title, details, said: text, from, reminder, language, ...time });
   const later = jobs.flatMap(({ title, time }) => {
     if (!time) return [];
     const next = routines.list().find((item) => item.title === title && item.when === time.when)?.next;
     return [`${title} (${next ? clockWords.format(next) : "later"}${time.isOnce ? "" : ", repeats"})`];
   });
-  return { own: own.map((job) => ({ ...job, time: null })), now, later };
+  return { own: own.map((job) => ({ ...job, time: null })), now, later, passedOn, language };
 }
 
 const lastPicture = async (id: string) => shots.get(id) ?? history.picture(id);
 const phone = account && createPhone({
   isHolding: () => tandem.isHolding(), line: openLine(account), share: await openShare(), tasks: () => tasks, past: history.past, shot: lastPicture, listen,
-  give: async (text, isSpoken) => { const { now, later } = await give(text, isSpoken, "phone"); return [...now, ...later]; },
+  give: (text, isSpoken) => give(text, isSpoken, "phone"),
   answerRing: answerFromPhone,
 });
 
@@ -129,19 +148,24 @@ async function tellHowItWent(all: readonly Task[], news: readonly Task[]) {
   const { from, isSpoken } = all[0].note;
   const isForPhone = from === "phone";
   if (isForPhone ? !phone || !isSpoken : !settings.get().isVoiceOn) return;
-  const line = await composeLine(all, news);
+  const line = await composeLine(all, news, all[0].note.language);
   const recording = await speak(line, isForPhone ? "mp3" : "wav");
   if (isForPhone) { await phone?.sendVoice(recording); return; }
   await playLine(line, recording);
 }
 const playLine = (line: string, recording: Buffer) => speaker.play(recording, () => { const { isVoiceOn } = settings.get(); if (isVoiceOn) control.showSaid(line); return isVoiceOn; });
 
+/** Says one of the fixed lines. In a language that has none, the English one is translated first. */
+const sayLine = (line: string, language: Language, what: string) => void forSpeaking(line, language).then(async (words) => playLine(words, await speak(words, "wav"))).catch((cause) => console.error(`${what} could not be said out loud:`, cause));
+/** What the user spoke last. */
+const languageNow = (): Language => tasks.list().at(-1)?.note.language ?? "English";
+
 const logLift = (cause: unknown) => console.error("Getting started failed:", cause);
 const lift = createLift({
   quietMs: Number(env.KITEFALL_QUIET_SECONDS ?? QUIET_SECONDS) * 1000, idleMs, cut, help,
   async say(line) {
     if (!settings.get().isVoiceOn) return;
-    const recording = await speak(await forSpeaking(line), "wav");
+    const recording = await speak(await forSpeaking(line, lift.get()?.language ?? "English"), "wav");
     await speaker.play(recording, () => settings.get().isVoiceOn && lift.get()?.line === line);
   },
   hush: speaker.hush,
@@ -157,12 +181,13 @@ const lift = createLift({
   onChange: (state) => control.showLift(state),
 });
 /** With one step that was picked, what the user said, or the most urgent step left. */
-function startLift(taskId: string | null, goal = "") {
+function startLift(taskId: string | null, goal = "", spoken?: Language) {
   const open = openSteps(tasks.list());
   const task = taskId ? open.find(({ id }) => id === taskId) : goal ? undefined : open[0];
   const what = goal || (task ? `${task.title}. ${task.result?.yourStep?.text}\n${task.result?.details ?? ""}` : "");
-  if (what) lift.start(what, task?.id ?? null).catch((cause) => { logLift(cause); control.showSaid("अभी शुरू नहीं हो पाया। एक बार फिर कोशिश करो।"); });
-  else control.showSaid("बताओ, कौन सा काम शुरू नहीं हो रहा?");
+  const language = spoken ?? task?.note.language ?? languageNow();
+  if (what) lift.start(what, task?.id ?? null, language).catch((cause) => { logLift(cause); control.showSaid(inWords(language, "That didn’t start. Try it once more.", "Abhi shuru nahi ho paya. Ek baar phir koshish karo.")); });
+  else control.showSaid(inWords(language, "Which job is hard to start?", "Batao, kaunsa kaam shuru nahi ho raha?"));
 }
 /** The step was ticked by hand, so there is nothing left to start. */
 function isTickedElsewhere(list: readonly Task[]): boolean {
@@ -171,26 +196,26 @@ function isTickedElsewhere(list: readonly Task[]): boolean {
 }
 const tandem = createTandem({
   tasks: tasks.list, onChange: (state) => control.showTandem(state), onBreak: () => { phone?.review(tasks.list()); const held = heldCuts; heldCuts = []; showCuts(held); },
-  say: (line) => { if (settings.get().isVoiceOn) speak(line, "wav").then((recording) => playLine(line, recording)).catch((cause) => console.error("The break could not be announced:", cause)); },
+  say: (line) => { if (settings.get().isVoiceOn) sayLine(line, tandem.get()?.language ?? "English", "The break"); },
 });
 /** One message with the whole pile: Kitefall takes what is boring, and the user gets one job to start on. */
 async function startTandem(text: string, minutes: number): Promise<Given> {
-  const { own, now, later } = await sortOut(text, "laptop");
+  const { own, now, later, passedOn, language } = await sortOut(text, "laptop");
   const { yours, ours } = shareOut({ own, handed: now });
-  if (yours.length + ours.length === 0) return { now: [], later };
+  if (yours.length + ours.length === 0) return { now: [], later, passedOn };
   // They start on the first one. The others wait on their list.
   const [first] = yours.map((job) => ({ taskId: tasks.leave(job), title: job.title }));
-  tandem.start(minutes, first ?? null);
-  if (ours.length > 0) tasks.add(ours, { said: text });
+  tandem.start(minutes, first ?? null, language);
+  if (ours.length > 0) tasks.add(ours, { said: text, language });
   if (first) startLift(first.taskId);
-  return { now: [...yours, ...ours].map(({ title }) => title), later };
+  return { now: [...yours, ...ours].map(({ title }) => title), later, passedOn };
 }
 /** Another round, with whatever is still left for the user. */
 function goAgain() {
-  const { minutes } = tandem.get() ?? {};
+  const { minutes, language } = tandem.get() ?? {};
   const [next] = openSteps(tasks.list());
   if (!minutes) return;
-  tandem.start(minutes, next ? { taskId: next.id, title: next.title } : null);
+  tandem.start(minutes, next ? { taskId: next.id, title: next.title } : null, language);
   if (next) startLift(next.id);
 }
 const CHOICES = {
@@ -210,7 +235,7 @@ const ringer = createRinger({
     void askAloud(ring, asking.signal).catch((cause) => console.error("The reminder could not be said out loud:", cause));
   },
   quiet() { asking.abort(); speaker.hush(); phone?.unring(); },
-  handOver: ({ title, details: about }) => tasks.add([{ title, details: about }], { said: title }),
+  handOver: ({ title, details: about, language }) => tasks.add([{ title, details: about }], { said: title, language }),
   leave: ({ title }) => { tasks.leave({ title, details: title }); },
   // A daily medicine is a habit and not something that was put off.
   onDone: ({ id, title }) => { if (routines.list().find((item) => item.id === id)?.isOnce) tasks.keepDone(title); },
@@ -219,7 +244,7 @@ const ringer = createRinger({
 /** Says the question and listens once. A muted Kitefall does neither, and an unclear answer changes nothing. */
 async function askAloud(ring: Ring, signal: AbortSignal) {
   if (!settings.get().isVoiceOn) return;
-  const line = ring.person ? spokenQuestion(ring) : await forSpeaking(spokenQuestion(ring));
+  const line = await forSpeaking(spokenQuestion(ring), ring.language);
   const recording = await speak(line, "wav");
   await speaker.play(recording, () => settings.get().isVoiceOn && !signal.aborted);
   // Only one of them can use the microphone at a time.
@@ -239,10 +264,11 @@ async function answerFromPhone(text: string): Promise<string | null> {
   const heard = ring && await understand(ring, text);
   if (!ring || !heard || ringer.get()?.id !== ring.id || !await ringer.answer(heard)) return null;
   const { person, number, message } = ringer.get() ?? ring;
-  if (heard.kind === "call") return number ? `📞 ${person}: ${number}\nNumber pe tap karke call karo.` : `${person} ka number nahi pata. Laptop pe ek baar daal do.`;
-  if (heard.kind === "message") return `Ye bhej do:\n\n${message}${number ? `\n\nhttps://wa.me/${number.slice(1)}?text=${encodeURIComponent(message)}` : ""}`;
-  if (heard.kind === "later") return `Theek hai, ${heard.minutes ?? SNOOZE_MINUTES} minute baad yaad dilaunga.`;
-  return heard.kind === "do_it" ? "Theek hai, main karta hoon." : heard.kind === "going" ? "Badhiya. Thodi der mein poochunga." : "👍";
+  const words = (english: string, hinglish: string) => inWords(ring.language, english, hinglish);
+  if (heard.kind === "call") return number ? `📞 ${person}: ${number}\n${words("Tap the number to call.", "Number pe tap karke call karo.")}` : words(`I don’t have a number for ${person} yet. Add it once on the laptop.`, `${person} ka number nahi pata. Laptop pe ek baar daal do.`);
+  if (heard.kind === "message") return `${words("Send this", "Ye bhej do")}:\n\n${message}${number ? `\n\nhttps://wa.me/${number.slice(1)}?text=${encodeURIComponent(message)}` : ""}`;
+  if (heard.kind === "later") return words(`Okay, I’ll remind you in ${heard.minutes ?? SNOOZE_MINUTES} minutes.`, `Theek hai, ${heard.minutes ?? SNOOZE_MINUTES} minute baad yaad dilaunga.`);
+  return heard.kind === "do_it" ? words("Okay, I’ll do it.", "Theek hai, main karta hoon.") : heard.kind === "going" ? words("Great. I’ll check in a bit.", "Badhiya. Thodi der mein poochunga.") : "👍";
 }
 const ringLooks = setInterval(() => { routines.look(); ringer.look(); }, LIFT_LOOKS_EVERY_MS);
 const liftLooks = setInterval(() => { tandem.look(); void lift.look().catch(logLift); }, LIFT_LOOKS_EVERY_MS);
@@ -253,7 +279,7 @@ async function remind() {
   if (open.length === 0) return;
   phone?.remind(open);
   if (!settings.get().isVoiceOn) return;
-  const line = await composeReminder(open);
+  const line = await composeReminder(open, languageNow());
   await playLine(line, await speak(line, "wav"));
 }
 const checkIn = createCheckIn(() => void remind().catch((cause) => console.error("The check-in failed:", cause)));
@@ -277,8 +303,9 @@ function showCuts(kites: Kite[]) {
   // "Get me started" already says its own last line.
   const isSaid = isVoiceOn && control.isWatched() && ((yours && lift.get()?.mood !== "over") || reached);
   if (!isSaid) return;
-  const line = cutLine(yours ?? kites[0], reached);
-  speak(line, "wav").then((recording) => playLine(line, recording)).catch((cause) => console.error("The cut could not be said out loud:", cause));
+  const kite = yours ?? kites[0];
+  const language = tasks.list().find(({ id }) => id === kite.id)?.note.language ?? "English";
+  sayLine(cutLine(kite, reached, language === "Hinglish"), language, "The cut");
 }
 const readMachine = watchMachine();
 const control = await createControl({
@@ -350,6 +377,7 @@ await control.start();
 void takeShots();
 phone?.start();
 routines.start();
+for (const task of tasks.list()) if (task.wasCutOff && canCarryOn(task) && Date.now() - (task.endedAt ?? 0) < CARRIES_ON_WITHIN_MS) tasks.carryOn(task.id);
 console.log(`Kitefall is ready: http://127.0.0.1:${port}\nWork folder: ${folder}\nWhatsApp: ${phone ? "connected to your number" : "not set up"}\nSkills: ${skills.map(({ name }) => name).join(", ") || "none"}\nPlugins: ${plugins.names.join(", ") || "none"}`);
 if (!canRunCommands) console.warn(isMac ? "The macOS sandbox did not start, so commands and files won't work." : "Ubuntu is blocking the sandbox, so commands and files won't work yet. See “Allow the sandbox” in agent/README.md.");
 
@@ -364,8 +392,9 @@ async function close() {
   lift.stop();
   await plugins.close();
   speaker.hush();
+  // Saved before anything is stopped, so what is going on can be picked up next time.
+  await history.close();
   for (const { id } of tasks.list()) tasks.stop(id);
-  await history.flush();
   await (await chrome)?.close().catch(() => { /* Chrome was closed already. */ });
   process.exit(0);
 }

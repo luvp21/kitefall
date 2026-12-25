@@ -1,7 +1,8 @@
+import { type Language, inWords } from "./language.ts";
 import { type Task, isOver } from "./tasks.ts";
 
 /** Focus: both work, and questions wait. Break: the user says yes or no. Over: what came off the pile. */
-export type Tandem = { phase: "focus" | "break" | "over"; minutes: number; startedAt: number; endsAt: number; yours: { taskId: string; title: string } | null };
+export type Tandem = { phase: "focus" | "break" | "over"; minutes: number; startedAt: number; endsAt: number; language: Language; yours: { taskId: string; title: string } | null };
 type Options = { tasks: () => readonly Task[]; say: (line: string) => void; onChange: (tandem: Tandem | null) => void; onBreak: () => void; now?: () => number };
 
 const MINUTE = 60_000;
@@ -14,19 +15,20 @@ export const isLeftToUser = ({ startedAt, status }: Pick<Task, "startedAt" | "st
 /** Everything that moved while they worked together, whenever it was handed over. */
 export const workedOn = (tasks: readonly Task[], since: number) => tasks.filter((task) => !isLeftToUser(task) && (!isOver(task) || (task.endedAt ?? 0) >= since));
 
-const jobs = (count: number) => (count === 1 ? "एक काम" : `${count} काम`);
+const inHindi = (count: number) => (count === 1 ? "एक काम" : `${count} काम`);
+const inEnglish = (count: number) => (count === 1 ? "one job" : `${count} jobs`);
 /** Counted here, never by a model. */
-export function breakLine(tasks: readonly Task[], since: number, isYoursDone: boolean): string {
+export function breakLine(tasks: readonly Task[], since: number, isYoursDone: boolean, language: Language): string {
   const worked = workedOn(tasks, since);
   const hasStep = ({ result, stepDoneAt }: Task) => Boolean(result?.yourStep) && stepDoneAt === null;
   const done = worked.filter((task) => task.status === "done" && !hasStep(task)).length;
   const nearly = worked.filter((task) => isOver(task) && hasStep(task)).length;
   const waiting = worked.filter(({ status }) => status === "waiting").length;
   return [
-    isYoursDone ? "तुम्हारा काम हो गया।" : "चलो, अब break लो।",
-    done > 0 && `इतने में मैंने ${jobs(done)} निपटा ${done === 1 ? "दिया" : "दिए"}।`,
-    nearly > 0 && `${jobs(nearly)} में तुम्हारा एक छोटा सा step बचा है।`,
-    waiting > 0 && `${jobs(waiting)} में बस तुम्हारी हाँ चाहिए।`,
+    isYoursDone ? inWords(language, "Your part is done.", "तुम्हारा काम हो गया।") : inWords(language, "Time for a break.", "चलो, अब break लो।"),
+    done > 0 && inWords(language, `Meanwhile I finished ${inEnglish(done)}.`, `इतने में मैंने ${inHindi(done)} निपटा ${done === 1 ? "दिया" : "दिए"}।`),
+    nearly > 0 && inWords(language, `There is one small step left for you in ${inEnglish(nearly)}.`, `${inHindi(nearly)} में तुम्हारा एक छोटा सा step बचा है।`),
+    waiting > 0 && inWords(language, `${waiting === 1 ? "One job just needs" : `${waiting} jobs just need`} your yes.`, `${inHindi(waiting)} में बस तुम्हारी हाँ चाहिए।`),
   ].filter(Boolean).join(" ");
 }
 
@@ -38,9 +40,9 @@ export function createTandem({ tasks, say, onChange, onBreak, now = Date.now }: 
 
   function takeBreak() {
     if (tandem?.phase !== "focus") return;
-    const { startedAt } = tandem;
+    const { startedAt, language } = tandem;
     show({ ...tandem, phase: "break", endsAt: now() + BREAK_MINUTES * MINUTE });
-    say(breakLine(tasks(), startedAt, isYoursDone(tandem)));
+    say(breakLine(tasks(), startedAt, isYoursDone(tandem), language));
     onBreak();
   }
 
@@ -48,7 +50,7 @@ export function createTandem({ tasks, say, onChange, onBreak, now = Date.now }: 
     get: () => tandem,
     /** Questions wait while the user is focused, so that nothing pulls them out of it. */
     isHolding: () => tandem?.phase === "focus",
-    start: (minutes: number, yours: Tandem["yours"]) => show({ phase: "focus", minutes, startedAt: now(), endsAt: now() + minutes * MINUTE, yours }),
+    start: (minutes: number, yours: Tandem["yours"], language: Language = "English") => show({ language, phase: "focus", minutes, startedAt: now(), endsAt: now() + minutes * MINUTE, yours }),
     /** The user's own job was handed to Kitefall halfway. */
     giveAway: () => { if (tandem) show({ ...tandem, yours: null }); },
     takeBreak,

@@ -1,7 +1,9 @@
+import { type Language, inWords } from "./language.ts";
+
 /** One small thing to do now. `text` is read on the board, `say` is spoken. */
 export type Move = { text: string; say: string; minutes: number };
 export type Mood = "thinking" | "going" | "speaking" | "listening" | "resting" | "over";
-export type Lift = { goal: string; taskId: string | null; startedAt: number; endedAt: number | null; moves: Move[]; at: number; mood: Mood; line: string; heard: string; restUntil: number | null };
+export type Lift = { goal: string; language: Language; taskId: string | null; startedAt: number; endedAt: number | null; moves: Move[]; at: number; mood: Mood; line: string; heard: string; restUntil: number | null };
 export type Help =
   | { kind: "done" | "going"; line: string }
   | { kind: "smaller"; line: string; moves: Move[] }
@@ -16,7 +18,7 @@ type Options = {
   hush: () => void;
   /** Listens for one answer. Once the signal fires it stops at once, and nothing is sent. */
   hear: (signal: AbortSignal) => Promise<string>;
-  cut: (goal: string) => Promise<Move[]>;
+  cut: (goal: string, language: Language) => Promise<Move[]>;
   help: (lift: Lift, trouble: string) => Promise<Help>;
   handOver: (job: string) => Promise<void>;
   onDone: (taskId: string | null, goal: string) => void;
@@ -28,8 +30,8 @@ const MINUTE = 60_000;
 const FORGOTTEN_MS = 60 * MINUTE;
 const BACK_MS = 3000;
 const OVER_STAYS_MS = 20_000;
-export const ASK_LINE = "कहाँ अटक रहा है? बोल दो, मैं इसे और छोटा कर देता हूँ।";
-export const END_LINE = "हो गया! शुरू करना ही मुश्किल था, और वो तुमने कर दिया।";
+export const askLine = (language: Language) => inWords(language, "Where is it getting stuck? Tell me, and I will make it smaller.", "कहाँ अटक रहा है? बोल दो, मैं इसे और छोटा कर देता हूँ।");
+const endLine = (language: Language) => inWords(language, "That is done. Starting was the hard part, and you did it.", "हो गया! शुरू करना ही मुश्किल था, और वो तुमने कर दिया।");
 
 /** Gets the user moving on something they keep putting off, one tiny move at a time. */
 export function createLift({ quietMs, idleMs, say, hush, hear, cut, help, handOver, onDone, onChange, now = Date.now }: Options) {
@@ -49,13 +51,13 @@ export function createLift({ quietMs, idleMs, say, hush, hear, cut, help, handOv
     if (!signal.aborted) { movedAt = now(); show(after); }
   }
 
-  async function start(goal: string, taskId: string | null = null) {
+  async function start(goal: string, taskId: string | null = null, language: Language = "English") {
     const signal = takeTurn();
     hasAsked = false;
-    lift = { goal, taskId, startedAt: now(), endedAt: null, moves: [], at: 0, mood: "thinking", line: "", heard: "", restUntil: null };
+    lift = { goal, language, taskId, startedAt: now(), endedAt: null, moves: [], at: 0, mood: "thinking", line: "", heard: "", restUntil: null };
     onChange(lift);
     try {
-      const moves = await cut(goal);
+      const moves = await cut(goal, language);
       if (signal.aborted) return;
       show({ moves, startedAt: now() });
       await speak(moves[0].say, signal);
@@ -73,9 +75,10 @@ export function createLift({ quietMs, idleMs, say, hush, hear, cut, help, handOv
     show({ at, heard: "", restUntil: null });
     if (at < lift.moves.length) { await speak(lift.moves[at].say, signal); return; }
     const { taskId, goal } = lift;
-    show({ mood: "over", line: END_LINE, endedAt: now() });
+    const line = endLine(lift.language);
+    show({ mood: "over", line, endedAt: now() });
     onDone(taskId, goal);
-    await say(END_LINE);
+    await say(line);
   }
 
   async function answer(trouble: string) {
@@ -93,7 +96,8 @@ export function createLift({ quietMs, idleMs, say, hush, hear, cut, help, handOv
     if (given.kind === "done") { await done(); return; }
     if (given.kind === "smaller") show({ moves: [...lift.moves.slice(0, lift.at), ...given.moves, ...lift.moves.slice(lift.at + 1)] });
     const after: Partial<Lift> = given.kind === "pause" ? { mood: "resting", restUntil: now() + given.minutes * MINUTE } : { mood: "going" };
-    await speak(given.line, signal, after);
+    // The model often left the new move out of its line, so it is always added here.
+    await speak(given.kind === "smaller" ? `${given.line} ${given.moves[0].say}` : given.line, signal, after);
     if (signal.aborted || given.kind !== "hand_over") return;
     end();
     await handOver(given.job);
@@ -104,7 +108,7 @@ export function createLift({ quietMs, idleMs, say, hush, hear, cut, help, handOv
     const signal = takeTurn();
     hasAsked = true;
     show({ heard: "", restUntil: null });
-    await speak(ASK_LINE, signal, { mood: "listening" });
+    await speak(askLine(lift.language), signal, { mood: "listening" });
     if (signal.aborted) return;
     const heard = await hear(signal);
     if (signal.aborted) return;

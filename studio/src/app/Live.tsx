@@ -71,7 +71,7 @@ export function Live({ tasks, said, lift, tandem, say, act, onOpen, onAll }: Pro
       const given = await post<Given>("/api/tasks", { text, minutes });
       setMinutes(null);
       say(noteAfter(text, given));
-      return given.isLift || given.added + given.later.length > 0;
+      return given.isLift || given.added + given.later.length + given.passedOn.length > 0;
     } catch (cause) {
       say((cause as Error).message);
       return false;
@@ -91,14 +91,14 @@ export function Live({ tasks, said, lift, tandem, say, act, onOpen, onAll }: Pro
         <>
           {tandem && <TandemBand tandem={tandem} tasks={tasks} act={act} />}
           <canvas className="strings" ref={strings} aria-hidden="true" />
-          <div className="board" data-count={shown.length}>{shown.map((task) => <TaskWindow key={task.id} task={task} act={act} onOpen={onOpen} isStarted={lift?.taskId === task.id} isHeld={isFocus} />)}</div>
+          <div className="board" data-count={shown.length}>{shown.map((task) => <TaskWindow key={task.id} task={task} act={act} onOpen={onOpen} isStarted={lift?.taskId === task.id} isHeld={isFocus} waitsFor={tasks.find((other) => task.after.includes(other.id) && !isOver(other))?.title} />)}</div>
         </>
       )}
       <div className="dock">
         {lift && <LiftCard key={lift.startedAt} lift={lift} act={act} />}
-        {said && !lift && <p className="said" role="status" lang="hi" key={said}><Volume2 size={18} strokeWidth={1.5} aria-hidden="true" />{said}</p>}
+        {said && !lift && <p className="said" role="status" lang={/\p{Script=Devanagari}/u.test(said) ? "hi" : undefined} key={said}><Volume2 size={18} strokeWidth={1.5} aria-hidden="true" />{said}</p>}
         {queued.length > 0 && <p className="queue"><State status="queued" /> {queued.map(({ title }) => title).join(", ")}</p>}
-        {!(isFocus && lift) && <Composer mic={mic} onTalk={talk} onGive={give} placeholder={minutes ? "Say the whole pile. Kitefall takes the boring ones" : isHome ? "Say it all at once, in Hindi or English" : "Hand over something else"} hasAutoFocus={isHome} tools={tandem || lift ? undefined : <TogetherSwitch minutes={minutes} onChange={setMinutes} />} />}
+        {!(isFocus && lift) && <Composer mic={mic} onTalk={talk} onGive={give} placeholder={minutes ? "Say the whole pile. Kitefall takes the boring ones" : isHome ? "Say it all at once" : "Hand over something else"} hasAutoFocus={isHome} tools={tandem || lift ? undefined : <TogetherSwitch minutes={minutes} onChange={setMinutes} />} />}
       </div>
       {isHome && <Pile tasks={tasks} startedId={lift?.taskId} act={act} onOpen={onOpen} onAll={onAll} />}
     </main>

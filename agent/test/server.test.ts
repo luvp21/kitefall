@@ -12,7 +12,7 @@ const answered: string[] = [];
 const opened: string[] = [];
 const page = { url: "https://example.com/", title: "Example", by: "", why: "", seconds: null, doneAt: null };
 const settings = { isVoiceOn: false, checkInAt: "", weekGoal: 0, treat: "" };
-const ringing = { id: "r1", title: "Mumma ko call", details: "", person: "Mumma", at: 0, mood: "asking" as const, isListening: false, number: null, message: "", round: 0 };
+const ringing = { language: "English" as const, id: "r1", title: "Mumma ko call", details: "", person: "Mumma", at: 0, mood: "asking" as const, isListening: false, number: null, message: "", round: 0 };
 const tasks = createTasks(async (_, report) => { report.step("file", "Writing a.txt"); report.list([page]); return { isDone: true, summary: "ok", details: "", files: ["a.txt"] }; }, () => {});
 const control = await createControl({
   give: async (text) => { tasks.add([{ title: text, details: text }], { said: text }); return { now: [text], later: [] }; }, later: { list: () => [], remove: () => {} }, page: async () => null,
@@ -44,6 +44,12 @@ test("shows only files that the task itself made", async () => {
   assert.deepEqual(await (await post("/api/show-file", { id, file: "a.txt" })).json(), { ok: true });
   assert.deepEqual(await (await post("/api/show-file", { id, file: "../../.ssh/id" })).json(), { ok: false });
   assert.deepEqual(shown, ["a.txt"]);
+});
+
+test("a job that is over can't be told anything more, and only one that was cut off carries on", async () => {
+  assert.deepEqual(await (await post("/api/tell", { id, text: "Under 500" })).json(), { ok: false });
+  assert.deepEqual(await (await post("/api/carry-on", { id })).json(), { ok: false });
+  assert.equal((await post("/api/tell", { id, text: " " })).status, 400);
 });
 
 test("ticks a page of a list, and opens the list again", async () => {

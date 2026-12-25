@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Detail } from "./details.ts";
 import type { Ring } from "./ring.ts";
+import { inWords } from "./language.ts";
 import { TALK_MODEL, defineTool, nextMove } from "./sarvam.ts";
 
 export const KINDS = ["call", "message", "later", "going", "do_it", "done", "skip"] as const;
@@ -9,15 +10,21 @@ const MAX_MESSAGE = 600;
 export type Heard = { kind: (typeof KINDS)[number]; minutes?: number };
 
 const clock = new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit" });
+type Asking = Pick<Ring, "person" | "title" | "mood" | "at" | "language">;
 /** What is said out loud. Bulbul reads Hindi words best in Devanagari. */
-export function spokenQuestion({ person, title, mood }: Pick<Ring, "person" | "title" | "mood">): string {
-  if (mood === "checking") return person ? `${person} से बात हो गई?` : `${title}. हो गया?`;
-  return person ? `${person} को call करने का time हो रहा है। अभी call करें, या message भेज दें?` : `याद दिला रहा हूँ: ${title}. अभी कर लोगे, या थोड़ी देर बाद?`;
+export function spokenQuestion({ person, title, mood, language }: Omit<Asking, "at">): string {
+  if (mood === "checking") return person ? inWords(language, `Did you get to talk to ${person}?`, `${person} से बात हो गई?`) : inWords(language, `${title}. Is it done?`, `${title}. हो गया?`);
+  return person
+    ? inWords(language, `It's nearly time to call ${person}. Do you want to call now, or send a message instead?`, `${person} को call करने का time हो रहा है। अभी call करें, या message भेज दें?`)
+    : inWords(language, `A reminder: ${title}. Will you do it now, or a little later?`, `याद दिला रहा हूँ: ${title}. अभी कर लोगे, या थोड़ी देर बाद?`);
 }
-/** The same in English letters, for the pop-up and WhatsApp. */
-export function writtenQuestion({ person, title, mood, at }: Pick<Ring, "person" | "title" | "mood" | "at">): string {
-  if (mood === "checking") return person ? `${person} se baat ho gayi?` : `${title}: ho gaya?`;
-  return person ? `${clock.format(at)} ho rahe hain. ${person} ko abhi call karein ya message bhej dein?` : `${title} (${clock.format(at)}). Abhi kar loge ya thodi der baad?`;
+/** The same for the pop-up and WhatsApp. */
+export function writtenQuestion({ person, title, mood, at, language }: Asking): string {
+  if (mood === "checking") return person ? inWords(language, `Did you get to talk to ${person}?`, `${person} se baat ho gayi?`) : inWords(language, `${title}: is it done?`, `${title}: ho gaya?`);
+  const time = clock.format(at);
+  return person
+    ? inWords(language, `It’s almost ${time}. Call ${person} now, or send a message instead?`, `${time} ho rahe hain. ${person} ko abhi call karein ya message bhej dein?`)
+    : inWords(language, `${title} (${time}). Do it now, or a little later?`, `${title} (${time}). Abhi kar loge ya thodi der baad?`);
 }
 
 const UNDERSTAND = defineTool("understand", "Save what the user wants to do about the reminder.", {
@@ -27,19 +34,24 @@ const UNDERSTAND = defineTool("understand", "Save what the user wants to do abou
 
 /** What a spoken or typed answer means. Null if it can't be told, so nothing is ever guessed. */
 export async function understand(ring: Ring, said: string): Promise<Heard | null> {
-  const prompt = `A reminder app asked: "${writtenQuestion(ring)}" Now it is ${clock.format(Date.now())}. The user answers in Hindi, Hinglish or English. ${ring.mood === "checking" ? "Yes means done. No means later." : ring.person ? "Yes alone means call." : "Yes alone means going."}`;
+  const prompt = `A reminder app asked: "${writtenQuestion(ring)}" Now it is ${clock.format(Date.now())}. The user answers in English, Hindi, Hinglish or another Indian language. ${ring.mood === "checking" ? "Yes means done. No means later." : ring.person ? "Yes alone means call." : "Yes alone means going."}`;
   const { move } = await nextMove(TALK_MODEL, [{ role: "system", content: prompt }, { role: "user", content: said }], [UNDERSTAND], undefined, "understand");
   const { kind, minutes } = z.object({ kind: z.enum([...KINDS, "unclear"]).catch("unclear"), minutes: z.number().catch(0) }).parse(move?.args);
   if (kind === "unclear") return null;
   return kind === "later" ? { kind, minutes: minutes >= 1 ? Math.min(MAX_SNOOZE, Math.round(minutes)) : undefined } : { kind };
 }
 
-const WRITE = defineTool("write", "Write the message.", { message: { type: "string", description: "The message itself, in casual Hinglish in English letters, 1 to 2 short sentences, the way someone texts a person close to them." } });
+const WRITE = defineTool("write", "Write the message.", { message: { type: "string", description: "The message itself, 1 to 2 short sentences, the way someone texts a person close to them." } });
+const TEXTS = {
+  english: 'Write it in English. Examples: "Hey Mum, any thoughts on the Diwali tickets?" "Dad, how are you? All good there?" "Hi Rohit, could you send me the physics notes?"',
+  hinglish: 'Write it in casual Hinglish in English letters. Avoid words that show whether the user is a man or a woman, such as "raha tha" or "karungi". Examples: "Mumma, Diwali ki tickets ka kya socha?" "Papa, kaise ho aap? Sab theek?" "Rohit, physics ke notes bhej dena please."',
+};
 
 /** A short message to send instead of calling. */
-export async function writeMessage({ person, title, details }: Ring): Promise<string> {
-  const prompt = `The user meant to call someone now, but will send a WhatsApp message instead. Write it for them, from the user to that person.
-Use only what the reminder says. Never invent news, plans, reasons, promises or a time, and don't mention the call or the reminder. If the reminder has no topic, only ask warmly how they are. Avoid words that show whether the user is a man or a woman, such as "raha tha" or "karungi". No emoji, no signature. Examples: "Mumma, Diwali ki tickets ka kya socha?" "Papa, kaise ho aap? Sab theek?" "Rohit, physics ke notes bhej dena please."`;
+export async function writeMessage({ person, title, details, language }: Ring): Promise<string> {
+  const prompt = `The user meant to call someone now, but will send a WhatsApp message instead. Write it for them, as the user speaking directly to that person.
+Use only what the reminder says. Never invent news, plans, reasons, promises or a time, and don't mention the call or the reminder. If the reminder has no topic, only ask warmly how they are. No emoji, no signature.
+${language === "English" || language === "Hinglish" ? inWords(language, TEXTS.english, TEXTS.hinglish) : `Write it in casual ${language}, in its own script.`}`;
   const { move } = await nextMove(TALK_MODEL, [{ role: "system", content: prompt }, { role: "user", content: `To: ${person}\nReminder: ${title}\n${details}` }], [WRITE], undefined, "write");
   return z.object({ message: z.string().trim().min(1) }).parse(move?.args).message.slice(0, MAX_MESSAGE);
 }

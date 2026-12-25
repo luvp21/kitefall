@@ -3,6 +3,7 @@ import { LayoutGrid, Square } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { obey } from "../../../agent/extension/tab.js";
 import { Composer } from "../shared/Composer";
+import { CheckedLine, Helpers, PlanLine } from "../shared/Crew";
 import { RingCard } from "../shared/RingCard";
 import { Mark } from "../shared/Mark";
 import { ChecksView } from "../shared/Bench";
@@ -29,6 +30,7 @@ function Job({ task, act }: { task: Task; act: (path: string, body: unknown) => 
   const now = useNow(isActive(task));
   const card = useRef<HTMLElement>(null);
   const isWaiting = task.status === "waiting";
+  const isHelped = task.helpers?.some(({ state }) => state === "working");
   useEffect(() => { if (isWaiting) card.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [isWaiting]);
   return (
     <article className="job" data-status={task.status} ref={card}>
@@ -37,11 +39,12 @@ function Job({ task, act }: { task: Task; act: (path: string, body: unknown) => 
         <State status={shownStatus(task)} time={task.startedAt ? clock(timeTaken(task, now)) : undefined} />
         {!isOver(task) && <button className="round small" type="button" onClick={() => act("/api/stop", { id: task.id })} aria-label={`Stop “${task.title}”`} title="Stop"><Square size={12} strokeWidth={1.75} fill="currentColor" /></button>}
       </header>
-      {isOver(task) ? <><p>{task.result?.summary || "You stopped this one."}</p><YourStep task={task} onTick={(isDone) => act("/api/step", { id: task.id, isDone })} /></> : (
+      {isOver(task) ? <><p>{task.result?.summary || (task.wasCutOff ? "Kitefall was closed in the middle of this one." : "You stopped this one.")}</p><CheckedLine check={task.check} /><YourStep task={task} onTick={(isDone) => act("/api/step", { id: task.id, isDone })} /></> : (
         <>
+          {task.plan && <PlanLine plan={task.plan} />}
           {picture && <img src={picture} alt="" />}
           {!picture && task.bench?.checks && <ChecksView checks={task.bench.checks} isBrief />}
-          <ol>{linesOf(task).slice(picture ? -1 : -STEPS).map((step) => <li key={step.at + step.text}><StepLine step={step} /></li>)}{task.steps.length === 0 && <li className="step">{task.status === "queued" ? "Starts when a place frees up." : "Reading the job…"}</li>}</ol>
+          {isHelped && task.helpers ? <Helpers helpers={task.helpers} now={now} isBrief /> : <ol>{linesOf(task).slice(picture ? -1 : -STEPS).map((step) => <li key={step.at + step.text}><StepLine step={step} /></li>)}{task.steps.length === 0 && <li className="step">{task.status === "queued" ? "Starts when a place frees up." : "Reading the job…"}</li>}</ol>}
         </>
       )}
       {task.question && <Ask key={task.question.text} question={task.question} onAnswer={(answer) => act("/api/answer", { id: task.id, answer })} />}
@@ -63,7 +66,7 @@ export function Panel({ windowId }: { windowId: number }) {
     try {
       const given = await post<Given>("/api/tasks", { text, tab: isHanded && tab ? { panel, ...tab } : null });
       setNote(noteAfter(text, given));
-      return given.added + given.later.length > 0;
+      return given.added + given.later.length + given.passedOn.length > 0;
     } catch (cause) {
       setNote((cause as Error).message);
       return false;

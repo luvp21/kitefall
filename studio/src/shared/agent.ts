@@ -17,9 +17,10 @@ export async function post<T>(path: string, body: unknown, type = "application/j
   return data as T;
 }
 /** What to tell the user after handing something over, or null if the board already shows it. */
-export function noteAfter(text: string, { added, later, isLift }: Given): string | null {
+export function noteAfter(text: string, { added, later, passedOn, isLift }: Given): string | null {
   if (isLift) return null;
-  if (later.length > 0) return `Saved for later: ${later.join(", ")}`;
+  const notes = [passedOn.length > 0 && `Passed on to: ${passedOn.join(", ")}`, later.length > 0 && `Saved for later: ${later.join(", ")}`].filter(Boolean);
+  if (notes.length > 0) return notes.join(". ");
   return added > 0 ? null : `No job in “${text}”. Say what you want done.`;
 }
 export const pageAddress = (id: string, number: number, at: number) => `${BASE}/api/page?id=${id}&n=${number}&at=${at}`;

@@ -1,8 +1,11 @@
 # Kitefall
 
-Let go of everything you've been putting off. Say it once, in Hindi, Hinglish or English, and Kitefall does up to four jobs at
-once on your own laptop. It asks before anything final. When only you can finish something, it prepares the rest, leaves
-you one small step, and reminds you each evening until it is done.
+Let go of everything you've been putting off. Say it once, and Kitefall does up to four jobs at once on your own laptop. It
+asks before anything final. When only you can finish something, it prepares the rest, leaves you one small step, and reminds you
+each evening until it is done. It speaks English, and answers in Hinglish, Tamil or another of 11 languages when you use one.
+
+Bigger jobs get a crew: helpers look things up side by side, one agent does the work, and another one checks the result against
+what you asked before you see it. [How it works, and where the ideas come from](docs/crew.md).
 
 Can't get going? Work on it together for 25 minutes: Kitefall does the boring jobs, cuts yours into tiny moves, and saves every
 question for the break.
@@ -10,7 +13,7 @@ question for the break.
 Everything you put off hangs over you as a kite, and finishing it cuts the string. There are no points or streaks to lose, and
 [the reasons are in the research](docs/why-kites.md).
 
-Something only you can do? At 7:58 it asks whether to call Mumma now or message instead, with the number or the words ready.
+Something only you can do? At 7:58 it asks whether to call Mum now or message instead, with the number or the words ready.
 
 - **`agent/`** runs on your Ubuntu laptop or Mac: it splits what you said into jobs, works in Chrome and a sandboxed folder, and keeps
   the history. Start with [its README](agent/README.md).

@@ -1,6 +1,6 @@
 import type { splitTasks } from "./split.ts";
 
-type Sided = Pick<Awaited<ReturnType<typeof splitTasks>>[number], "doer" | "kind">;
+type Sided = Pick<Awaited<ReturnType<typeof splitTasks>>["jobs"][number], "doer" | "kind">;
 /** Words with which someone keeps work for themselves. Without one, the model made the claim up. */
 const CLAIM = /(^|[^\p{L}])(main|mai|khud|myself|i['’]?ll|i will|i['’]?m going to|मैं|ख़ुद|खुद)(?=[^\p{L}\p{M}]|$)/iu;
 

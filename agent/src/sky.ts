@@ -69,20 +69,28 @@ export function watchCuts(onCut: (kites: Kite[]) => void, past: readonly Job[] =
   };
 }
 
-const LENGTHS = [[365, "साल", "saal"], [30, "महीने", "mahine"], [7, "हफ़्ते", "hafte"], [1, "दिन", "din"]] as const;
-/** 60 days as "2 महीने", in the script that is asked for. */
-function howLong(days: number, script: 1 | 2): string {
+const LENGTHS = [[365, "year", "साल", "saal"], [30, "month", "महीने", "mahine"], [7, "week", "हफ़्ते", "hafte"], [1, "day", "दिन", "din"]] as const;
+/** 60 days as "2 months", in the words that are asked for. */
+function howLong(days: number, words: 1 | 2 | 3): string {
   const unit = LENGTHS.find(([length]) => days >= length * (length > 1 && length < 365 ? 2 : 1)) ?? LENGTHS[3];
-  return `${Math.round(days / unit[0])} ${unit[script]}`;
+  const count = Math.round(days / unit[0]);
+  return `${count} ${unit[words]}${words === 1 && count !== 1 ? "s" : ""}`;
 }
 
 /** Said out loud when the user cuts one. Written here and never by a model, so it can't invent praise. */
-export function cutLine({ hungDays, isComeback }: Kite, reached: Goal | null): string {
-  return [
-    "Cut loose!",
-    isComeback ? "वापसी हो तो ऐसी, पहली पतंग कट गई।" : hungDays > 0 ? `${howLong(hungDays, 1)} से लटका था, कट गया।` : "कट गया।",
-    reached && `इस हफ़्ते की ${reached.goal} पतंगें पूरी।${reached.treat ? ` अब इनाम का time: ${reached.treat}।` : ""}`,
-  ].filter(Boolean).join(" ");
+export function cutLine({ hungDays, isComeback }: Kite, reached: Goal | null, isHinglish = false): string {
+  const kite = isHinglish
+    ? isComeback ? "वापसी हो तो ऐसी, पहली पतंग कट गई।" : hungDays > 0 ? `${howLong(hungDays, 2)} से लटका था, कट गया।` : "कट गया।"
+    : isComeback ? "Good to have you back." : hungDays > 0 ? `That one hung over you for ${howLong(hungDays, 1)}.` : "That one is off your mind.";
+  const goal = reached && (isHinglish
+    ? `इस हफ़्ते की ${reached.goal} पतंगें पूरी।${reached.treat ? ` अब इनाम का time: ${reached.treat}।` : ""}`
+    : `That makes ${reached.goal} this week.${reached.treat ? ` Time for your treat: ${reached.treat}.` : ""}`);
+  return ["Cut loose!", kite, goal].filter(Boolean).join(" ");
 }
 /** The same for WhatsApp. */
-export const writtenCut = ({ title, hungDays }: Pick<Kite, "title" | "hungDays">) => `🪁 *Cut loose!* ${title}\n${hungDays > 0 ? `${howLong(hungDays, 2)} se latka tha, ab kat gaya.` : "Kat gaya."}`;
+export function writtenCut({ title, hungDays }: Pick<Kite, "title" | "hungDays">, isHinglish = false): string {
+  const line = isHinglish
+    ? hungDays > 0 ? `${howLong(hungDays, 3)} se latka tha, ab kat gaya.` : "Kat gaya."
+    : hungDays > 0 ? `It hung over you for ${howLong(hungDays, 1)}. Now it’s gone.` : "That one is off your mind.";
+  return `🪁 *Cut loose!* ${title}\n${line}`;
+}

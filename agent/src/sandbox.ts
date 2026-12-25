@@ -8,7 +8,7 @@ const MAX_CAPTURE = 200_000;
 const NODE_HOME = resolve(dirname(process.execPath), "..");
 
 export type Ran = { code: number | null; output: string; timedOut: boolean };
-type Options = { input?: string; args?: string[]; signal?: AbortSignal; timeLimitMs?: number; isPreview?: boolean; onOutput?: (soFar: string) => void };
+type Options = { input?: string; args?: string[]; signal?: AbortSignal; timeLimitMs?: number; isPreview?: boolean; /** Locks the work folder, for an agent that may only look. */ isReadOnly?: boolean; onOutput?: (soFar: string) => void };
 
 /** Where a command finds the work folder. Ubuntu's sandbox gives it a made-up place, while a Mac's can only use the real one. */
 export const workPath = (folder: string) => (isMac ? folder : "/work");
@@ -19,8 +19,8 @@ export const inPlainPlaces = (folder: string, text: string) => (isMac ? text.rep
  * Runs a command that can use system programs and the work folder, and nothing else on this laptop or the internet.
  * `isPreview` is only for the fixed commands that turn a document into pictures.
  */
-export async function run(folder: string, command: string, { input = "", args = [], signal, timeLimitMs = TIME_LIMIT_MS, isPreview = false, onOutput }: Options = {}): Promise<Ran> {
-  const { child, stop, clean } = isMac ? await startOnMac(folder, NODE_HOME, command, args, isPreview) : startOnLinux(folder, NODE_HOME, command, args);
+export async function run(folder: string, command: string, { input = "", args = [], signal, timeLimitMs = TIME_LIMIT_MS, isPreview = false, isReadOnly = false, onOutput }: Options = {}): Promise<Ran> {
+  const { child, stop, clean } = isMac ? await startOnMac(folder, NODE_HOME, command, args, { isPreview, isReadOnly }) : startOnLinux(folder, NODE_HOME, command, args, isReadOnly);
   try {
     return await new Promise((done, fail) => {
       let output = "";

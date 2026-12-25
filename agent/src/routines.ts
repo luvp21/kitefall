@@ -1,10 +1,12 @@
 import { readFile, rename, writeFile } from "node:fs/promises";
 import { Cron } from "croner";
 import { z } from "zod";
+import { LANGUAGES } from "./language.ts";
 
 const routine = z.object({ id: z.uuid(), title: z.string(), details: z.string(), when: z.string(), said: z.string(), from: z.enum(["laptop", "phone"]), isOnce: z.boolean(),
   /** Something the user does themselves. Kitefall speaks up just before it, instead of doing it. */
-  reminder: z.object({ person: z.string(), /** After a wait, such as ten minutes, it comes on time and not early. */ isExact: z.boolean().default(false) }).nullable().default(null) });
+  reminder: z.object({ person: z.string(), /** After a wait, such as ten minutes, it comes on time and not early. */ isExact: z.boolean().default(false) }).nullable().default(null),
+  language: z.enum(LANGUAGES).default("English") });
 export type Routine = z.infer<typeof routine>;
 export type Upcoming = Routine & { next: number | null };
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type Help, type Lift, ASK_LINE, createLift } from "../src/lift.ts";
+import { type Help, type Lift, askLine, createLift } from "../src/lift.ts";
 import { readStuck } from "../src/lift-words.ts";
 import { isAnswerOver, loudness, toWav } from "../src/room.ts";
 
@@ -50,7 +50,7 @@ test("gives the job to Kitefall when asked, without ticking it", async () => {
 
 test("asks once when it goes quiet, after the time the move needs", async () => {
   const { lift, pass, said } = setUp();
-  const asked = () => said.filter((line) => line === ASK_LINE).length;
+  const asked = () => said.filter((line) => line === askLine("English")).length;
   await lift.start("x");
   await pass(80 * S, 80 * S);
   assert.equal(asked(), 0);

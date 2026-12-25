@@ -65,10 +65,10 @@ export async function pointIn(number) {
     const inside = host.attachShadow({ mode: "open" });
     inside.innerHTML = `<style>
       i,svg{position:absolute;left:0;top:0;transition:transform .34s cubic-bezier(.3,.8,.3,1),width .34s,height .34s}
-      i{border:2px solid #e8481c;border-radius:8px;box-shadow:0 0 0 3px rgb(232 72 28/.22)}
+      i{border:2px solid #d63f12;border-radius:8px;box-shadow:0 0 0 3px rgb(214 63 18/.22)}
       svg{width:36px;height:36px;filter:drop-shadow(0 3px 4px rgb(16 32 56/.35))}
       @media (prefers-reduced-motion:reduce){i,svg{transition:none}}
-    </style><i></i><svg viewBox="0 0 24 24"><path d="M2 2l12.5 3.2 6.5 15.8-15.8-6.5z" fill="#e8481c" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/><path d="M2 2l19 19M14.5 5.2l-9.3 9.3" fill="none" stroke="#fff" stroke-opacity=".7"/></svg>`;
+    </style><i></i><svg viewBox="0 0 24 24"><path d="M2 2l12.5 3.2 6.5 15.8-15.8-6.5z" fill="#d63f12" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/><path d="M2 2l19 19M14.5 5.2l-9.3 9.3" fill="none" stroke="#fff" stroke-opacity=".7"/></svg>`;
     document.documentElement.append(host);
   }
   const box = element.getBoundingClientRect();

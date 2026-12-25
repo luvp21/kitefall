@@ -26,6 +26,7 @@ const TITLE_LENGTH = 48;
 const messageBody = z.object({ text: z.string().trim().min(1).max(8000), isSpoken: z.boolean().default(false), minutes: z.number().int().min(1).max(90).nullish(), tab: handedTab.nullish() });
 const panelBody = z.object({ panel: z.string().min(1).max(40) });
 const tabReply = z.object({ id: z.string(), value: z.unknown().optional(), problem: z.string().max(500).optional() });
+const tellBody = z.object({ id: z.uuid(), text: z.string().trim().min(1).max(2000) });
 const answerBody = z.object({ id: z.string(), answer: z.string().trim().min(1).max(4000) });
 const stepBody = z.object({ id: z.string(), isDone: z.boolean() });
 const detailsBody = z.object({ details });
@@ -40,7 +41,7 @@ const fileBody = z.object({ id: z.string(), file: z.string().min(1).max(500) });
 /** Finished tasks go out without their steps, and older ones without their bench. Those are only loaded when someone opens one. */
 const brief = (list: readonly Task[]) => {
   const latestNote = list.at(-1)?.note.id;
-  return list.map((task) => ({ ...task, stepCount: task.steps.length, steps: isOver(task) ? [] : task.steps, bench: isOver(task) && task.note.id !== latestNote ? null : task.bench }));
+  return list.map((task) => ({ ...task, stepCount: task.steps.length, steps: isOver(task) ? [] : task.steps, helpers: isOver(task) && task.note.id !== latestNote ? null : task.helpers, bench: isOver(task) && task.note.id !== latestNote ? null : task.bench }));
 };
 
 class BadRequest extends Error {}
@@ -67,7 +68,7 @@ async function readJson<T>(request: IncomingMessage, schema: z.ZodType<T, unknow
 }
 
 /** The names of the jobs found in a message: the ones that started, and the ones kept for later. */
-export type Given = { now: string[]; later: string[]; isLift?: boolean };
+export type Given = { now: string[]; later: string[]; /** Jobs that were already going on and heard about a change. */ passedOn?: string[]; isLift?: boolean };
 type Pair = { get: () => Tandem | null; start: (text: string, minutes: number) => Promise<Given>; again: () => void; break: () => void; stop: () => void };
 type Lifter = { get: () => Lift | null; start: (taskId: string) => void; done: () => void; ask: () => void; answer: (text: string) => void; stop: () => void };
 type Bell = { get: () => Ring | null; answer: (heard: Heard) => Promise<boolean>; /** False if that isn't a phone number. */ saveNumber: (number: string) => Promise<boolean> };
@@ -93,8 +94,8 @@ export async function createControl({ give, later, page, port, tasks, bridge, ma
         if (request.headers.origin !== extension) throw new BadRequest("Only the extension can hand over a tab");
         return { added: tasks.add([{ title: text.length > TITLE_LENGTH ? `${text.slice(0, TITLE_LENGTH)}…` : text, details: text }], { said: text, tab, isSpoken }).length, later: [] };
       }
-      const { now, later: kept, isLift = false } = await (minutes ? tandem.start(text, minutes) : give(text, isSpoken));
-      return { added: now.length, later: kept, isLift };
+      const { now, later: kept, passedOn = [], isLift = false } = await (minutes ? tandem.start(text, minutes) : give(text, isSpoken));
+      return { added: now.length, later: kept, passedOn, isLift };
     },
     "/api/listen": async (request) => {
       const type = audioType.exec(request.headers["content-type"] ?? "")?.[0];
@@ -144,6 +145,8 @@ export async function createControl({ give, later, page, port, tasks, bridge, ma
       await mine.set(list);
       return { ok: true };
     },
+    "/api/tell": async (request) => { const { id, text } = await readJson(request, tellBody); return { ok: tasks.tell(id, text) }; },
+    "/api/carry-on": async (request) => ({ ok: tasks.carryOn((await readJson(request, idBody)).id) }),
     "/api/stop": async (request) => ({ ok: tasks.stop((await readJson(request, idBody)).id) }),
     "/api/not-later": async (request) => { later.remove((await readJson(request, idBody)).id); return { ok: true }; },
     "/api/again": async (request) => ({ ok: tasks.again((await readJson(request, idBody)).id) }),

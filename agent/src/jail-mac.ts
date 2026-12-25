@@ -23,7 +23,7 @@ const parentsOf = (path: string): string[] => (path === "/" ? [] : [dirname(path
  * Rules for macOS's own sandbox. Everything is refused unless it is listed, so there is no internet, home folder, keychain,
  * clipboard or way to control other apps. Later rules win over earlier ones.
  */
-export function writeRules(work: string, temporary: string, readable: readonly string[]): string {
+export function writeRules(work: string, temporary: string, readable: readonly string[], isReadOnly = false): string {
   const folders = [...SYSTEM_FOLDERS, ...readable, work, temporary];
   // Programs look at each folder on the way to a file. They learn that it exists, but not what else is in it.
   const parents = [...new Set(folders.flatMap(parentsOf))];
@@ -43,7 +43,7 @@ export function writeRules(work: string, temporary: string, readable: readonly s
 (allow file-read* (literal "/dev/null") (literal "/dev/zero") (literal "/dev/random") (literal "/dev/urandom") (subpath "/dev/fd"))
 (allow file-write-data (literal "/dev/null") (literal "/dev/zero") (subpath "/dev/fd"))
 (allow file-ioctl (literal "/dev/null"))
-(allow file-write* (subpath ${quote(work)}) (subpath ${quote(temporary)}))
+(allow file-write* ${isReadOnly ? "" : `(subpath ${quote(work)}) `}(subpath ${quote(temporary)}))
 ${ownSockets(temporary)}`;
 }
 
@@ -55,7 +55,7 @@ const ownSockets = (temporary: string) => `(allow system-socket (socket-domain A
 const real = (path: string): Promise<string> => realpath(path, "utf8").catch(() => path);
 
 /** Starts a command in macOS's own sandbox, with a folder for temporary files that is removed afterwards. */
-export async function startOnMac(folder: string, nodeHome: string, command: string, args: readonly string[], isPreview: boolean): Promise<Jailed> {
+export async function startOnMac(folder: string, nodeHome: string, command: string, args: readonly string[], { isPreview, isReadOnly }: { isPreview: boolean; isReadOnly: boolean }): Promise<Jailed> {
   const [work, temporary] = await Promise.all([realpath(folder, "utf8"), mkdtemp(TEMPORARY).then((path) => realpath(path, "utf8"))]);
   const readable = await Promise.all([nodeHome, TOOLBOX, OWN_PYTHON, ...SKILL_MOUNTS.map(([from]) => from)].map(real));
   const env = {
@@ -66,7 +66,7 @@ export async function startOnMac(folder: string, nodeHome: string, command: stri
     OSL_SOCKET_PATH: temporary,
   };
   // Its own process group, so that ending it also ends whatever it started.
-  const child = spawn("/usr/bin/sandbox-exec", ["-p", `${writeRules(work, temporary, readable)}${isPreview ? `\n${OFFICE_RULE}` : ""}`, "/bin/sh", "-c", command, "sh", ...args], { cwd: work, env, stdio: "pipe", detached: true });
+  const child = spawn("/usr/bin/sandbox-exec", ["-p", `${writeRules(work, temporary, readable, isReadOnly)}${isPreview ? `\n${OFFICE_RULE}` : ""}`, "/bin/sh", "-c", command, "sh", ...args], { cwd: work, env, stdio: "pipe", detached: true });
   const stop = () => {
     try {
       if (child.pid) process.kill(-child.pid, "SIGKILL");
