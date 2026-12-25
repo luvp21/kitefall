@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Facts } from "./facts";
 import type { Offer } from "./offers";
+import type { GoalContext } from "./savings";
 
 export const verdictSchema = z.enum(["buy", "switch", "wait", "skip"]);
 export type Verdict = z.infer<typeof verdictSchema>;
@@ -41,8 +42,15 @@ function describeOffer(label: string, offer: Offer | null, quotedPrice: number |
   return `${label}: ${offer.title} for ${rupees(offer.priceInr)} at ${offer.store}.${saving ? ` That saves ${rupees(saving)}.` : ""}`;
 }
 
+export const leftToSave = ({ targetInr, savedInr }: GoalContext) => Math.max(0, targetInr - savedInr);
+
+/** A goal should never talk someone out of a thing they need. */
+const describeGoal = (goal: GoalContext) =>
+  `They are saving for "${goal.name}": ${rupees(goal.savedInr)} of ${rupees(goal.targetInr)} saved, ${rupees(leftToSave(goal))} to go. `
+  + "Mention this goal by name if the advice saves them money. It is no reason to refuse something they really need.";
+
 export function describeCase(
-  facts: Facts, sameForLess: Offer | null, alternative: Offer | null, werePricesChecked: boolean,
+  facts: Facts, sameForLess: Offer | null, alternative: Offer | null, werePricesChecked: boolean, goal: GoalContext | null = null,
 ): string {
   return [
     `Wants: ${facts.product ?? "not stated"}.`,
@@ -57,6 +65,7 @@ export function describeCase(
     ...(werePricesChecked
       ? [describeOffer("Same model for less", sameForLess, facts.priceInr), describeOffer("Cheaper well-rated alternative", alternative, facts.priceInr)]
       : ["Other prices were NOT checked. Do not say whether a cheaper or better option exists."]),
+    ...(goal ? [describeGoal(goal)] : []),
   ].join("\n");
 }
 

@@ -42,9 +42,9 @@ a { color: inherit; }
 .cart-pick:focus-within { outline: 3px solid var(--ink); outline-offset: 2px; }
 .cart-pick input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .intro .privacy { margin: .625rem 0 1.5rem; font-size: .9375rem; color: var(--ink-soft); }
-.intro li + li { border-top: 1px solid var(--rule); }
-.intro li button { width: 100%; min-height: 3.25rem; padding: .625rem 0; text-align: left; font-weight: 600; }
-.intro li button:hover { color: var(--cloth); }
+.intro .examples li + li { border-top: 1px solid var(--rule); }
+.intro .examples button { width: 100%; min-height: 3.25rem; padding: .625rem 0; text-align: left; font-weight: 600; }
+.intro .examples button:hover { color: var(--cloth); }
 
 /* Ledger entries: who wrote it sits in the margin, the entry on the ruled line. */
 .entries li, .verdict, .error { scroll-margin-block: 1rem; }
@@ -87,6 +87,35 @@ small { display: block; font-size: .875rem; color: var(--ink-soft); }
 .composer .again { flex: 1; }
 .composer a.again, .cover a { display: grid; place-items: center; color: var(--white); }
 .composer a.again { text-decoration: none; }
+
+.composer .choice { display: grid; place-content: center; padding: .375rem .5rem; line-height: 1.25; }
+.composer .choice small { color: inherit; font-weight: 400; }
+.composer .again.quiet { background: var(--white); color: var(--cloth); box-shadow: inset 0 0 0 1.5px var(--cloth); }
+.composer .again.quiet:hover { background: var(--paper); }
+
+/* The savings page of the ledger. */
+.savings { margin: 0 0 1.25rem; padding: 1rem 0; border-block: 1px solid var(--rule); }
+.savings .goal { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+.savings h3 { font-size: 1.0625rem; font-weight: 600; overflow-wrap: anywhere; }
+.savings .goal button, .savings li button, .logged p button { min-height: 2.75rem; color: var(--cloth); font-weight: 600; text-decoration: underline; text-underline-offset: .25em; white-space: nowrap; }
+.savings p { margin: 0; }
+.savings .saved { font-variant-numeric: tabular-nums; color: var(--ink-soft); }
+.savings .saved strong { font: 400 1.875rem/1.2 var(--font-display), serif; color: var(--buy); }
+.savings progress { appearance: none; display: block; width: 100%; height: .5rem; margin-top: .5rem; border: 0; background: var(--rule); }
+.savings progress::-webkit-progress-bar { background: var(--rule); }
+.savings progress::-webkit-progress-value { background: var(--buy); }
+.savings progress::-moz-progress-bar { background: var(--buy); }
+.savings .reached { margin-top: .5rem; font-weight: 600; color: var(--buy); }
+.savings summary { margin-top: .75rem; min-height: 1.75rem; cursor: pointer; color: var(--ink-soft); }
+.savings li { display: flex; align-items: center; gap: 1rem; padding: .25rem 0; border-top: 1px solid var(--rule); }
+.savings li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.savings li strong { font-variant-numeric: tabular-nums; }
+.goal-form { display: grid; gap: .75rem; }
+.goal-form label { font-weight: 600; }
+.goal-form input { display: block; width: 100%; min-height: 3rem; margin-top: .25rem; padding: 0 .875rem; background: var(--white); border: 1px solid var(--ink-soft); border-radius: .375rem; }
+.goal-form button { min-height: 3rem; background: var(--cloth); color: var(--white); font-weight: 600; border-radius: .375rem; }
+.logged { margin-top: 1.25rem; scroll-margin-block: 1rem; }
+.logged > p { font-weight: 600; }
 
 @media (prefers-reduced-motion: no-preference) {
   .verdict .stamp { animation: stamp .28s cubic-bezier(.2, .9, .3, 1) both; }

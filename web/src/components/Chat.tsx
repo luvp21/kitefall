@@ -6,6 +6,11 @@ import { PriceCheck } from "./PriceCheck";
 import { VerdictCard } from "./VerdictCard";
 import { MicIcon, SpeakerIcon, StopIcon } from "./icons";
 import { shrinkImage } from "./shrinkImage";
+import { type Choice, goalContext, savingChoices } from "@/lib/savings";
+import { rupees } from "@/lib/verdict";
+import { DecisionBar } from "./DecisionBar";
+import { SavingsBook } from "./SavingsBook";
+import { useSavings } from "./useSavings";
 import { useBhai } from "./useBhai";
 import { type VoiceState, useVoice } from "./useVoice";
 
@@ -20,7 +25,9 @@ const PLACEHOLDER: Partial<Record<VoiceState, string>> = { recording: "Sun raha 
 /** With a cart, this is the panel over a shopping app. Without one, it is the website. */
 export function Chat({ cart }: { cart?: CapturedCart }) {
   const onReply = (text: string) => void voice.say(text);
-  const { messages, search, decision, isThinking, error, setError, send, sendCart, reset } = useBhai(onReply);
+  const savings = useSavings();
+  const [logged, setLogged] = useState<{ id: string; amountInr: number } | null>(null);
+  const { messages, facts, search, decision, isThinking, error, setError, send, sendCart, reset } = useBhai(onReply, goalContext(savings.book));
   const voice = useVoice((text) => void sayToBhai(text), setError, Boolean(cart));
   const [draft, setDraft] = useState("");
   const page = useRef<HTMLElement>(null);
@@ -35,9 +42,9 @@ export function Chat({ cart }: { cart?: CapturedCart }) {
 
   useEffect(() => {
     // Follows what he says. Prices load below it without moving the page.
-    const spoken = page.current?.querySelectorAll(".entries li, .verdict, .error");
+    const spoken = page.current?.querySelectorAll(".entries li, .verdict, .logged, .error");
     spoken?.[spoken.length - 1]?.scrollIntoView({ block: "nearest" });
-  }, [messages, decision, isThinking, error]);
+  }, [messages, decision, isThinking, logged, error]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -51,8 +58,19 @@ export function Chat({ cart }: { cart?: CapturedCart }) {
     if (!(await send(text))) setDraft(text);
   }
 
+  function logSaving({ how, amountInr }: Choice) {
+    const id = crypto.randomUUID();
+    if (savings.add({ id, how, amountInr, product: facts.product ?? "Saamaan" })) setLogged({ id, amountInr });
+    else setError("Is phone mein bachat save nahi ho paayi.");
+  }
+
+  function undoSaving(id: string) {
+    if (savings.remove(id)) setLogged(null);
+  }
+
   function startOver() {
     voice.cancel();
+    setLogged(null);
     reset();
   }
 
@@ -87,7 +105,8 @@ export function Chat({ cart }: { cart?: CapturedCart }) {
               Cart ka screenshot dikhao
             </label>
             <p className="privacy">Address ya phone number dikh raha ho toh pehle crop kar lo. Photo save nahi hoti.</p>
-            <ul>
+            <SavingsBook showEntries />
+            <ul className="examples">
               {EXAMPLES.map((example) => (
                 <li key={example}><button type="button" onClick={() => { voice.cancel(); void sayToBhai(example); }}>{example}</button></li>
               ))}
@@ -116,11 +135,17 @@ export function Chat({ cart }: { cart?: CapturedCart }) {
 
         <PriceCheck search={search} />
         {decision && <VerdictCard decision={decision} />}
+        {logged && (
+          <div className="logged">
+            <p role="status">{rupees(logged.amountInr)} bachat khate mein jud gaye. <button type="button" onClick={() => undoSaving(logged.id)}>Wapas lo</button></p>
+            <SavingsBook />
+          </div>
+        )}
         {error && <p className="error" role="alert">{error}</p>}
       </main>
 
       {decision ? (
-        <div className="composer">{cart ? <a className="again" href={CLOSE_URL}>Theek hai, bhai</a> : <button type="button" className="again" onClick={startOver}>Kuch aur poochna hai</button>}</div>
+        <DecisionBar choices={logged ? [] : savingChoices(decision, facts.priceInr)} isBubble={Boolean(cart)} onChoose={logSaving} onRestart={startOver} />
       ) : (
         <form className="composer" onSubmit={submit}>
           <label htmlFor="message" className="hidden">Bada Bhai ko batao</label>

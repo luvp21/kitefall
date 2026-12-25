@@ -1,10 +1,11 @@
 import "server-only";
 import { type Facts, type Question, mergeFacts, parseFacts } from "./facts";
+import type { GoalContext } from "./savings";
 import { isHinglish, replyLanguage } from "./language";
 import { type Offer, betterValue, sameModelForLess } from "./offers";
 import { type ChatMessage, callTool, chat, decide, synthesize } from "./sarvam";
 import {
-  type Decision, type Verdict, describeCase, onlyKnownPrices, onlyRealSavings, rupees, savingOn, verdictCriteria, verdictSchema, withoutLabel,
+  type Decision, type Verdict, describeCase, leftToSave, onlyKnownPrices, onlyRealSavings, rupees, savingOn, verdictCriteria, verdictSchema, withoutLabel,
 } from "./verdict";
 
 const EXTRACT_PROMPT = `You record purchase facts from a shopper's chat in Hindi, Hinglish or English.
@@ -72,26 +73,28 @@ function fallbackLine(verdict: Verdict, better: Offer | null): string {
 }
 
 /** Pass null for offers when prices could not be checked, which is different from finding none. */
-export async function giveVerdict(messages: ChatMessage[], facts: Facts, offers: Offer[] | null): Promise<Decision> {
+export async function giveVerdict(messages: ChatMessage[], facts: Facts, offers: Offer[] | null, goal: GoalContext | null): Promise<Decision> {
   const sameForLess = sameModelForLess(offers ?? [], facts.priceInr, facts.store);
   const alternative = betterValue(offers ?? [], sameForLess?.priceInr ?? facts.priceInr);
   const better = sameForLess ?? alternative;
-  const caseText = describeCase(facts, sameForLess, alternative, offers !== null);
+  const caseFor = (known: GoalContext | null) => describeCase(facts, sameForLess, alternative, offers !== null, known);
 
   const { choice, confidence } = await decide(
-    caseText,
+    caseFor(goal),
     "As a money-wise elder brother, what is the best advice for this shopper?",
     verdictCriteria(better !== null),
   );
   const verdict = verdictSchema.parse(choice);
-  const line = withoutLabel(await chat(`${voiceFor(messages)}\n${TONE[verdict]} The conversation ends here, so ask nothing.\n\nWhat you know:\n${caseText}`, messages));
+  // Buying saves nothing, so he doesn't bring up the goal then.
+  const line = withoutLabel(await chat(`${voiceFor(messages)}\n${TONE[verdict]} The conversation ends here, so ask nothing.\n\nWhat you know:\n${caseFor(verdict === "buy" ? null : goal)}`, messages));
   const totalPrice = facts.priceInr && facts.extraInr ? facts.priceInr + facts.extraInr : null;
   const knownPrices = [facts.priceInr, facts.extraInr, totalPrice, sameForLess?.priceInr, alternative?.priceInr];
+  const goalAmounts = goal ? [goal.targetInr, goal.savedInr, leftToSave(goal)] : [];
   const savings = [savingOn(sameForLess, facts.priceInr), savingOn(alternative, facts.priceInr)];
   // Numbers inside product names, such as "Airdopes 141", are fine to repeat.
   const nameNumbers = `${facts.product} ${sameForLess?.title} ${alternative?.title}`.match(/\d+/g)?.map(Number) ?? [];
   const isUsable = line !== "" && !line.includes("?") && !WITHOUT_THINKING.test(line)
-    && onlyKnownPrices(line, [...knownPrices, ...savings, ...nameNumbers]) && onlyRealSavings(line, savings);
+    && onlyKnownPrices(line, [...knownPrices, ...savings, ...goalAmounts, ...nameNumbers]) && onlyRealSavings(line, savings);
   return { verdict, confidence, sameForLess, alternative, line: isUsable ? line : fallbackLine(verdict, better) };
 }
 

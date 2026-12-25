@@ -5,6 +5,14 @@ Live at https://bada-bhai.vercel.app
 Tell Bada Bhai what you want to buy. He asks up to three questions, checks prices and gives an honest verdict:
 buy, switch, wait or skip.
 
+## Savings goal
+
+Set a goal, such as "Goa trip, ₹20,000". After a verdict you can commit to the cheaper offer or to not buying, and that
+amount is added to your savings. Nothing counts until you choose it, and you can take it back.
+
+The ledger stays on the device, so the website and the Android app each keep their own. When Bada Bhai decides, the goal's
+name, target and total saved are sent with the question so that he can mention it. They aren't stored on the server.
+
 ## Set up
 
 1. Install Node.js 22 or later.
