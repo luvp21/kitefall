@@ -1,3 +1,4 @@
+import type { HandedTab } from "./handed-tab.ts";
 import type { Question, Reporter, Result } from "./worker.ts";
 
 const MAX_AT_ONCE = 4;
@@ -5,7 +6,7 @@ const KEPT_STEPS = 80;
 
 export type Status = "queued" | "working" | "waiting" | "done" | "failed" | "stopped";
 export type Task = {
-  id: string; title: string; details: string; status: Status; slot: number | null;
+  id: string; title: string; details: string; tab: HandedTab | null; status: Status; slot: number | null;
   steps: { text: string; at: number }[]; question: Question | null; result: Result | null; startedAt: number | null; endedAt: number | null;
 };
 export type Work = (task: Task, report: Reporter, signal: AbortSignal) => Promise<Result>;
@@ -69,9 +70,9 @@ export function createTasks(work: Work, onChange: (tasks: readonly Task[]) => vo
 
   return {
     list: () => tasks,
-    add(items: readonly { title: string; details: string }[]): string[] {
+    add(items: readonly { title: string; details: string }[], tab: HandedTab | null = null): string[] {
       const added = items.map(({ title, details }): Task => ({
-        id: crypto.randomUUID(), title, details, status: "queued", slot: null, steps: [], question: null, result: null, startedAt: null, endedAt: null,
+        id: crypto.randomUUID(), title, details, tab, status: "queued", slot: null, steps: [], question: null, result: null, startedAt: null, endedAt: null,
       }));
       tasks = [...tasks, ...added];
       onChange(tasks);

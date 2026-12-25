@@ -1,14 +1,13 @@
-import type { Tab } from "./browser.ts";
+import { setTimeout } from "node:timers/promises";
 import { deletesFiles, isPrivateField, isPublicUrl, needsYes } from "./gate.ts";
-import { factsAbout, find, readPage, show } from "./page.ts";
 import { type Message, type Move, WORK_MODEL, defineTool, nextMove } from "./sarvam.ts";
 import { canSearch, search } from "./search.ts";
 import { run, writeFile } from "./sandbox.ts";
+import type { Surface } from "./surface.ts";
 
 const MAX_STEPS = 45;
 const WRAP_UP_AFTER = 18;
 const MAX_TOKENS = 3_000_000;
-const ACTION_TIMEOUT_MS = 6000;
 const SETTLE_MS = 600;
 const MAX_OUTPUT = 6000;
 
@@ -50,35 +49,29 @@ export type Reporter = {
   ask: (question: Question) => Promise<string>;
 };
 export type Result = { isDone: boolean; summary: string; files: string[] };
-type Context = { folder: string; openTab: () => Promise<Tab>; allowedLocal: readonly string[]; report: Reporter; signal: AbortSignal };
+type Context = { folder: string; isHandedOver: boolean; openSurface: () => Promise<Surface>; allowedLocal: readonly string[]; report: Reporter; signal: AbortSignal };
 
 const words = (value: unknown) => (typeof value === "string" ? value : "");
 const short = (value: string, length = 70) => (value.length > length ? `${value.slice(0, length - 1)}…` : value);
 const REFUSED = "The user said NO. It was not done. Do not try it another way. Finish, or carry on with the rest.";
 
-export async function doTask(task: string, { folder, openTab, allowedLocal, report, signal }: Context): Promise<Result> {
-  let tab: Tab | null = null;
-  const getTab = async () => (tab ??= await openTab());
+export async function doTask(task: string, { folder, isHandedOver, openSurface, allowedLocal, report, signal }: Context): Promise<Result> {
+  let surface: Surface | null = null;
+  const getSurface = async () => (surface ??= await openSurface());
   const isApproved = async (what: string) => (await report.ask({ kind: "approve", text: what })) === "yes";
-  const label = async (page: Tab["page"], element: unknown) => short((await factsAbout(page, element)).label || "this", 50);
+  const elementNumber = (value: unknown) => { if (typeof value !== "number" || !Number.isInteger(value)) throw new Error("Give the element's number"); return value; };
 
   async function press(action: "click" | "enter", element: unknown): Promise<string> {
-    const { page, allowSending, takeBlocked } = await getTab();
-    const facts = await factsAbout(page, element);
-    const target = await find(page, element).elementHandle();
-    if (!target) throw new Error("That element is gone");
-    const act = () => (action === "click" ? target.click({ timeout: ACTION_TIMEOUT_MS }) : target.press("Enter", { timeout: ACTION_TIMEOUT_MS }));
+    const page = await getSurface();
+    const number = elementNumber(element);
+    const facts = await page.facts(number);
+    const name = short(facts.label || "this button", 50);
     const reason = needsYes(action, facts);
-    await show(page, element);
     if (reason && !(await isApproved(reason))) return REFUSED;
-    if (reason || facts.form?.isSearch) allowSending("briefly");
-    report.step(action === "click" ? `"${short(facts.label || "button", 50)}" daba raha hoon` : "Enter daba raha hoon");
-    await act();
-    await page.waitForTimeout(SETTLE_MS);
-    if (!takeBlocked()) return "Done.";
-    if (!(await isApproved(`Send this form with "${short(facts.label || "this button", 50)}"`))) return REFUSED;
-    allowSending("briefly");
-    await act();
+    report.step(action === "click" ? `"${name}" daba raha hoon` : "Enter daba raha hoon");
+    if (await page.press(action, number, Boolean(reason) || Boolean(facts.form?.isSearch))) return "Done.";
+    if (!(await isApproved(`Send this form with "${name}"`))) return REFUSED;
+    await page.press(action, number, true);
     return "Done, with the user's yes.";
   }
 
@@ -90,32 +83,29 @@ export async function doTask(task: string, { folder, openTab, allowedLocal, repo
     async open_url({ url }) {
       if (!isPublicUrl(words(url), allowedLocal)) return "Not allowed. Only public websites can be opened.";
       report.step(`${new URL(words(url)).hostname.replace(/^www\./, "")} khol raha hoon`);
-      const { page } = await getTab();
-      await page.goto(words(url), { timeout: 25_000, waitUntil: "domcontentloaded" });
+      await (await getSurface()).open(words(url));
       return "Opened.";
     },
     click: ({ element }) => press("click", element),
     press_enter: ({ element }) => press("enter", element),
     async type_text({ element, text: value }) {
-      const { page } = await getTab();
-      const facts = await factsAbout(page, element);
+      const page = await getSurface();
+      const facts = await page.facts(elementNumber(element));
       if (isPrivateField(facts)) return "This field is private. Use hand_over so the user can fill it in.";
       report.step(`${short(facts.label || "Field", 40)}: "${short(words(value), 40)}"`);
-      await show(page, element);
-      await find(page, element).fill(words(value), { timeout: ACTION_TIMEOUT_MS });
+      await page.fill(elementNumber(element), words(value));
       return "Typed.";
     },
     async choose({ element, option }) {
-      const { page } = await getTab();
-      report.step(`${await label(page, element)}: "${short(words(option), 40)}" chun raha hoon`);
-      await show(page, element);
-      await find(page, element).selectOption({ label: words(option) }, { timeout: ACTION_TIMEOUT_MS });
+      const page = await getSurface();
+      const { label } = await page.facts(elementNumber(element));
+      report.step(`${short(label || "Option", 40)}: "${short(words(option), 40)}" chun raha hoon`);
+      await page.choose(elementNumber(element), words(option));
       return "Chosen.";
     },
     async scroll_down() {
-      const { page } = await getTab();
       report.step("Page neeche dekh raha hoon");
-      await page.evaluate(() => scrollBy(0, innerHeight * 0.85));
+      await (await getSurface()).scroll();
       return "Scrolled.";
     },
     async run_command({ command }) {
@@ -131,11 +121,10 @@ export async function doTask(task: string, { folder, openTab, allowedLocal, repo
     },
     ask_user: async ({ question }) => `The user answered: ${await report.ask({ kind: "question", text: words(question) })}`,
     async hand_over({ what }) {
-      const { page, allowSending } = await getTab();
-      allowSending(true);
-      await page.bringToFront();
+      const page = await getSurface();
+      await page.handOver(true);
       const answer = await report.ask({ kind: "takeover", text: words(what) });
-      allowSending(false);
+      await page.handOver(false);
       return answer === "yes" ? "The user says it is done." : REFUSED;
     },
   };
@@ -149,15 +138,21 @@ export async function doTask(task: string, { folder, openTab, allowedLocal, repo
       signal.throwIfAborted();
       outcome = `That failed: ${(cause instanceof Error ? cause.message : String(cause)).split("\n")[0]}`;
     }
-    if (!usesPage || !tab) return outcome;
-    await tab.page.waitForLoadState("domcontentloaded", { timeout: ACTION_TIMEOUT_MS }).catch(() => { /* A slow page is still readable. */ });
-    await tab.page.waitForTimeout(SETTLE_MS);
+    if (!usesPage || !surface) return outcome;
+    await setTimeout(SETTLE_MS);
     // Every page stays in the conversation. When older pages were dropped, it kept going back to look again.
-    return `${outcome}\nThe page now:\n${await readPage(tab.page).catch(() => "(It is still loading. Try again.)")}`;
+    return `${outcome}\nThe page now:\n${await surface.read().catch(() => "(It could not be read. Try again.)")}`;
+  }
+
+  /** A tab the user handed over is part of the task, so he sees it before anything else. */
+  async function firstLook(): Promise<string> {
+    if (!isHandedOver) return "";
+    const page = await getSurface();
+    return `\n\nThe user is looking at this page and means it when they say "this" or "yahan". Work here. Only this website can be opened.\n${await page.read()}`;
   }
 
   try {
-    let messages: Message[] = [{ role: "system", content: instructions() }, { role: "user", content: `Task: ${task}` }];
+    let messages: Message[] = [{ role: "system", content: instructions() }, { role: "user", content: `Task: ${task}${await firstLook()}` }];
     let tokens = 0;
     for (let step = 0; step < MAX_STEPS && tokens < MAX_TOKENS; step += 1) {
       const { move, text: said, tokens: used } = await nextMove(WORK_MODEL, messages, TOOLS, signal);
@@ -180,6 +175,6 @@ export async function doTask(task: string, { folder, openTab, allowedLocal, repo
     return { isDone: false, summary: "Bahut steps ho gaye, par kaam poora nahi hua.", files: [] };
   } finally {
     // Windows stay open after a finished task so the user can look, except when it was stopped.
-    if (signal.aborted) await (tab as Tab | null)?.page.close().catch(() => { /* Already closed. */ });
+    await (surface as Surface | null)?.release(signal.aborted).catch(() => { /* It was closed already. */ });
   }
 }

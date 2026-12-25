@@ -1,16 +1,16 @@
 import { type BrowserContext, type Page, chromium } from "playwright-core";
+import { chooseIn, clearCursorIn, factsIn, pointIn, readPageIn, scrollIn } from "../extension/inpage.js";
 import { isPublicUrl } from "./gate.ts";
+import { type Surface, noProblem, someFacts } from "./surface.ts";
 
 const APPROVAL_LASTS_MS = 8000;
+const ACTION_TIMEOUT_MS = 6000;
+const PAGE_TIMEOUT_MS = 25_000;
+const SETTLE_MS = 600;
 
-export type Tab = {
-  page: Page;
-  /** Lets forms be sent for a few seconds after a yes, or until `false` while the user is using the window. */
-  allowSending: (isAllowed: "briefly" | boolean) => void;
-  /** True once if the page tried to send a form without a yes. */
-  takeBlocked: () => boolean;
-};
-export type Chrome = { openTab: (slot: number) => Promise<Tab>; close: () => Promise<void> };
+type Guard = { allowedUntil: number; blocked: boolean };
+export type Window = { page: Page; surface: Surface };
+export type Chrome = { openWindow: (slot: number) => Promise<Window>; close: () => Promise<void> };
 type Options = { chromePath: string; profile: string; headless: boolean; allowedLocal: readonly string[]; screen: { width: number; height: number }; onClose: () => void };
 
 /** Each task gets its own window, tiled so that they can all be watched at once. */
@@ -19,7 +19,7 @@ export function tile(slot: number, { width, height }: Options["screen"]) {
   return { left: (slot % 2) * w, top: Math.floor((slot % 4) / 2) * h, width: w, height: h };
 }
 
-async function openWindow(context: BrowserContext): Promise<Page> {
+async function newWindow(context: BrowserContext): Promise<Page> {
   const first = context.pages()[0] ?? await context.newPage();
   const session = await context.newCDPSession(first);
   const opened = context.waitForEvent("page");
@@ -35,6 +35,44 @@ async function moveWindow(context: BrowserContext, page: Page, bounds: ReturnTyp
   await session.detach();
 }
 
+function controlPage(page: Page, guard: Guard): Surface {
+  const find = (number: number) => page.locator(`[data-bhai="${Number(number)}"]`);
+  return {
+    async read() {
+      await page.waitForLoadState("domcontentloaded", { timeout: ACTION_TIMEOUT_MS }).catch(() => { /* A slow page is still readable. */ });
+      return page.evaluate(readPageIn);
+    },
+    facts: async (number) => someFacts(await page.evaluate(factsIn, number)),
+    async fill(number, text) {
+      noProblem(await page.evaluate(pointIn, number));
+      await find(number).fill(text, { timeout: ACTION_TIMEOUT_MS });
+    },
+    async choose(number, option) {
+      noProblem(await page.evaluate(pointIn, number));
+      noProblem(await page.evaluate<string | void>(`(${chooseIn})(${Number(number)}, ${JSON.stringify(option)})`));
+    },
+    async press(action, number, isAllowed) {
+      noProblem(await page.evaluate(pointIn, number));
+      guard.blocked = false;
+      guard.allowedUntil = isAllowed ? Date.now() + APPROVAL_LASTS_MS : 0;
+      if (action === "click") await find(number).click({ timeout: ACTION_TIMEOUT_MS });
+      else await find(number).press("Enter", { timeout: ACTION_TIMEOUT_MS });
+      await page.waitForTimeout(SETTLE_MS);
+      return !guard.blocked;
+    },
+    async open(url) { await page.goto(url, { timeout: PAGE_TIMEOUT_MS, waitUntil: "domcontentloaded" }); },
+    scroll: () => page.evaluate(scrollIn),
+    async handOver(isUsing) {
+      guard.allowedUntil = isUsing ? Infinity : 0;
+      if (isUsing) await page.bringToFront();
+    },
+    async release(wasStopped) {
+      if (wasStopped) await page.close();
+      else await page.evaluate(clearCursorIn);
+    },
+  };
+}
+
 /** A real Chrome window with its own profile, so it never touches the user's everyday Chrome. */
 export async function openChrome({ chromePath, profile, headless, allowedLocal, screen, onClose }: Options): Promise<Chrome> {
   const context = await chromium.launchPersistentContext(profile, {
@@ -42,7 +80,7 @@ export async function openChrome({ chromePath, profile, headless, allowedLocal, 
     args: ["--ozone-platform=x11", "--no-first-run", "--no-default-browser-check"],
   });
   context.on("close", onClose);
-  const guards = new WeakMap<Page, { allowedUntil: number; blocked: boolean }>();
+  const guards = new WeakMap<Page, Guard>();
 
   // The second lock: whatever a button is called, a page can't send a form without a yes.
   await context.route(() => true, async (route) => {
@@ -56,17 +94,13 @@ export async function openChrome({ chromePath, profile, headless, allowedLocal, 
   });
 
   return {
-    async openTab(slot) {
-      const page = headless ? await context.newPage() : await openWindow(context);
+    async openWindow(slot) {
+      const page = headless ? await context.newPage() : await newWindow(context);
       if (!headless) await moveWindow(context, page, tile(slot, screen));
       const guard = { allowedUntil: 0, blocked: false };
       guards.set(page, guard);
       page.on("dialog", (dialog) => void dialog.dismiss().catch(() => { /* It closed by itself. */ }));
-      return {
-        page,
-        allowSending: (isAllowed) => { guard.allowedUntil = isAllowed === "briefly" ? Date.now() + APPROVAL_LASTS_MS : isAllowed ? Infinity : 0; },
-        takeBlocked: () => { const { blocked } = guard; guard.blocked = false; return blocked; },
-      };
+      return { page, surface: controlPage(page, guard) };
     },
     close: () => context.close(),
   };

@@ -1,11 +1,6 @@
 /** What the page says about an element the agent wants to use. */
-export type ElementFacts = {
-  tag: string;
-  type: string;
-  label: string;
-  /** Facts about the form it belongs to, if any. */
-  form: { isSearch: boolean; fields: number } | null;
-};
+export type { ElementFacts } from "../extension/inpage.js";
+import type { ElementFacts } from "../extension/inpage.js";
 
 const FINAL_WORDS = /\b(submit|send|pay|buy|purchase|place (your )?order|order now|delete|remove|post|publish|confirm|check ?out|apply|book|transfer|withdraw|unsubscribe|sign ?up|register|create (an )?account|accept|agree|donate|subscribe)\b|जमा|भेजें|भुगतान|हटाएं|खरीदें/i;
 const FINAL_LINK_WORDS = /\b(delete|unsubscribe|pay now|buy now|place (your )?order|confirm|log ?out|sign ?out)\b/i;

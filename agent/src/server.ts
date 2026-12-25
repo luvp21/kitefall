@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { type IncomingMessage, type ServerResponse, createServer } from "node:http";
 import { z } from "zod";
+import { type Bridge, type Order, extensionId, handedTab } from "./handed-tab.ts";
 import { listen } from "./listen.ts";
 import type { Machine } from "./machine.ts";
 import { splitTasks } from "./split.ts";
@@ -8,10 +9,14 @@ import type { Task, Tasks } from "./tasks.ts";
 
 const MAX_BODY = 8_000_000;
 const PAGES: Record<string, [file: string, type: string]> = {
-  "/": ["index.html", "text/html"], "/app.js": ["app.js", "text/javascript"], "/style.css": ["style.css", "text/css"],
+  "/": ["ui/index.html", "text/html"], "/style.css": ["ui/style.css", "text/css"], "/app.js": ["ui/app.js", "text/javascript"],
+  "/board.js": ["extension/board.js", "text/javascript"], "/ledger.css": ["extension/ledger.css", "text/css"],
 };
 const audioType = /^audio\/(webm|ogg|mp4|mpeg|wav)/;
-const messageBody = z.object({ text: z.string().trim().min(1).max(8000) });
+const TITLE_LENGTH = 70;
+const messageBody = z.object({ text: z.string().trim().min(1).max(8000), tab: handedTab.nullish() });
+const panelBody = z.object({ panel: z.string().min(1).max(40) });
+const tabReply = z.object({ id: z.string(), value: z.unknown().optional(), problem: z.string().max(500).optional() });
 const answerBody = z.object({ id: z.string(), answer: z.string().trim().min(1).max(4000) });
 const idBody = z.object({ id: z.string() });
 
@@ -38,27 +43,42 @@ async function readJson<T>(request: IncomingMessage, schema: z.ZodType<T>): Prom
   }
 }
 
-type Options = { port: number; tasks: Tasks; machine: () => Promise<Machine>; shot: (id: string) => Buffer | null };
+type Options = { port: number; tasks: Tasks; bridge: Bridge; machine: () => Promise<Machine>; shot: (id: string) => Buffer | null };
 
-/** The control page. Only this laptop can open it, and only this page can give orders. */
-export function createControl({ port, tasks, machine, shot }: Options) {
+/** The control page. Only this laptop can open it, and only this page and our own extension can give orders. */
+export async function createControl({ port, tasks, bridge, machine, shot }: Options) {
+  const extension = `chrome-extension://${await extensionId()}`;
+  const panels = new Map<string, ServerResponse>();
+  /** Chrome doesn't say who opens a live connection, so a panel first proves who it is and gets a ticket. */
+  const tickets = new Map<string, string>();
   const watchers = new Set<ServerResponse>();
   const hosts = [`127.0.0.1:${port}`, `localhost:${port}`];
   const tell = (event: string, data: unknown) => { for (const watcher of watchers) watcher.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`); };
 
-  async function takeOrders(said: string) {
-    const jobs = await splitTasks(said);
-    tasks.add(jobs);
-    return { heard: said, added: jobs.length };
-  }
-
   const orders: Record<string, (request: IncomingMessage) => Promise<unknown>> = {
-    "/api/tasks": async (request) => takeOrders((await readJson(request, messageBody)).text),
-    "/api/voice": async (request) => {
+    "/api/tasks": async (request) => {
+      const { text, tab } = await readJson(request, messageBody);
+      if (tab) {
+        if (request.headers.origin !== extension) throw new BadRequest("Only the extension can hand over a tab");
+        return { added: tasks.add([{ title: text.length > TITLE_LENGTH ? `${text.slice(0, TITLE_LENGTH)}…` : text, details: text }], tab).length };
+      }
+      return { added: tasks.add(await splitTasks(text)).length };
+    },
+    "/api/listen": async (request) => {
       const type = audioType.exec(request.headers["content-type"] ?? "")?.[0];
       if (!type) throw new BadRequest("Send a recording");
-      const heard = await listen(await readBody(request), type);
-      return heard ? takeOrders(heard) : { heard, added: 0 };
+      return { heard: await listen(await readBody(request), type) };
+    },
+    "/api/panel": async (request) => {
+      if (request.headers.origin !== extension) throw new BadRequest("Only the extension can open a panel");
+      const { panel } = await readJson(request, panelBody);
+      const ticket = [...tickets].find(([, owner]) => owner === panel)?.[0] ?? crypto.randomUUID();
+      tickets.set(ticket, panel);
+      return { ticket };
+    },
+    "/api/tab": async (request) => {
+      if (request.headers.origin !== extension) throw new BadRequest("Only the extension can answer for a tab");
+      return { ok: bridge.reply(await readJson(request, tabReply)) };
     },
     "/api/answer": async (request) => { const { id, answer } = await readJson(request, answerBody); return { ok: tasks.answer(id, answer) }; },
     "/api/stop": async (request) => ({ ok: tasks.stop((await readJson(request, idBody)).id) }),
@@ -67,16 +87,24 @@ export function createControl({ port, tasks, machine, shot }: Options) {
 
   async function handle(request: IncomingMessage, response: ServerResponse) {
     const { origin, host = "" } = request.headers;
-    const isOurs = hosts.includes(host) && (!origin || hosts.some((own) => origin === `http://${own}`));
+    const isOurs = hosts.includes(host) && (!origin || origin === extension || hosts.some((own) => origin === `http://${own}`));
     if (!isOurs) { response.writeHead(403).end(); return; }
+    if (origin === extension) response.setHeader("Access-Control-Allow-Origin", extension);
     const { pathname, searchParams } = new URL(request.url ?? "/", `http://${host}`);
     const json = (status: number, body: unknown) => { response.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(body)); };
 
     if (request.method === "GET" && pathname === "/api/events") {
+      const ticket = searchParams.get("ticket");
+      const panel = ticket ? tickets.get(ticket) : undefined;
+      if (ticket && !panel) { response.writeHead(403).end(); return; }
       response.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store" });
       response.write(`event: tasks\ndata: ${JSON.stringify(tasks.list())}\n\n`);
       watchers.add(response);
-      request.on("close", () => watchers.delete(response));
+      if (panel) panels.set(panel, response);
+      request.on("close", () => {
+        watchers.delete(response);
+        if (panel && panels.get(panel) === response) panels.delete(panel);
+      });
       return;
     }
     if (request.method === "GET" && pathname === "/api/shot") {
@@ -87,7 +115,7 @@ export function createControl({ port, tasks, machine, shot }: Options) {
     }
     if (request.method === "GET" && PAGES[pathname]) {
       const [file, type] = PAGES[pathname];
-      response.writeHead(200, { "Content-Type": `${type}; charset=utf-8`, "Cache-Control": "no-store" }).end(await readFile(new URL(`../ui/${file}`, import.meta.url)));
+      response.writeHead(200, { "Content-Type": `${type}; charset=utf-8`, "Cache-Control": "no-store" }).end(await readFile(new URL(`../${file}`, import.meta.url)));
       return;
     }
     if (request.method !== "POST" || !orders[pathname]) { json(404, { error: "Not found" }); return; }
@@ -103,6 +131,12 @@ export function createControl({ port, tasks, machine, shot }: Options) {
   const pulse = setInterval(() => { if (watchers.size > 0) void machine().then((state) => tell("machine", state)); }, 1000);
   return {
     start: () => new Promise<void>((ready, fail) => { server.once("error", fail); server.listen(port, "127.0.0.1", ready); }),
+    /** Sends an order to one side panel. False if that panel isn't open. */
+    tellPanel: (panel: string, order: Order) => {
+      const response = panels.get(panel);
+      response?.write(`event: order\ndata: ${JSON.stringify(order)}\n\n`);
+      return Boolean(response);
+    },
     showTasks: (list: readonly Task[]) => tell("tasks", list),
     stop: () => { clearInterval(pulse); server.close(); server.closeAllConnections(); },
   };

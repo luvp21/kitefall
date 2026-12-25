@@ -1,7 +1,8 @@
 import { mkdir, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { type Chrome, type Tab, openChrome } from "./browser.ts";
+import { type Chrome, type Window, openChrome } from "./browser.ts";
+import { createBridge } from "./handed-tab.ts";
 import { watchMachine } from "./machine.ts";
 import { createControl } from "./server.ts";
 import { type Task, createTasks } from "./tasks.ts";
@@ -25,27 +26,31 @@ const getChrome = () => (chrome ??= openChrome({
   onClose: () => { chrome = null; },
 }).catch((cause) => { chrome = null; throw cause; }));
 
-const tabs = new Map<string, Tab>();
+const windows = new Map<string, Window>();
 const shots = new Map<string, Buffer>();
+const bridge = createBridge((panel, order) => control.tellPanel(panel, order));
+
+async function openWindowFor({ id, slot }: Task) {
+  const window = await (await getChrome()).openWindow(slot ?? 0);
+  windows.set(id, window);
+  window.page.on("close", () => windows.delete(id));
+  return window.surface;
+}
+
 const tasks = createTasks(
   (task, report, signal) => doTask(`${task.title}\n${task.details}`, {
-    folder, allowedLocal, report, signal,
-    openTab: async () => {
-      const tab = await (await getChrome()).openTab(task.slot ?? 0);
-      tabs.set(task.id, tab);
-      tab.page.on("close", () => tabs.delete(task.id));
-      return tab;
-    },
+    folder, allowedLocal, report, signal, isHandedOver: task.tab !== null,
+    openSurface: async () => (task.tab ? bridge.controlTab(task.tab, signal) : openWindowFor(task)),
   }),
   (list) => control.showTasks(list),
 );
-const control = createControl({ port, tasks, machine: watchMachine(), shot: (id) => shots.get(id) ?? null });
+const control = await createControl({ port, tasks, bridge, machine: watchMachine(), shot: (id) => shots.get(id) ?? null });
 
 /** Keeps a fresh picture of every window that is being worked in. */
 async function takeShots() {
   const isActive = ({ status }: Task) => status === "working" || status === "waiting";
   await Promise.all(tasks.list().filter(isActive).map(async ({ id }) => {
-    const picture = await tabs.get(id)?.page.screenshot({ type: "jpeg", quality: 55, timeout: 3000 }).catch(() => null);
+    const picture = await windows.get(id)?.page.screenshot({ type: "jpeg", quality: 55, timeout: 3000 }).catch(() => null);
     if (picture) shots.set(id, picture);
   }));
   setTimeout(() => void takeShots(), SHOT_EVERY_MS);

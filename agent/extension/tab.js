@@ -1,0 +1,58 @@
+// Carries out the agent's orders in the one tab the user handed over.
+import { chooseIn, clearCursorIn, factsIn, fillIn, holdFormsIn, pointIn, pressIn, readPageIn, scrollIn, wasHeldIn } from "./inpage.js";
+
+const SETTLE_MS = 700;
+const LOAD_LIMIT_MS = 10_000;
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+/** What each element was called when the user was asked about it. */
+const checked = new Map();
+
+async function loaded(tabId) {
+  const giveUp = Date.now() + LOAD_LIMIT_MS;
+  while ((await chrome.tabs.get(tabId)).status !== "complete" && Date.now() < giveUp) await wait(150);
+}
+
+export async function obey({ tabId, site, name, args }) {
+  await loaded(tabId);
+  const { url = "", windowId } = await chrome.tabs.get(tabId);
+  const isOnSite = URL.canParse(url) && new URL(url).origin === site;
+  if (!isOnSite) throw new Error(`The tab is no longer on ${site}, the only site that was handed over`);
+
+  const inPage = async (func, given = [], world = "ISOLATED") => (await chrome.scripting.executeScript({ target: { tabId }, func, args: given, world }))[0].result;
+  const onElement = async (func, [number, ...rest]) => (await inPage(pointIn, [number])) ?? inPage(func, [number, ...rest]);
+
+  const orders = {
+    read: () => inPage(readPageIn),
+    async facts(number) {
+      const facts = await inPage(factsIn, [number]);
+      checked.set(`${tabId}:${number}`, facts?.label ?? "");
+      return facts;
+    },
+    fill: (...given) => onElement(fillIn, given),
+    choose: (...given) => onElement(chooseIn, given),
+    async press(number, action, isAllowed) {
+      const failed = await inPage(pointIn, [number]);
+      if (failed) return { wasSent: false, failed };
+      if (!isAllowed) await inPage(holdFormsIn, [], "MAIN");
+      const problem = await inPage(pressIn, [number, action, checked.get(`${tabId}:${number}`) ?? ""]);
+      await wait(SETTLE_MS);
+      // The page may have moved on, and then nothing was held back.
+      const wasHeld = !isAllowed && await inPage(wasHeldIn).catch(() => false);
+      return { wasSent: !wasHeld, failed: problem };
+    },
+    scroll: () => inPage(scrollIn),
+    clear: () => inPage(clearCursorIn),
+    async open(address) {
+      if (new URL(address).origin !== site) throw new Error("That is another website");
+      await chrome.tabs.update(tabId, { url: address });
+      await wait(SETTLE_MS);
+      await loaded(tabId);
+    },
+    async show() {
+      await chrome.tabs.update(tabId, { active: true });
+      await chrome.windows.update(windowId, { focused: true });
+    },
+  };
+  if (!Object.hasOwn(orders, name)) throw new Error("Unknown order");
+  return orders[name](...args);
+}
