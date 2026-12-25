@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { post } from "./agent";
 
-/** The longest recording Sarvam turns into text in one go is 30 seconds. */
-const MAX_RECORDING_MS = 28_000;
+const MAX_RECORDING_MS = 120_000;
 const LEVEL_EVERY_MS = 60;
 const BARS = 90;
 

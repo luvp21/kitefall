@@ -10,6 +10,7 @@ const base = `http://127.0.0.1:${PORT}`;
 const shown: string[] = [];
 const tasks = createTasks(async (_, report) => { report.step("file", "Writing a.txt"); return { isDone: true, summary: "ok", details: "", files: ["a.txt"] }; }, () => {});
 const control = await createControl({
+  voice: { settings: () => ({ isVoiceOn: false }), set: async (isVoiceOn) => ({ isVoiceOn }) },
   port: PORT, tasks, bridge: createBridge(() => false), machine: async () => ({ cpu: 1, memoryGb: 1, totalGb: 2, cores: 2, canRunCommands: true }),
   shot: async (id) => (id === "known" ? Buffer.from("jpg") : null), showFile: async (file) => { shown.push(file); return true; },
 });

@@ -1,3 +1,4 @@
+import { Volume2 } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { Composer } from "../shared/Composer";
 import { State } from "../shared/parts";
@@ -50,8 +51,8 @@ function readAnchors(stage: HTMLElement, tasks: Task[]): Anchor[] {
   });
 }
 
-type Props = { tasks: Task[]; say: (text: string | null) => void; act: Act; onOpen: (id: string) => void };
-export function Live({ tasks, say, act, onOpen }: Props) {
+type Props = { tasks: Task[]; said: string | null; say: (text: string | null) => void; act: Act; onOpen: (id: string) => void };
+export function Live({ tasks, said, say, act, onOpen }: Props) {
   const current = useMemo(() => pickCurrent(tasks), [tasks]);
   const shown = current.slice(0, SHOWN_AT_ONCE);
   const queued = current.slice(SHOWN_AT_ONCE);
@@ -88,6 +89,7 @@ export function Live({ tasks, say, act, onOpen }: Props) {
         </>
       )}
       <div className="dock">
+        {said && <p className="said" role="status" lang="hi" key={said}><Volume2 size={18} strokeWidth={1.5} aria-hidden="true" />{said}</p>}
         {queued.length > 0 && <p className="queue"><State status="queued" /> {queued.map(({ title }) => title).join(", ")}</p>}
         <Composer mic={mic} onTalk={talk} onGive={give} placeholder={isHome ? "Say all of it at once. Kitefall sorts it into jobs." : "Hand over something else"} hasAutoFocus={isHome} />
       </div>

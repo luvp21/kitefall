@@ -43,12 +43,28 @@ file.
 Turn on **Work on this page** to let Kitefall use the page in front of you, with your own login. Keep the panel open while it
 works. If a shortcut does nothing, set it at `chrome://extensions/shortcuts`.
 
+### Talk to it on WhatsApp
+
+1. Make a [Twilio](https://console.twilio.com) account, open the WhatsApp sandbox, and send its `join …` message from your phone.
+2. Add `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `KITEFALL_PHONE` (your number, such as `+91…`) to `.env`, then restart Kitefall.
+3. Install [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) if you
+   want pictures and voice replies. Without it you get text only.
+
+Send work as text or a voice note. Kitefall sends back results and pictures, and asks before anything final: reply *haan* or
+*nahi*. Send *status* to see how it is going, or *cancel* to stop. Don't send *stop*, which leaves Twilio's sandbox. You
+have to join the sandbox again every three days.
+
+### Files and settings
+
+Install ffmpeg to record for longer than 30 seconds. The speaker button on the board mutes the voice.
+
 Files go in `~/Kitefall`. To use another folder, set `KITEFALL_FOLDER`. Run `npm test` for the tests.
 
 ## How it uses Sarvam
 
-- **Saaras** turns voice notes into text.
-- **Sarvam 105B** splits a message into jobs.
+- **Saaras** turns voice notes, lectures and other recordings into text.
+- **Sarvam 105B** splits a message into jobs, and puts the results into words.
+- **Bulbul** says them out loud, on the laptop or as a WhatsApp voice reply.
 - **Token Factory** (`deepseekv4.1-flash-1214`) does each job, one tool call at a time.
 
 ## What keeps it safe
@@ -62,6 +78,9 @@ Files go in `~/Kitefall`. To use another folder, set `KITEFALL_FOLDER`. Run `npm
   can't leave that website or use any other tab.
 - **Your history stays here.** Tasks, their steps and the last picture of each window are kept in `~/.kitefall/history`, readable
   only by you. Delete any of them from the Tasks page.
+- **WhatsApp works for one number only.** Your laptop asks Twilio for new messages, so nobody can send it any directly. Only a
+  plain yes to the question it just asked counts as a yes.
+- **Pictures for WhatsApp** get a link nobody can guess, which stops working after five minutes. They pass through Cloudflare, and Twilio keeps a copy.
 - **The control page** only answers this laptop, and only its own page and this extension can give orders.
 
 Known limits: a page that sends data with a script instead of a form is only caught by its button's wording, and the check

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { obey } from "../../../agent/extension/tab.js";
 import { Composer } from "../shared/Composer";
 import { Mark } from "../shared/Mark";
+import { ChecksView } from "../shared/Bench";
 import { post, useAgent, useNow, useWindowPicture } from "../shared/agent";
 import { clock, timeTaken } from "../shared/format";
 import { Ask, State, StepLine } from "../shared/parts";
@@ -37,6 +38,7 @@ function Job({ task, act }: { task: Task; act: (path: string, body: unknown) => 
       {isOver(task) ? <p>{task.result?.summary || "You stopped this one."}</p> : (
         <>
           {picture && <img src={picture} alt="" />}
+          {!picture && task.bench?.checks && <ChecksView checks={task.bench.checks} isBrief />}
           <ol>{task.steps.slice(picture ? -1 : -STEPS).map((step) => <li key={step.at + step.text}><StepLine step={step} /></li>)}{task.steps.length === 0 && <li className="step">{task.status === "queued" ? "Starts when a place frees up." : "Reading the job…"}</li>}</ol>
         </>
       )}

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import type { Health, Order, Task } from "./types";
+import type { Health, Order, Settings, Task } from "./types";
 
 const RECONNECT_MS = 1500;
+const SAID_LASTS_MS = 12_000;
 const PICTURE_EVERY_MS = 700;
 const BASE = location.protocol === "chrome-extension:" ? "http://127.0.0.1:4747" : "";
 const OFFLINE = "Kitefall isn’t running on this laptop. Start it, then try again.";
@@ -20,10 +21,10 @@ export async function loadTask(id: string): Promise<Task> {
   return response.json();
 }
 
-type Listener = { panel?: string; onTasks: (tasks: Task[]) => void; onHealth?: (health: Health) => void; onOrder?: (order: Order) => void; onOnline: (isOnline: boolean) => void };
+type Listener = { panel?: string; onTasks: (tasks: Task[]) => void; onHealth?: (health: Health) => void; onSettings?: (settings: Settings) => void; onSaid?: (line: string) => void; onOrder?: (order: Order) => void; onOnline: (isOnline: boolean) => void };
 
 /** Stays connected to the agent, and connects again by itself if it was restarted. Returns a way to stop. */
-function connect({ panel, onTasks, onHealth, onOrder, onOnline }: Listener): () => void {
+function connect({ panel, onTasks, onHealth, onSettings, onSaid, onOrder, onOnline }: Listener): () => void {
   let events: EventSource | null = null;
   let timer = 0;
   let isStopped = false;
@@ -37,6 +38,8 @@ function connect({ panel, onTasks, onHealth, onOrder, onOnline }: Listener): () 
     events.addEventListener("error", () => { events?.close(); again(); });
     events.addEventListener("tasks", ({ data }) => onTasks(JSON.parse(data)));
     events.addEventListener("machine", ({ data }) => onHealth?.(JSON.parse(data)));
+    events.addEventListener("settings", ({ data }) => onSettings?.(JSON.parse(data)));
+    events.addEventListener("said", ({ data }) => onSaid?.(JSON.parse(data).line));
     events.addEventListener("order", ({ data }) => onOrder?.(JSON.parse(data)));
   }
   void open();
@@ -46,11 +49,18 @@ function connect({ panel, onTasks, onHealth, onOrder, onOnline }: Listener): () 
 export function useAgent({ panel, onOrder }: { panel?: string; onOrder?: (order: Order) => void } = {}) {
   const [tasks, setTasks] = useState<Task[] | null>(null);
   const [health, setHealth] = useState<Health | null>(null);
+  const [settings, setSettings] = useState<Settings | null>(null);
+  const [said, setSaid] = useState<string | null>(null);
   const [isOnline, setIsOnline] = useState<boolean | null>(null);
   const order = useRef(onOrder);
   order.current = onOrder;
-  useEffect(() => connect({ panel, onTasks: setTasks, onHealth: setHealth, onOnline: setIsOnline, onOrder: (given) => order.current?.(given) }), [panel]);
-  return { tasks, health, isOnline };
+  useEffect(() => connect({ panel, onTasks: setTasks, onHealth: setHealth, onSettings: setSettings, onSaid: setSaid, onOnline: setIsOnline, onOrder: (given) => order.current?.(given) }), [panel]);
+  useEffect(() => {
+    if (!said) return;
+    const timer = setTimeout(() => setSaid(null), SAID_LASTS_MS);
+    return () => clearTimeout(timer);
+  }, [said]);
+  return { tasks, health, settings, said, isOnline };
 }
 
 /** The task's Chrome window: live while it works, and the last picture once it is over. */

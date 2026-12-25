@@ -3,9 +3,9 @@ import { type FormEvent, useState } from "react";
 import type { Question, Status, Step, StepKind } from "./types";
 
 const STEP_ICONS: Record<StepKind, typeof Globe> = { search: Search, web: Globe, press: MousePointer2, type: Keyboard, command: SquareTerminal, file: FileText };
-export function StepLine({ step, isOneLine = false }: { step: Step; isOneLine?: boolean }) {
+export function StepLine({ step, isOneLine = false, hasDetail = false }: { step: Step; isOneLine?: boolean; hasDetail?: boolean }) {
   const Icon = STEP_ICONS[step.kind];
-  return <span className={isOneLine ? "step one" : "step"}><Icon size={16} strokeWidth={1.5} aria-hidden="true" /><span>{step.text}</span></span>;
+  return <span className={isOneLine ? "step one" : "step"}><Icon size={16} strokeWidth={1.5} aria-hidden="true" /><span>{step.text}{hasDetail && step.detail && <code>{step.detail}</code>}</span></span>;
 }
 
 const STATES: Record<Status, [label: string, icon: typeof Globe]> = {
@@ -28,6 +28,7 @@ export function Ask({ question, onAnswer }: { question: Question; onAnswer: (ans
   return (
     <div className="ask" role="group" aria-label="Kitefall needs you">
       <p>{question.kind === "approve" ? `${question.text}?` : question.text}</p>
+      {question.detail && <pre>{question.detail}</pre>}
       {question.kind === "question"
         ? <form onSubmit={submit}><input value={text} onChange={(event) => setText(event.target.value)} aria-label="Your answer" placeholder="Your answer" /><button className="btn yes" type="submit">Answer</button></form>
         : <div><button className="btn yes" type="button" onClick={() => onAnswer("yes")}>{question.kind === "approve" ? "Yes, go ahead" : "I’ve done it"}</button><button className="btn" type="button" onClick={() => onAnswer("no")}>{question.kind === "approve" ? "No, don’t" : "Skip it"}</button></div>}

@@ -2,16 +2,26 @@ import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promise
 import { join } from "node:path";
 import { z } from "zod";
 import { handedTab } from "./handed-tab.ts";
-import { type Task, isOver, stepKinds } from "./tasks.ts";
+import { lineMarks } from "./bench.ts";
+import { type Task, isOver, sources, stepKinds } from "./tasks.ts";
 
 const KEPT_TASKS = 500;
 const SAVE_AFTER_MS = 400;
 const OWNER_ONLY = 0o600;
 
+const savedBench = z.object({
+  change: z.object({
+    path: z.string(), isNew: z.boolean(), added: z.number(), removed: z.number(),
+    lines: z.array(z.object({ mark: z.enum(lineMarks), number: z.number().nullable(), text: z.string() })),
+  }).nullable(),
+  checks: z.object({ passed: z.number(), failed: z.number(), tests: z.array(z.object({ name: z.string(), isPassed: z.boolean() })) }).nullable(),
+  output: z.string(),
+});
 const savedTask = z.object({
-  id: z.uuid(), title: z.string(), details: z.string(), note: z.object({ id: z.uuid(), text: z.string() }), tab: handedTab.nullable(),
+  id: z.uuid(), title: z.string(), details: z.string(), note: z.object({ id: z.uuid(), text: z.string(), from: z.enum(sources).default("laptop"), isSpoken: z.boolean().default(false) }), tab: handedTab.nullable(),
   status: z.enum(["queued", "working", "waiting", "done", "failed", "stopped"]), slot: z.number().nullable(),
-  steps: z.array(z.object({ kind: z.enum(stepKinds), text: z.string(), at: z.number() })),
+  steps: z.array(z.object({ kind: z.enum(stepKinds), text: z.string(), detail: z.string().optional(), at: z.number() })),
+  bench: savedBench.nullable().default(null),
   question: z.unknown(), result: z.object({ isDone: z.boolean(), summary: z.string(), details: z.string().default(""), files: z.array(z.string()) }).nullable(),
   addedAt: z.number(), startedAt: z.number().nullable(), endedAt: z.number().nullable(),
 });

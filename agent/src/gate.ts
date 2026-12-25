@@ -26,6 +26,17 @@ export const isPrivateField = ({ type, label }: Pick<ElementFacts, "type" | "lab
 /** Catches the usual ways to delete files. The sandbox is what limits the damage to the work folder. */
 export const deletesFiles = (command: string) => DELETES.test(command);
 
+const SIMPLE_NAME = /^[\p{L}\p{N}_./-]+$/u;
+const MAX_NAMED = 3;
+/** Names what a command deletes, when that is certain. Anything cleverer than a plain rm is described in general. */
+export function describeDelete(command: string): string {
+  const removals = [...command.matchAll(/(?:^|[;&|(\n])\s*rm\s+([^;&|)\n]*)/g)].map(([, names]) => names.trim().split(/\s+/).filter((name) => !name.startsWith("-")));
+  const names = removals.flat();
+  const isCertain = names.length > 0 && names.every((name) => SIMPLE_NAME.test(name)) && !DELETES.test(command.replace(/(^|[;&|(\n])\s*rm\s+[^;&|)\n]*/g, "$1"));
+  if (!isCertain) return "Run a command that deletes files";
+  return names.length > MAX_NAMED ? `Delete ${names.length} files or folders` : `Delete ${new Intl.ListFormat("en").format(names.map((name) => name.replace(/^\/work\//, "")))}`;
+}
+
 /** Only public websites. The agent must never reach its own control page or other devices at home. */
 export function isPublicUrl(address: string, allowedLocal: readonly string[] = []): boolean {
   let url: URL;

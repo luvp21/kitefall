@@ -1,3 +1,4 @@
+import type { Bench } from "./bench.ts";
 import type { HandedTab } from "./handed-tab.ts";
 import type { Question, Reporter, Result } from "./worker.ts";
 
@@ -8,11 +9,13 @@ export const stepKinds = ["search", "web", "press", "type", "command", "file"] a
 export type StepKind = (typeof stepKinds)[number];
 
 export type Status = "queued" | "working" | "waiting" | "done" | "failed" | "stopped";
+export const sources = ["laptop", "phone"] as const;
+export type Source = (typeof sources)[number];
 /** The message a task came from. Tasks from one message share it. */
-export type Note = { id: string; text: string };
+export type Note = { id: string; text: string; from: Source; isSpoken: boolean };
 export type Task = {
   id: string; title: string; details: string; note: Note; tab: HandedTab | null; status: Status; slot: number | null;
-  steps: { kind: StepKind; text: string; at: number }[]; question: Question | null; result: Result | null; addedAt: number; startedAt: number | null; endedAt: number | null;
+  steps: { kind: StepKind; text: string; detail?: string; at: number }[]; bench: Bench | null; question: Question | null; result: Result | null; addedAt: number; startedAt: number | null; endedAt: number | null;
 };
 export type Work = (task: Task, report: Reporter, signal: AbortSignal) => Promise<Result>;
 
@@ -31,7 +34,8 @@ export function createTasks(work: Work, onChange: (tasks: readonly Task[]) => vo
   }
 
   const reporterFor = (id: string, signal: AbortSignal): Reporter => ({
-    step: (kind, text) => change(id, { steps: [...(get(id)?.steps ?? []), { kind, text, at: Date.now() }].slice(-KEPT_STEPS) }),
+    step: (kind, text, detail) => change(id, { steps: [...(get(id)?.steps ?? []), { kind, text, ...(detail ? { detail } : {}), at: Date.now() }].slice(-KEPT_STEPS) }),
+    show: (part) => change(id, { bench: { change: null, checks: null, output: "", ...get(id)?.bench, ...part } }),
     ask: (question) => new Promise((resolve, reject) => {
       const giveUp = () => { answers.delete(id); reject(signal.reason); };
       signal.addEventListener("abort", giveUp, { once: true });
@@ -75,11 +79,11 @@ export function createTasks(work: Work, onChange: (tasks: readonly Task[]) => vo
 
   return {
     list: () => tasks,
-    add(items: readonly { title: string; details: string }[], { said = "", tab = null }: { said?: string; tab?: HandedTab | null } = {}): string[] {
-      const note = { id: crypto.randomUUID(), text: said };
+    add(items: readonly { title: string; details: string }[], { said = "", tab = null, from = "laptop", isSpoken = false }: { said?: string; tab?: HandedTab | null; from?: Source; isSpoken?: boolean } = {}): string[] {
+      const note = { id: crypto.randomUUID(), text: said, from, isSpoken };
       const addedAt = Date.now();
       const added = items.map(({ title, details }): Task => ({
-        id: crypto.randomUUID(), title, details, note, tab, status: "queued", slot: null, steps: [], question: null, result: null, addedAt, startedAt: null, endedAt: null,
+        id: crypto.randomUUID(), title, details, note, tab, status: "queued", slot: null, steps: [], bench: null, question: null, result: null, addedAt, startedAt: null, endedAt: null,
       }));
       tasks = [...tasks, ...added];
       onChange(tasks);

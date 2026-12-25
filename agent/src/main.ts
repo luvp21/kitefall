@@ -5,10 +5,18 @@ import { dirname, join, sep } from "node:path";
 import { type Chrome, type Window, openChrome } from "./browser.ts";
 import { createBridge } from "./handed-tab.ts";
 import { openHistory } from "./history.ts";
+import { listen } from "./listen.ts";
+import { createPhone } from "./phone.ts";
 import { canSandbox } from "./sandbox.ts";
 import { watchMachine } from "./machine.ts";
 import { createControl } from "./server.ts";
+import { openSettings } from "./settings.ts";
+import { watchSettled } from "./settle.ts";
+import { openShare } from "./share.ts";
+import { splitTasks } from "./split.ts";
 import { type Task, createTasks, isOver } from "./tasks.ts";
+import { openLine, readAccount } from "./twilio.ts";
+import { composeLine, createSpeaker, speak } from "./voice.ts";
 import { doTask } from "./worker.ts";
 
 const SHOT_EVERY_MS = 700;
@@ -30,6 +38,9 @@ const getChrome = () => (chrome ??= openChrome({
 }).catch((cause) => { chrome = null; throw cause; }));
 
 const history = await openHistory(join(home, "history"));
+const settings = await openSettings(join(home, "settings.json"));
+const speaker = createSpeaker();
+const account = readAccount(env);
 const canRunCommands = await canSandbox(folder);
 const windows = new Map<string, Window>();
 const shots = new Map<string, Buffer>();
@@ -47,13 +58,35 @@ const tasks = createTasks(
     folder, canRunCommands, allowedLocal, report, signal, isHandedOver: task.tab !== null,
     openSurface: async () => (task.tab ? bridge.controlTab(task.tab, signal) : openWindowFor(task)),
   }).finally(() => keepLastPicture(task.id)),
-  (list) => { history.save(list); control.showTasks(list); },
+  (list) => { history.save(list); control.showTasks(list); phone?.review(list); tellIfSettled(list); },
   history.past,
 );
+const lastPicture = async (id: string) => shots.get(id) ?? history.picture(id);
+const phone = account && createPhone({
+  line: openLine(account), share: await openShare(), tasks: () => tasks, past: history.past, shot: lastPicture, listen,
+  give: async (text, isSpoken) => {
+    const jobs = await splitTasks(text);
+    if (jobs.length > 0) tasks.add(jobs, { said: text, from: "phone", isSpoken });
+    return jobs.map(({ title }) => title);
+  },
+});
+
+/** Jobs from the laptop are answered on its speakers. Voice notes from the phone are answered with one. */
+async function tellHowItWent(all: readonly Task[], news: readonly Task[]) {
+  const { from, isSpoken } = all[0].note;
+  const isForPhone = from === "phone";
+  if (isForPhone ? !phone || !isSpoken : !settings.get().isVoiceOn) return;
+  const line = await composeLine(all, news);
+  const recording = await speak(line, isForPhone ? "mp3" : "wav");
+  if (isForPhone) { await phone?.sendVoice(recording); return; }
+  await speaker.play(recording, () => { const { isVoiceOn } = settings.get(); if (isVoiceOn) control.showSaid(line); return isVoiceOn; });
+}
+const tellIfSettled = watchSettled((all, news) => void tellHowItWent(all, news).catch((cause) => console.error("It could not be said out loud:", cause)), history.past);
 const readMachine = watchMachine();
 const control = await createControl({
   port, tasks, bridge, machine: async () => ({ ...await readMachine(), canRunCommands }),
-  shot: async (id) => shots.get(id) ?? history.picture(id), showFile,
+  voice: { settings: settings.get, set: (isVoiceOn) => { if (!isVoiceOn) speaker.hush(); return settings.set({ isVoiceOn }); } },
+  shot: lastPicture, showFile,
 });
 
 async function takeShot(id: string) {
@@ -85,11 +118,14 @@ async function takeShots() {
 
 await control.start();
 void takeShots();
-console.log(`Kitefall is ready: http://127.0.0.1:${port}\nWork folder: ${folder}`);
+phone?.start();
+console.log(`Kitefall is ready: http://127.0.0.1:${port}\nWork folder: ${folder}\nWhatsApp: ${phone ? "connected to your number" : "not set up"}`);
 if (!canRunCommands) console.warn("Ubuntu is blocking the sandbox, so commands and files won't work yet. See “Allow the sandbox” in agent/README.md.");
 
 async function close() {
   control.stop();
+  phone?.stop();
+  speaker.hush();
   for (const { id } of tasks.list()) tasks.stop(id);
   await history.flush();
   await (await chrome)?.close().catch(() => { /* Chrome was closed already. */ });

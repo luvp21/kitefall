@@ -1,3 +1,4 @@
+import { Volume2, VolumeX } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Brand } from "../shared/Mark";
 import { post, useAgent } from "../shared/agent";
@@ -12,7 +13,7 @@ const NOTE_LASTS_MS = 7000;
 
 export function App() {
   const place = usePlace();
-  const { tasks, health, isOnline } = useAgent();
+  const { tasks, health, settings, said, isOnline } = useAgent();
   const [note, setNote] = useState<string | null>(null);
   const say = useCallback((text: string | null) => setNote(text), []);
   useEffect(() => {
@@ -37,10 +38,13 @@ export function App() {
       <header className="top">
         <Brand />
         <nav aria-label="Main">{link("/", "Live", isTasksPage ? waiting : 0)}{link("/tasks", "Tasks")}</nav>
-        <Machine health={health} />
+        <div className="tail">
+          <Machine health={health} />
+          {settings && <button className="round" type="button" aria-pressed={settings.isVoiceOn} onClick={() => void act("/api/voice", { isOn: !settings.isVoiceOn })} aria-label="Say results out loud" title={settings.isVoiceOn ? "Kitefall says results out loud. Press to mute" : "Muted. Press to hear results"}>{settings.isVoiceOn ? <Volume2 size={18} strokeWidth={1.5} /> : <VolumeX size={18} strokeWidth={1.5} />}</button>}
+        </div>
       </header>
       {health && !health.canRunCommands && <p className="banner">Ubuntu is blocking Kitefall’s sandbox, so it can’t run commands or write files yet. <a href="https://github.com/luvp21/bada-bhai/tree/main/agent#allow-the-sandbox" target="_blank" rel="noreferrer">See the one-time fix</a></p>}
-      {tasks && (isTasksPage ? <Tasks tasks={tasks} place={place} act={act} /> : <Live tasks={tasks} say={say} act={act} onOpen={(id) => place.set("task", id)} />)}
+      {tasks && (isTasksPage ? <Tasks tasks={tasks} place={place} act={act} /> : <Live tasks={tasks} said={said} say={say} act={act} onOpen={(id) => place.set("task", id)} />)}
       {tasks && <TaskDetail task={tasks.find(({ id }) => id === openId) ?? null} act={act} say={say} onClose={() => place.set("task", null)} />}
       <p className="toast" role="status" data-shown={Boolean(note) || isOnline === false}>{isOnline === false ? "Lost touch with Kitefall. Trying again…" : note}</p>
       <span className="sr" aria-live="polite">{tasks?.some(isActive) ? "" : "Nothing is running"}</span>
