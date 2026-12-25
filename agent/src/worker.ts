@@ -34,6 +34,8 @@ const TOOLS = [
   }),
 ];
 
+const NEEDS_SANDBOX = ["run_command", "write_file"];
+
 const instructions = () => `You are Kitefall, an agent working on the user's laptop. Finish the task yourself, one tool call at a time.
 Today is ${new Date().toLocaleDateString("en-IN", { dateStyle: "full" })}.
 - You have a Chrome window for websites and a work folder, /work, for files, code and heavy work. Use only what the task needs.
@@ -51,13 +53,15 @@ export type Reporter = {
   ask: (question: Question) => Promise<string>;
 };
 export type Result = { isDone: boolean; summary: string; details: string; files: string[] };
-type Context = { folder: string; isHandedOver: boolean; openSurface: () => Promise<Surface>; allowedLocal: readonly string[]; report: Reporter; signal: AbortSignal };
+type Context = { folder: string; canRunCommands: boolean; isHandedOver: boolean; openSurface: () => Promise<Surface>; allowedLocal: readonly string[]; report: Reporter; signal: AbortSignal };
 
 const words = (value: unknown) => (typeof value === "string" ? value : "");
 const short = (value: string, length = 70) => (value.length > length ? `${value.slice(0, length - 1)}…` : value);
 const REFUSED = "The user said NO. It was not done. Do not try it another way. Finish, or carry on with the rest.";
 
-export async function doTask(task: string, { folder, isHandedOver, openSurface, allowedLocal, report, signal }: Context): Promise<Result> {
+export async function doTask(task: string, { folder, canRunCommands, isHandedOver, openSurface, allowedLocal, report, signal }: Context): Promise<Result> {
+  // With the sandbox blocked, offering these would only waste steps on certain failures.
+  const tools = canRunCommands ? TOOLS : TOOLS.filter((tool) => !NEEDS_SANDBOX.includes(tool.function.name));
   let surface: Surface | null = null;
   const getSurface = async () => (surface ??= await openSurface());
   const isApproved = async (what: string) => (await report.ask({ kind: "approve", text: what })) === "yes";
@@ -157,7 +161,7 @@ export async function doTask(task: string, { folder, isHandedOver, openSurface, 
     let messages: Message[] = [{ role: "system", content: instructions() }, { role: "user", content: `Task: ${task}${await firstLook()}` }];
     let tokens = 0;
     for (let step = 0; step < MAX_STEPS && tokens < MAX_TOKENS; step += 1) {
-      const { move, text: said, tokens: used } = await nextMove(WORK_MODEL, messages, TOOLS, signal);
+      const { move, text: said, tokens: used } = await nextMove(WORK_MODEL, messages, tools, signal);
       tokens += used;
       signal.throwIfAborted();
       if (!move) {

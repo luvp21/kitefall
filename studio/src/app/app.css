@@ -112,3 +112,4 @@ button.title { display: block; max-width: 100%; padding: 0; border: 0; backgroun
   .tools { flex-wrap: wrap; } .tools h2 { width: 100%; }
   .now .row { grid-template-columns: minmax(0, 1fr) auto; } .now .row .step { display: none; }
 }
+dialog::backdrop { background: rgb(21 33 46 / 0.24) !important; }

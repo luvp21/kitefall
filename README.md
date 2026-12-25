@@ -20,3 +20,8 @@ cd agent && npm install && npm start
 
 Open http://127.0.0.1:4747. If the page says Ubuntu is blocking the sandbox, follow
 [Allow the sandbox](agent/README.md#allow-the-sandbox).
+
+## The website
+
+`studio/site/` holds the landing, showcase and install pages. In `studio/`, run `npm run dev:site` to work on them and
+`npm run build:site` to build them into `studio/dist/site`. The pictures and films come from a real run.

@@ -30,6 +30,7 @@ const getChrome = () => (chrome ??= openChrome({
 }).catch((cause) => { chrome = null; throw cause; }));
 
 const history = await openHistory(join(home, "history"));
+const canRunCommands = await canSandbox(folder);
 const windows = new Map<string, Window>();
 const shots = new Map<string, Buffer>();
 const bridge = createBridge((panel, order) => control.tellPanel(panel, order));
@@ -43,14 +44,13 @@ async function openWindowFor({ id, slot }: Task) {
 
 const tasks = createTasks(
   (task, report, signal) => doTask(`${task.title}\n${task.details}`, {
-    folder, allowedLocal, report, signal, isHandedOver: task.tab !== null,
+    folder, canRunCommands, allowedLocal, report, signal, isHandedOver: task.tab !== null,
     openSurface: async () => (task.tab ? bridge.controlTab(task.tab, signal) : openWindowFor(task)),
   }).finally(() => keepLastPicture(task.id)),
   (list) => { history.save(list); control.showTasks(list); },
   history.past,
 );
 const readMachine = watchMachine();
-const canRunCommands = await canSandbox(folder);
 const control = await createControl({
   port, tasks, bridge, machine: async () => ({ ...await readMachine(), canRunCommands }),
   shot: async (id) => shots.get(id) ?? history.picture(id), showFile,

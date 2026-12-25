@@ -1,7 +1,7 @@
 {
   "compilerOptions": {
     "target": "ESNext", "module": "ESNext", "moduleResolution": "Bundler", "lib": ["ESNext", "DOM", "DOM.Iterable"], "jsx": "react-jsx",
-    "strict": true, "noEmit": true, "skipLibCheck": true, "allowJs": true, "verbatimModuleSyntax": true, "types": ["vite/client", "chrome"]
+    "strict": true, "noEmit": true, "skipLibCheck": true, "allowJs": true, "verbatimModuleSyntax": true, "types": ["vite/client", "chrome", "node"]
   },
-  "include": ["src", "*.ts"]
+  "include": ["src", "site", "*.ts"]
 }

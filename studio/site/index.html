@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <!-- part:head -->
+  <title>Kitefall: say it once, and your laptop does it</title>
+  <meta name="description" content="Kitefall is an agent for Ubuntu laptops. Say everything you have put off, and it does up to four jobs at once in Chrome and your files, asking before anything final.">
+</head>
+<body>
+  <!-- part:menu -->
+  <main id="main">
+    <section class="hero" data-flight>
+      <canvas class="sky" data-sky aria-hidden="true"></canvas>
+      <canvas class="string" data-string aria-hidden="true"></canvas>
+      <button class="kite" type="button" data-kite aria-label="Let go of the kite"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.500 2.500 9.200 4.600 12.600 11.400Z" fill="#f0683d"/><path d="M21.500 2.500 19.400 14.800 12.600 11.400Z" fill="#d63f12"/><path d="M9.200 4.600 6.900 17.100 12.600 11.400Z" fill="#d63f12"/><path d="M19.400 14.800 6.900 17.100 12.600 11.400Z" fill="#a82e0b"/></svg></button>
+      <div class="container">
+        <h1><span>Let go.</span> <span>It gets done.</span></h1>
+        <p class="lead">Say everything you’ve put off. Kitefall does it on your laptop.</p>
+        <p class="actions"><a class="btn btn--primary" href="/install.html">Install on Ubuntu</a><a class="btn" href="/showcase.html">Watch it work</a></p>
+        <figure class="shot" data-slot="hero" data-kind="product"><i data-knot></i><img src="/shots/board.webp" width="2880" height="1800" alt="Kitefall’s board with four jobs at once: an internship form waiting for a yes, a laptop comparison and passport documents under way, and a train search done" fetchpriority="high"></figure>
+      </div>
+    </section>
+
+    <section class="breath container" data-switch>
+      <div class="breath__said">
+        <h2>One breath, four jobs</h2>
+        <p class="note">“Yaar kab se taal raha hoon. <a href="#film" role="tab" id="t0" aria-controls="film" aria-selected="true">Internship ka form bhar do</a>, naam Asha Verma, 2027 mein graduate, remote. <a href="#film" role="tab" id="t1" aria-controls="film" aria-selected="false" tabindex="-1">50 hazaar ke andar laptop compare karo</a>. <a href="#film" role="tab" id="t2" aria-controls="film" aria-selected="false" tabindex="-1">Passport renew ke documents dekh lo</a>. Aur <a href="#film" role="tab" id="t3" aria-controls="film" aria-selected="false" tabindex="-1">Mumbai se Goa ki sabse fast train</a> kaunsi hai.”</p>
+        <p class="hint">Pick a part of the note to see that job.</p>
+      </div>
+      <figure class="film" id="film" role="tabpanel" aria-labelledby="t0">
+        <div class="film__frame" data-slot="job" data-kind="product"><video muted loop playsinline preload="metadata" poster="/films/form.webp" src="/films/form.webm" width="1200" height="640" aria-label="The job’s own Chrome window, sped up"></video><button class="pause" type="button" data-pause>Pause</button></div>
+        <figcaption data-caption></figcaption>
+      </figure>
+    </section>
+
+    <section class="band">
+      <div class="container asks">
+        <figure class="asks__shot" data-slot="ask" data-kind="product"><img src="/shots/ask.webp" width="1320" height="696" alt="A filled form on hold, with the question: Tick I confirm the details are correct? Yes, go ahead or No, don’t" loading="lazy"></figure>
+        <div>
+          <h2>It stops where it matters</h2>
+          <p class="lead">Submitting, sending, buying and deleting all wait for your yes.</p>
+          <p>That rule is in the code, so a page can’t talk Kitefall out of it. Passwords and card numbers are yours to type.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="page-side container">
+      <div class="page-side__text">
+        <h2>Hand over the page you’re on</h2>
+        <p class="lead">A side panel in your own Chrome, with your own logins.</p>
+        <p>Turn on one page and Kitefall can use that site, and no other tab. <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>B</kbd> starts listening from anywhere.</p>
+      </div>
+      <figure class="dock" data-slot="panel" data-kind="product"><img class="dock__page" src="/shots/handed.webp" width="1280" height="800" alt="A form being filled in the user’s own tab" loading="lazy"><img class="dock__panel" src="/shots/panel.webp" width="760" height="1560" alt="The Kitefall side panel, working on that page" loading="lazy"></figure>
+    </section>
+
+    <section class="kept container">
+      <div class="split-head"><h2>Every job, kept</h2><p class="lead">What was done, how long it took, and the window as it was left.</p></div>
+      <figure class="wide" data-slot="history" data-kind="product"><img src="/shots/tasks.webp" width="2880" height="1500" alt="Kitefall’s task history, with one finished job open beside the list" loading="lazy"></figure>
+    </section>
+
+    <section class="locks container">
+      <div><h2>Kept on a short string</h2><div class="figure" data-figure="padlock"></div></div>
+      <dl>
+        <div><dt>Commands</dt><dd>Run in a sandbox that sees one folder. No internet, no home folder.</dd></div>
+        <div><dt>Chrome</dt><dd>Has its own profile, apart from your everyday one.</dd></div>
+        <div><dt>History</dt><dd>Stays on your laptop, readable only by you.</dd></div>
+        <div><dt>What leaves</dt><dd>Your voice, and the pages and files it reads, go to Sarvam to decide the next step.</dd></div>
+      </dl>
+    </section>
+
+    <section class="close">
+      <canvas class="sky" data-sky aria-hidden="true"></canvas>
+      <div class="container"><h2>What have you been putting off?</h2><p class="actions"><a class="btn btn--primary" href="/install.html">Install on Ubuntu</a></p><p class="needs">You need Ubuntu, Chrome, Node.js 24 and a Sarvam key.</p></div>
+    </section>
+  </main>
+  <!-- part:foot -->
+</body>
+</html>
