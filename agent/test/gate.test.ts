@@ -59,3 +59,12 @@ test("clears away its own files without asking, and nothing else", () => {
   for (const command of ["rm -rf /tmp/deck && ls", "cd /work && rm .scripts/deck.py", "rm /work/.scripts/deck.py"]) assert.ok(isOwnCleanup(command, own), command);
   for (const command of ["rm sales.csv", "rm -rf /tmp/x sales.csv", "rm -rf /tmp/../work", "rm -rf /tmp", "cd cart-app && rm .scripts/deck.py", "ln -s /work /tmp/x; rm -rf /tmp/x/", "rm -rf /tmp/*", "rm /tmp/a; find . -delete"]) assert.ok(!isOwnCleanup(command, own), command);
 });
+
+test("lets it clear its own things in /tmp, but only in the one form that can't mean anywhere else", () => {
+  const none = new Set<string>();
+  for (const command of ["cd /tmp && rm -rf xl_check && mkdir xl_check && cd xl_check && unzip -q /work/a.xlsx", "cd /tmp && rm -rf a b.txt", "cd /tmp && rm out.pdf; ls"]) assert.ok(isOwnCleanup(command, none), command);
+  for (const command of [
+    "(cd /tmp) && rm -rf data", "cd /tmp | rm -rf data", "cd /tmp || rm -rf data", "cd /tmp; rm -rf data", "cd /tmp & rm -rf data", "echo hi && cd /tmp && rm -rf data", "cd /tmp && rm -rf ../work", "cd /tmp && rm -rf /work/data",
+    "cd /tmp && rm -rf a/../../work", "cd /tmp && rm -rf *", "cd /tmp && rm -rf $X", "cd /tmp && rm -rf a && rm -rf /work/data", "cd /tmp && rm -rf a && cd /work && find . -delete", "cd /tmp/x && rm -rf data", "cd /tmp && rm a | rm b", "cd /tmp && rm a & rm b",
+  ]) assert.ok(!isOwnCleanup(command, none), command);
+});

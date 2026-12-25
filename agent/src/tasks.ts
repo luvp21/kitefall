@@ -5,6 +5,7 @@ import type { Plan } from "./crew/plan.ts";
 import type { HandedTab } from "./handed-tab.ts";
 import { type Language, inWords, languageOf } from "./language.ts";
 import type { Listed } from "./links.ts";
+import type { Heard } from "./ways.ts";
 import type { Question, Reporter, Result } from "./worker.ts";
 
 const MAX_AT_ONCE = 4;
@@ -29,6 +30,10 @@ export type Task = {
   after: readonly string[];
   /** Kitefall was closed in the middle of it. */
   wasCutOff: boolean;
+  /** How the user corrected it, if that could hold for later jobs too. They are asked once it is done. */
+  offer: Heard | null;
+  /** What Kitefall learned to do from it. */
+  learned: string | null;
   /** Everything the models read and wrote for it. */
   tokens: number;
   /** Pages it opened for the user, in the order to look at them. */
@@ -44,7 +49,7 @@ export type Work = (task: Task, report: Reporter, signal: AbortSignal) => Promis
 
 type Item = { title: string; details: string; putOffDays?: number; due?: string | null; /** Its number in the message, and the numbers of the jobs it needs. */ key?: number; needs?: readonly number[]; after?: readonly string[] };
 type From = { said?: string; tab?: HandedTab | null; from?: Source; isSpoken?: boolean; isRoutine?: boolean; language?: Language };
-const FRESH = { status: "queued", slot: null, steps: [], bench: null, plan: null, helpers: null, check: null, after: [], wasCutOff: false, tokens: 0, list: null, stepDoneAt: null, question: null, result: null, startedAt: null, endedAt: null } satisfies Partial<Task>;
+const FRESH = { status: "queued", slot: null, steps: [], bench: null, plan: null, helpers: null, check: null, after: [], wasCutOff: false, offer: null, learned: null, tokens: 0, list: null, stepDoneAt: null, question: null, result: null, startedAt: null, endedAt: null } satisfies Partial<Task>;
 
 export const isOver = ({ status }: Pick<Task, "status">) => status === "done" || status === "failed" || status === "stopped";
 
@@ -162,6 +167,14 @@ export function createTasks(work: Work, onChange: (tasks: readonly Task[]) => vo
       reporterFor(id, new AbortController().signal).step("you", `You said: ${said.length > 90 ? `${said.slice(0, 89)}…` : said}`);
       return true;
     },
+    offer(id: string, offer: Heard) { if (get(id)) change(id, { offer }); },
+    /** Takes the offer off the job, for whoever keeps it or drops it. */
+    takeOffer(id: string): Heard | null {
+      const offer = get(id)?.offer ?? null;
+      if (offer) change(id, { offer: null });
+      return offer;
+    },
+    noteLearned(id: string, learned: string) { if (get(id)) change(id, { learned }); },
     /** Picks up a job that was cut off, with everything it had done so far. */
     carryOn(id: string): boolean {
       const task = get(id);

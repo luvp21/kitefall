@@ -1,6 +1,6 @@
-import { Check as Tick, LoaderCircle, Minus, X } from "lucide-react";
+import { Check as Tick, GraduationCap, LoaderCircle, Minus, X } from "lucide-react";
 import { clock } from "./format";
-import type { Check, Helper, Plan } from "./types";
+import type { Check, Helper, Plan, Task } from "./types";
 
 const FACTS_SHOWN = 2;
 const siteOf = (url: string) => (URL.canParse(url) ? new URL(url).hostname.replace(/^www\./, "") : "");
@@ -81,4 +81,21 @@ export function CheckedLine({ check }: { check: Check | null }) {
   const isAllRight = right === check.points.length;
   const Sign = isAllRight ? Tick : X;
   return <p className="checked num" data-good={isAllRight}><Sign size={16} strokeWidth={2} aria-hidden="true" />{isAllRight ? `Checked by a second agent, ${right} of ${right} right` : `Checked by a second agent, ${check.points.length - right} of ${check.points.length} still not right`}</p>;
+}
+
+/** What this job taught Kitefall: a correction to keep as a habit, if the user wants that, and how such a job is done. */
+export function Learned({ task: { id, status, offer, learned }, act }: { task: Task; act: (path: string, body: unknown) => unknown }) {
+  if (status !== "done" || (!offer && !learned)) return null;
+  const settle = (isKept: boolean) => void act("/api/way", { id, isKept });
+  return (
+    <>
+      {learned && <p className="checked learned"><GraduationCap size={16} strokeWidth={1.75} aria-hidden="true" />Learned how to do this kind of job</p>}
+      {offer && (
+        <div className="habit" role="group" aria-label="Keep this as a habit?">
+          <p>Should I always do this? <b>{offer.text}</b></p>
+          <div><button className="btn yes" type="button" onClick={() => settle(true)}>Always</button><button className="btn" type="button" onClick={() => settle(false)}>Only this time</button></div>
+        </div>
+      )}
+    </>
+  );
 }

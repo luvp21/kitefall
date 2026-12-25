@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Cut } from "../../../agent/src/sky";
-import type { Detail, Given, Health, Later, Lift, Order, Ring, Settings, Tandem, Task } from "./types";
+import type { Detail, Given, Health, Later, Learned, Lift, Order, Ring, Settings, Tandem, Task } from "./types";
 
 const RECONNECT_MS = 1500;
 const SAID_LASTS_MS = 12_000;
@@ -17,9 +17,9 @@ export async function post<T>(path: string, body: unknown, type = "application/j
   return data as T;
 }
 /** What to tell the user after handing something over, or null if the board already shows it. */
-export function noteAfter(text: string, { added, later, passedOn, isLift }: Given): string | null {
+export function noteAfter(text: string, { added, later, passedOn, noted, isLift }: Given): string | null {
   if (isLift) return null;
-  const notes = [passedOn.length > 0 && `Passed on to: ${passedOn.join(", ")}`, later.length > 0 && `Saved for later: ${later.join(", ")}`].filter(Boolean);
+  const notes = [noted.length > 0 && `From now on: ${noted.join(", ")}`, passedOn.length > 0 && `Passed on to: ${passedOn.join(", ")}`, later.length > 0 && `Saved for later: ${later.join(", ")}`].filter(Boolean);
   if (notes.length > 0) return notes.join(". ");
   return added > 0 ? null : `No job in “${text}”. Say what you want done.`;
 }
@@ -33,6 +33,12 @@ export async function loadTask(id: string): Promise<Task> {
 export async function loadDetails(): Promise<Detail[]> {
   const response = await fetch(`${BASE}/api/details`);
   if (!response.ok) throw new Error("Your details could not be loaded.");
+  return response.json();
+}
+
+export async function loadLearned(): Promise<Learned> {
+  const response = await fetch(`${BASE}/api/learned`);
+  if (!response.ok) throw new Error("What Kitefall learned could not be loaded.");
   return response.json();
 }
 

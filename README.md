@@ -7,6 +7,9 @@ each evening until it is done. It speaks English, and answers in Hinglish, Tamil
 Bigger jobs get a crew: helpers look things up side by side, one agent does the work, and another one checks the result against
 what you asked before you see it. [How it works, and where the ideas come from](docs/crew.md).
 
+It learns as you go. Say "from now on, keep notices to 5 lines" once and it sticks. When a job with your own files passes its check, the
+method is kept for next time. You can see and remove everything it learned.
+
 Can't get going? Work on it together for 25 minutes: Kitefall does the boring jobs, cuts yours into tiny moves, and saves every
 question for the break.
 

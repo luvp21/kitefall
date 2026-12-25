@@ -1,7 +1,7 @@
 import { AppWindow, Square } from "lucide-react";
 import { useNow, useWindowPicture } from "../shared/agent";
 import { Bench, hasBench } from "../shared/Bench";
-import { CheckList, CheckedLine, Helpers, PlanLine } from "../shared/Crew";
+import { CheckList, CheckedLine, Helpers, Learned, PlanLine } from "../shared/Crew";
 import { Order } from "../shared/Order";
 import { YourStep } from "../shared/YourStep";
 import { clock, dueIn, putOff, timeTaken } from "../shared/format";
@@ -51,7 +51,7 @@ export function TaskWindow({ task, act, onOpen, isStarted, isHeld, waitsFor }: {
           : <ol className="lines">{steps.slice(output ? -LINES_WITH_OUTPUT : -LINES).map((line) => <li key={line.at + line.text}><StepLine step={line} /></li>)}{task.steps.length === 0 && <li className="quiet">{isOver(task) ? "Stopped before the first step" : task.status === "queued" ? (waitsFor ? `Waits for “${waitsFor}”` : "Starts when a place frees up") : "Reading the job…"}</li>}{output && <li><pre className="peek">{output}</pre></li>}</ol>}
         {task.question && !isHeld && <Ask key={task.question.text} question={task.question} onAnswer={(answer) => void act("/api/answer", { id: task.id, answer })} />}
       </div>
-      {(isOver(task) || picture || isOnBench || isThinking) && <footer>{isOver(task) ? <>{task.status === "done" && task.putOffDays > 0 && <h3>Put off {putOff(task.putOffDays)}. {step && hasOpenStep(task) ? `Down to ${step.minutes} ${step.minutes === 1 ? "minute" : "minutes"}.` : <>Done in <span className="num">{time}</span>.</>}</h3>}<p>{task.result?.summary || (task.wasCutOff ? "Kitefall was closed in the middle of this one." : "You stopped this one.")}</p><CheckedLine check={task.check} />{task.list && <button className="btn tabs" type="button" onClick={() => void act("/api/open-list", { id: task.id })}><AppWindow size={16} strokeWidth={1.75} aria-hidden="true" />{task.list.length === 1 ? "Open it" : `Open all ${task.list.length} as tabs`}</button>}<YourStep task={task} onTick={(isDone) => void act("/api/step", { id: task.id, isDone })} onStart={isStarted ? undefined : () => void act("/api/lift", { order: "start", id: task.id })} /></> : isThinking ? <span className="step thinking">Thinking it through…</span> : lastStep ? <StepLine step={lastStep} isOneLine /> : <span className="step">Getting started</span>}</footer>}
+      {(isOver(task) || picture || isOnBench || isThinking) && <footer>{isOver(task) ? <>{task.status === "done" && task.putOffDays > 0 && <h3>Put off {putOff(task.putOffDays)}. {step && hasOpenStep(task) ? `Down to ${step.minutes} ${step.minutes === 1 ? "minute" : "minutes"}.` : <>Done in <span className="num">{time}</span>.</>}</h3>}<p>{task.result?.summary || (task.wasCutOff ? "Kitefall was closed in the middle of this one." : "You stopped this one.")}</p><CheckedLine check={task.check} /><Learned task={task} act={act} />{task.list && <button className="btn tabs" type="button" onClick={() => void act("/api/open-list", { id: task.id })}><AppWindow size={16} strokeWidth={1.75} aria-hidden="true" />{task.list.length === 1 ? "Open it" : `Open all ${task.list.length} as tabs`}</button>}<YourStep task={task} onTick={(isDone) => void act("/api/step", { id: task.id, isDone })} onStart={isStarted ? undefined : () => void act("/api/lift", { order: "start", id: task.id })} /></> : isThinking ? <span className="step thinking">Thinking it through…</span> : lastStep ? <StepLine step={lastStep} isOneLine /> : <span className="step">Getting started</span>}</footer>}
     </article>
   );
 }

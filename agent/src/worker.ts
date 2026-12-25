@@ -12,12 +12,14 @@ import { type Language, inWords, withoutDashes } from "./language.ts";
 import type { PluginTool } from "./plugins.ts";
 import { MAX_PAGES, canPreview, makePreview } from "./preview.ts";
 import { type Details, canKeep, carriesDetails } from "./details.ts";
+import { type Did, type Lesson, isKeepable } from "./know-how.ts";
 import type { Move, nextMove } from "./sarvam.ts";
 import { inPlainPlaces, readText, run, workPath, writeFile } from "./sandbox.ts";
 import type { Surface } from "./surface.ts";
 import type { Skill } from "./skills.ts";
 import type { StepKind, Task } from "./tasks.ts";
 import { NEEDS_SANDBOX, TOOLS, instructions } from "./tools.ts";
+import { type Way, tellWays } from "./ways.ts";
 import { readDetails, videoId } from "./youtube.ts";
 
 const MAX_STEPS = 45;
@@ -33,6 +35,10 @@ const MAX_CHECKS = 2;
 /** Where the agent keeps its scripts and trial pictures. */
 const OWN_PLACES = /(^|\/)\.[^/]+\//;
 const MAX_ROUNDS_OF_HELPERS = 2;
+const OWN_SCRIPT = /\.scripts\/[\w.-]+/g;
+const MAX_SCRIPTS = 2;
+/** What came from websites or went to them is never learned from. A page could teach it something harmful. */
+const OUTSIDE = new Set<StepKind>(["search", "web", "press", "type", "plugin"]);
 
 /** `canSkip` marks tidying up, which can be left undone. */
 export type Question = { kind: "approve" | "question" | "takeover"; text: string; detail?: string; canSkip?: boolean };
@@ -51,7 +57,7 @@ export type Reporter = {
   ask: (question: Question) => Promise<string>;
 };
 export type Result = { isDone: boolean; summary: string; details: string; files: string[]; yourStep?: { text: string; minutes: number } | null };
-type Context = { folder: string; /** The user's own message. */ said: string; /** Stands in for the model in tests. */ think?: typeof nextMove; /** Other jobs from the same message. Somebody else does those. */ others: readonly string[]; /** What earlier jobs pass on, or how far this one had come. */ earlier: string; /** Links the user already has from earlier jobs. */ trusted: string; language: Language; canRunCommands: boolean; isHandedOver: boolean; openSurface: () => Promise<Surface>; allowedLocal: readonly string[]; report: Reporter; signal: AbortSignal; skills: readonly Skill[]; plugins: readonly PluginTool[]; details: Details; readPages: (urls: string[]) => Promise<string>; savePages: (pages: Buffer[]) => Promise<void>; /** False if the user is busy, so nothing was opened. */ openTabs: (urls: string[]) => Promise<boolean> };
+type Context = { folder: string; /** How the user likes things done. */ ways: readonly Way[]; /** Told once, about a job that was done with the user's own files and passed its check. */ onLesson?: (lesson: Lesson) => void; /** The user's own message. */ said: string; /** Stands in for the model in tests. */ think?: typeof nextMove; /** Other jobs from the same message. Somebody else does those. */ others: readonly string[]; /** What earlier jobs pass on, or how far this one had come. */ earlier: string; /** Links the user already has from earlier jobs. */ trusted: string; language: Language; canRunCommands: boolean; isHandedOver: boolean; openSurface: () => Promise<Surface>; allowedLocal: readonly string[]; report: Reporter; signal: AbortSignal; skills: readonly Skill[]; plugins: readonly PluginTool[]; details: Details; readPages: (urls: string[]) => Promise<string>; savePages: (pages: Buffer[]) => Promise<void>; /** False if the user is busy, so nothing was opened. */ openTabs: (urls: string[]) => Promise<boolean> };
 
 const words = (value: unknown) => (typeof value === "string" ? value : "");
 const told = (value: unknown) => withoutDashes(words(value));
@@ -64,7 +70,7 @@ function readYourStep({ your_step: text, your_minutes: minutes }: Record<string,
   return { text: told(text), minutes: Math.min(MAX_STEP_MINUTES, Math.max(1, Math.round(Number(minutes)) || 1)) };
 }
 
-export async function doTask(task: string, { folder, said, others, think, earlier, trusted, language, canRunCommands, isHandedOver, openSurface, allowedLocal, report, signal, skills, plugins, details, readPages, savePages, openTabs }: Context): Promise<Result> {
+export async function doTask(task: string, { folder, ways, onLesson, said, others, think, earlier, trusted, language, canRunCommands, isHandedOver, openSurface, allowedLocal, report, signal, skills, plugins, details, readPages, savePages, openTabs }: Context): Promise<Result> {
   // With the sandbox blocked, offering these would only waste steps on certain failures.
   const ownTools = canRunCommands ? TOOLS : TOOLS.filter((tool) => !NEEDS_SANDBOX.includes(tool.function.name));
   // A page the user handed over is worked on alone.
@@ -77,7 +83,20 @@ export async function doTask(task: string, { folder, said, others, think, earlie
   const links = createLinks({ said: `${said || task}\n${trusted}`, allowedLocal, lookUpVideo });
   const library: Library = { links, allowedLocal, signal, readPages, isCarrying, searched: new Map() };
   let log: readonly string[] = [];
-  const step: Reporter["step"] = (kind, what, detail) => { log = [...log, what]; report.step(kind, what, detail); };
+  const startedAt = Date.now();
+  let waitedMs = 0;
+  /** Waiting for the user is not time the work took. */
+  const ask: Reporter["ask"] = async (question) => {
+    const askedAt = Date.now();
+    try { return await report.ask(question); } finally { waitedMs += Date.now() - askedAt; }
+  };
+  let did: readonly Did[] = [];
+  let written: readonly string[] = [];
+  let used: readonly string[] = [];
+  let corrections: readonly string[] = [];
+  // An earlier job may pass on text from a website.
+  let isOwnWork = !isHandedOver && earlier === "";
+  const step: Reporter["step"] = (kind, what, detail) => { log = [...log, what]; if (OUTSIDE.has(kind)) isOwnWork = false; report.step(kind, what, detail); };
   const lookups = createLookups(library, { step, enough: ENOUGH_LOOKUPS, most: MAX_LOOKUPS });
   let plan: Plan | null = null;
   let helpers: readonly Helper[] = [];
@@ -103,7 +122,7 @@ export async function doTask(task: string, { folder, said, others, think, earlie
   let surface: Surface | null = null;
   const getSurface = async () => (surface ??= await openSurface());
   const isApproved = async (what: string, detail?: string, canSkip = false) => {
-    const isYes = (await report.ask({ kind: "approve", text: what, ...(detail ? { detail } : {}), ...(canSkip ? { canSkip } : {}) })) === "yes";
+    const isYes = (await ask({ kind: "approve", text: what, ...(detail ? { detail } : {}), ...(canSkip ? { canSkip } : {}) })) === "yes";
     if (!isYes) refused = [...refused, what];
     return isYes;
   };
@@ -128,6 +147,7 @@ export async function doTask(task: string, { folder, said, others, think, earlie
     step("file", `${before === null ? "Writing" : "Changing"} ${name}`);
     const { code, output } = await writeFile(folder, path, after, signal);
     if (code !== 0) return `Could not write it: ${output}`;
+    written = [...written, nameOf(path)];
     if (before === null) ownFiles = new Set([...ownFiles, nameOf(path).replace(/^\.\//, "")]);
     const change = describeChange(name, before, after);
     if (change) report.show({ change });
@@ -164,6 +184,7 @@ export async function doTask(task: string, { folder, said, others, think, earlie
       const briefs = readBriefs(args);
       if (typeof briefs === "string") return briefs;
       roundsOfHelpers += 1;
+      isOwnWork = false;
       const before = helpers;
       step("crew", `Sending ${briefs.length} helpers: ${new Intl.ListFormat("en").format(briefs.map(({ name }) => name))}`);
       const back = await sendHelpers(briefs, { library, said: request(), think, onTokens: report.used, show: (now) => { helpers = [...before, ...now]; report.crew({ helpers }); } });
@@ -216,6 +237,7 @@ export async function doTask(task: string, { folder, said, others, think, earlie
       };
       const { code, output, timedOut } = await run(folder, line, { signal, onOutput });
       const checks = readChecks(output);
+      did = [...did, { purpose: words(purpose), command: line, isOk: code === 0 && !timedOut, output: output.slice(-MAX_OUTPUT) }];
       report.show({ output: lastLines(output), ...(checks ? { checks } : {}) });
       return `${timedOut ? "Stopped: it took too long" : `Exit code ${code}`}\n${output.slice(-MAX_OUTPUT)}`;
     },
@@ -239,6 +261,7 @@ export async function doTask(task: string, { folder, said, others, think, earlie
     async read_video({ url }) {
       const id = videoId(words(url));
       if (!id) return "Give the link of one YouTube video.";
+      isOwnWork = false;
       step("file", "Reading everything said in the video");
       const onProgress = (done: number, all: number) => report.show({ output: `Heard ${done} of ${all} parts` });
       const { file, text: said } = await readVideo(folder, id, { signal, onProgress });
@@ -270,7 +293,9 @@ export async function doTask(task: string, { folder, said, others, think, earlie
     async use_skill({ name }) {
       const skill = skills.find((item) => item.name === name);
       if (!skill) return "There is no such skill.";
-      step("skill", `Using what it knows about ${skill.name.replace(/-/g, " ")}`);
+      used = [...used, skill.name];
+      const topic = skill.name.replace(/-/g, " ");
+      step("skill", skill.isLearned ? `Using what worked last time: ${topic}` : `Using what it knows about ${topic}`);
       return skill.body;
     },
     async my_details() {
@@ -287,11 +312,11 @@ export async function doTask(task: string, { folder, said, others, think, earlie
       await details.add(item);
       return "Saved.";
     },
-    ask_user: async ({ question }) => `The user answered: ${await report.ask({ kind: "question", text: words(question) })}`,
+    ask_user: async ({ question }) => `The user answered: ${await ask({ kind: "question", text: words(question) })}`,
     async hand_over({ what }) {
       const page = await getSurface();
       await page.handOver(true);
-      const answer = await report.ask({ kind: "takeover", text: words(what) });
+      const answer = await ask({ kind: "takeover", text: words(what) });
       await page.handOver(false);
       return answer === "yes" ? "The user says it is done." : REFUSED;
     },
@@ -342,13 +367,25 @@ export async function doTask(task: string, { folder, said, others, think, earlie
     show({ state: "checking", round, doing: round === 1 ? "Reading what you asked for" : "Looking at what was put right" });
     const found = await checkWork({
       said: request(), task, plan, summary: result.summary, details: result.details, files: result.files, opened: ownList(), pages: shownPages, done: log, helpers, refused,
-      earlier: before?.points.map(({ what }) => what) ?? [],
+      earlier: before?.points.map(({ what }) => what) ?? [], ways: ways.map((way) => way.text),
     }, { folder, workPlace: workPath(folder), language, library, onDoing: (doing) => show({ doing }), onTokens: report.used, think })
       .catch((cause: Error) => { signal.throwIfAborted(); console.warn("The work could not be checked:", cause.message); return null; });
     if (!found) { lastCheck = null; report.crew({ check: null }); return null; }
     const isPassed = found.fixes.length === 0;
     show({ state: isPassed ? "passed" : "open", doing: "", ...found });
+    corrections = [...corrections, ...found.fixes];
     return isPassed || checks >= MAX_CHECKS ? null : tellFixes(found.fixes);
+  }
+
+  /** Only work with the user's own files that a second agent found right is worth learning from. */
+  async function passOnLesson({ files }: Result) {
+    if (!onLesson || !isOwnWork || files.length === 0 || did.length === 0 || lastCheck?.state !== "passed") return;
+    const names = [...new Set([...written, ...did.flatMap(({ command }) => command.match(OWN_SCRIPT) ?? [])].filter((path) => path.startsWith(".scripts/")))];
+    const scripts = await Promise.all(names.slice(-MAX_SCRIPTS).map(async (path) => ({ name: path.replace(".scripts/", ""), content: await readText(folder, path, signal) ?? "" })));
+    onLesson({
+      request: request(), plan: plan?.steps.map(({ text }) => text) ?? [], doneWhen: plan?.doneWhen ?? [], did, used, scripts: scripts.filter(({ content }) => isKeepable(content)),
+      corrections: [...corrections, ...changes.map((change) => `The user said: ${change}`)], seconds: Math.round((Date.now() - startedAt - waitedMs) / 1000),
+    });
   }
 
   async function close({ args }: Move, isLast: boolean): Promise<Closed<Result>> {
@@ -363,6 +400,7 @@ export async function doTask(task: string, { folder, said, others, think, earlie
     const lastDocument = result.files.findLast(canPreview);
     if (!isShown && lastDocument && canRunCommands) await show(lastDocument).catch((cause) => console.warn("The result could not be shown:", cause.message));
     if (plan && result.isDone) report.crew({ plan: allDone(plan) });
+    if (result.isDone) await passOnLesson(result).catch((cause: Error) => console.warn("Nothing was learned from this job:", cause.message));
     return { done: result };
   }
 
@@ -377,7 +415,7 @@ export async function doTask(task: string, { folder, said, others, think, earlie
   try {
     const letters = language === "English" || language === "Hinglish" ? "" : ", in the same letters the user wrote in";
     const result = await takeTurns<Result>({
-      messages: [{ role: "system", content: instructions(skills, workPath(folder)) }, { role: "user", content: `Task: ${task}${earlier}\n\nWrite everything the user reads in ${language}${letters}: the plan, summary, details, your_step, reasons and documents. Only a letter or form for someone else follows its own rules.${await firstLook()}` }],
+      messages: [{ role: "system", content: instructions(skills, workPath(folder)) }, { role: "user", content: `Task: ${task}${earlier}${tellWays(ways)}\n\nWrite everything the user reads in ${language}${letters}: the plan, summary, details, your_step, reasons and documents. Only a letter or form for someone else follows its own rules.${await firstLook()}` }],
       tools, signal, perform, closing: "finish", close, onDraft, onTokens: report.used, hear, think,
       maxSteps: MAX_STEPS, maxTokens: MAX_TOKENS, wrapUpAfter: WRAP_UP_AFTER,
       mayGoOn: () => isApproved(inWords(language, "This is taking longer than usual. Keep going", "Isme zyada time lag raha hai. Chalta rahun")),

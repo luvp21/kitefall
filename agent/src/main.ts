@@ -1,15 +1,18 @@
 import { spawn } from "node:child_process";
-import { mkdir, realpath } from "node:fs/promises";
+import { mkdir, readdir, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, sep } from "node:path";
 import { type Chrome, type Window, openChrome } from "./browser.ts";
 import { createCheckIn, needsUser, openSteps } from "./checkin.ts";
 import { openDetails } from "./details.ts";
+import { openKnowHow } from "./know-how.ts";
+import { createLearning } from "./learning.ts";
+import { isOnlyWays, openWays } from "./ways.ts";
 import { createBridge } from "./handed-tab.ts";
 import { keepGoing } from "./focus.ts";
 import { openHistory } from "./history.ts";
 import { listen } from "./listen.ts";
-import { HOME as home } from "./paths.ts";
+import { BUILT_IN_SKILLS, HOME as home, OWN_SKILLS } from "./paths.ts";
 import { type Language, inWords, languageOf } from "./language.ts";
 import { createPhone } from "./phone.ts";
 import { canSandbox } from "./sandbox.ts";
@@ -66,9 +69,12 @@ const getChrome = () => (chrome ??= openChrome({
 const history = await openHistory(join(home, "history"));
 const settings = await openSettings(join(home, "settings.json"));
 const details = await openDetails(join(home, "details.json"));
+const ways = await openWays(join(home, "ways.json"));
+const knowHow = openKnowHow(OWN_SKILLS, { taken: await readdir(BUILT_IN_SKILLS) });
+const learning = createLearning({ ways, knowHow, tasks: () => tasks });
 const speaker = createSpeaker();
 const account = readAccount(env);
-const [plugins, skills] = await Promise.all([openPlugins(join(home, "plugins.json")), loadSkills()]);
+const plugins = await openPlugins(join(home, "plugins.json"));
 const canRunCommands = await canSandbox(folder);
 const windows = new Map<string, Window>();
 const shots = new Map<string, Buffer>();
@@ -88,11 +94,12 @@ async function openWindowFor({ id, slot }: Task) {
 const earlierOf = ({ after }: Task) => after.flatMap((id) => tasks.list().find((task) => task.id === id) ?? []);
 
 const tasks = createTasks(
-  (task, report, signal) => doTask(`${task.title}\n${task.details}`, {
+  // Skills are read for every job, as the last one may have added one.
+  async (task, report, signal) => doTask(`${task.title}\n${task.details}`, {
     folder, said: task.note.text, language: task.note.language, canRunCommands,
     others: tasks.list().filter(({ id, note }) => note.id === task.note.id && id !== task.id).map(({ title }) => title),
     earlier: tellEarlier(earlierOf(task)) + tellProgress(task), trusted: earlierOf(task).flatMap(({ list }) => (list ?? []).map(({ url }) => url)).join(" "),
-    allowedLocal, report: keepGoing(report, tandem.isHolding), signal, skills, details, isHandedOver: task.tab !== null,
+    allowedLocal, report: keepGoing(report, tandem.isHolding), signal, skills: await loadSkills(), ways: ways.list(), onLesson: (lesson) => learning.learn(task.id, lesson), details, isHandedOver: task.tab !== null,
     // A page the user handed over is worked on alone, so its text can never reach their other accounts.
     plugins: task.tab ? [] : plugins.tools,
     readPages: async (urls) => (await getChrome()).readPages(urls), savePages: (pages) => history.savePages(task.id, pages),
@@ -109,9 +116,20 @@ const clockWords = new Intl.DateTimeFormat("en-IN", { weekday: "short", hour: "n
 async function give(text: string, isSpoken: boolean, from: Source): Promise<Given> {
   const stuck = from === "laptop" ? readStuck(text) : null;
   if (stuck) { startLift(null, stuck.goal, languageOf(text)); return { now: [], later: [], isLift: true }; }
-  const { now, later, passedOn, language } = await sortOut(text, from);
-  if (now.length > 0) tasks.add(now, { said: text, from, isSpoken, language });
-  return { now: now.map(({ title }) => title), later, passedOn };
+  const { now, later, passedOn, noted, heard, language } = await sortOut(text, from);
+  if (now.length > 0) {
+    const ids = tasks.add(now, { said: text, from, isSpoken, language });
+    // Only "make it shorter" corrects something. A wish in new work is just part of that work.
+    learning.offer(heard, ids[now.findIndex(({ after }) => after.length > 0)]);
+  }
+  return { now: now.map(({ title }) => title), later, passedOn, noted };
+}
+
+/** Something said straight to one job. */
+function tellTask(id: string, text: string): boolean {
+  const isHeard = tasks.tell(id, text);
+  if (isHeard) void learning.hearAbout(id, tasks.list().find((task) => task.id === id)?.title ?? "", text);
+  return isHeard;
 }
 
 /** The jobs a new message could be about: what is going on, and what was finished not long ago. */
@@ -120,19 +138,26 @@ const recentJobs = () => tasks.list().filter((task) => !isOver(task) || (task.st
 /** Finds the jobs in a message, and keeps the ones for another time. What changes a job that is going on is passed on to it. */
 async function sortOut(text: string, from: Source) {
   const recent = recentJobs();
-  const { language, jobs: found } = await splitTasks(text, recent.map((task): Earlier => ({ title: task.title, isGoingOn: !isOver(task), summary: task.result?.summary ?? "" })));
-  const passedOn = found.flatMap(({ about, isChange, details }) => (about !== null && isChange && tasks.tell(recent[about].id, details) ? [recent[about].title] : []));
+  const [{ language, jobs }, heard] = await Promise.all([
+    splitTasks(text, recent.map((task): Earlier => ({ title: task.title, isGoingOn: !isOver(task), summary: task.result?.summary ?? "" }))), learning.hear(text, recent.map(({ title }) => title)),
+  ]);
+  const noted = await learning.keepStanding(heard);
+  // "From now on keep it to one page" still changes what is going on, but it is no new job.
+  const found = isOnlyWays(text, heard) ? jobs.filter(({ isChange }) => isChange) : jobs;
+  const told = found.flatMap(({ about, isChange, details }) => (about !== null && isChange && tasks.tell(recent[about].id, found.length === 1 ? text : details) ? [recent[about]] : []));
+  learning.offer(heard, told[0]?.id);
+  const passedOn = told.map(({ title }) => title);
   const fresh = found.filter(({ about, isChange }) => about === null || !isChange || isOver(tasks.list().find(({ id }) => id === recent[about].id) ?? recent[about]));
   const { own, handed } = keepOwn(text, fresh.map(({ about, ...job }) => ({ ...job, after: about === null ? [] : [recent[about].id] })));
-  const jobs = handed.map((job) => ({ ...job, time: readGivenWhen(job) }));
-  const now = jobs.filter(({ time }) => !time);
-  for (const { title, details, time, reminder } of jobs) if (time) routines.add({ title, details, said: text, from, reminder, language, ...time });
-  const later = jobs.flatMap(({ title, time }) => {
+  const timed = handed.map((job) => ({ ...job, time: readGivenWhen(job) }));
+  const now = timed.filter(({ time }) => !time);
+  for (const { title, details, time, reminder } of timed) if (time) routines.add({ title, details, said: text, from, reminder, language, ...time });
+  const later = timed.flatMap(({ title, time }) => {
     if (!time) return [];
     const next = routines.list().find((item) => item.title === title && item.when === time.when)?.next;
     return [`${title} (${next ? clockWords.format(next) : "later"}${time.isOnce ? "" : ", repeats"})`];
   });
-  return { own: own.map((job) => ({ ...job, time: null })), now, later, passedOn, language };
+  return { own: own.map((job) => ({ ...job, time: null })), now, later, passedOn, noted, heard, language };
 }
 
 const lastPicture = async (id: string) => shots.get(id) ?? history.picture(id);
@@ -200,15 +225,15 @@ const tandem = createTandem({
 });
 /** One message with the whole pile: Kitefall takes what is boring, and the user gets one job to start on. */
 async function startTandem(text: string, minutes: number): Promise<Given> {
-  const { own, now, later, passedOn, language } = await sortOut(text, "laptop");
+  const { own, now, later, passedOn, noted, language } = await sortOut(text, "laptop");
   const { yours, ours } = shareOut({ own, handed: now });
-  if (yours.length + ours.length === 0) return { now: [], later, passedOn };
+  if (yours.length + ours.length === 0) return { now: [], later, passedOn, noted };
   // They start on the first one. The others wait on their list.
   const [first] = yours.map((job) => ({ taskId: tasks.leave(job), title: job.title }));
   tandem.start(minutes, first ?? null, language);
   if (ours.length > 0) tasks.add(ours, { said: text, language });
   if (first) startLift(first.taskId);
-  return { now: [...yours, ...ours].map(({ title }) => title), later, passedOn };
+  return { now: [...yours, ...ours].map(({ title }) => title), later, passedOn, noted };
 }
 /** Another round, with whatever is still left for the user. */
 function goAgain() {
@@ -311,7 +336,8 @@ const readMachine = watchMachine();
 const control = await createControl({
   give: (text, isSpoken) => give(text, isSpoken, "laptop"), later: { list: routines.list, remove: (id) => { routines.remove(id); ringer.drop(id); } }, page: history.page,
   port, tasks, bridge, machine: async () => ({ ...await readMachine(), canRunCommands, system: SYSTEM }),
-  mine: details,
+  mine: details, tell: tellTask,
+  learned: { list: async () => ({ ways: ways.list(), knowHow: await knowHow.list() }), settle: learning.settle, forgetWay: ways.forget, forgetKnowHow: knowHow.forget },
   ring: {
     get: ringer.get, answer: (heard) => answerRing(heard, false),
     async saveNumber(text) {
@@ -378,7 +404,7 @@ void takeShots();
 phone?.start();
 routines.start();
 for (const task of tasks.list()) if (task.wasCutOff && canCarryOn(task) && Date.now() - (task.endedAt ?? 0) < CARRIES_ON_WITHIN_MS) tasks.carryOn(task.id);
-console.log(`Kitefall is ready: http://127.0.0.1:${port}\nWork folder: ${folder}\nWhatsApp: ${phone ? "connected to your number" : "not set up"}\nSkills: ${skills.map(({ name }) => name).join(", ") || "none"}\nPlugins: ${plugins.names.join(", ") || "none"}`);
+console.log(`Kitefall is ready: http://127.0.0.1:${port}\nWork folder: ${folder}\nWhatsApp: ${phone ? "connected to your number" : "not set up"}\nSkills: ${(await loadSkills()).map(({ name }) => name).join(", ") || "none"}\nPlugins: ${plugins.names.join(", ") || "none"}`);
 if (!canRunCommands) console.warn(isMac ? "The macOS sandbox did not start, so commands and files won't work." : "Ubuntu is blocking the sandbox, so commands and files won't work yet. See “Allow the sandbox” in agent/README.md.");
 
 async function close() {

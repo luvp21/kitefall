@@ -12,7 +12,9 @@ import type { Cut } from "./sky.ts";
 import type { Tandem } from "./tandem.ts";
 import { type Settings, settingsUpdate } from "./settings.ts";
 import type { Upcoming } from "./routines.ts";
+import type { KnowHow } from "./know-how.ts";
 import { type Task, type Tasks, isOver } from "./tasks.ts";
+import type { Way } from "./ways.ts";
 
 const MAX_BODY = 8_000_000;
 const APP = new URL("../ui/", import.meta.url);
@@ -26,6 +28,8 @@ const TITLE_LENGTH = 48;
 const messageBody = z.object({ text: z.string().trim().min(1).max(8000), isSpoken: z.boolean().default(false), minutes: z.number().int().min(1).max(90).nullish(), tab: handedTab.nullish() });
 const panelBody = z.object({ panel: z.string().min(1).max(40) });
 const tabReply = z.object({ id: z.string(), value: z.unknown().optional(), problem: z.string().max(500).optional() });
+const wayBody = z.object({ id: z.uuid(), isKept: z.boolean() });
+const nameBody = z.object({ name: z.string().min(1).max(64) });
 const tellBody = z.object({ id: z.uuid(), text: z.string().trim().min(1).max(2000) });
 const answerBody = z.object({ id: z.string(), answer: z.string().trim().min(1).max(4000) });
 const stepBody = z.object({ id: z.string(), isDone: z.boolean() });
@@ -68,17 +72,18 @@ async function readJson<T>(request: IncomingMessage, schema: z.ZodType<T, unknow
 }
 
 /** The names of the jobs found in a message: the ones that started, and the ones kept for later. */
-export type Given = { now: string[]; later: string[]; /** Jobs that were already going on and heard about a change. */ passedOn?: string[]; isLift?: boolean };
+export type Given = { now: string[]; later: string[]; /** Jobs that were already going on and heard about a change. */ passedOn?: string[]; /** What the user wants from now on. */ noted?: string[]; isLift?: boolean };
 type Pair = { get: () => Tandem | null; start: (text: string, minutes: number) => Promise<Given>; again: () => void; break: () => void; stop: () => void };
 type Lifter = { get: () => Lift | null; start: (taskId: string) => void; done: () => void; ask: () => void; answer: (text: string) => void; stop: () => void };
 type Bell = { get: () => Ring | null; answer: (heard: Heard) => Promise<boolean>; /** False if that isn't a phone number. */ saveNumber: (number: string) => Promise<boolean> };
+type Learned = { list: () => Promise<{ ways: readonly Way[]; knowHow: KnowHow[] }>; settle: (taskId: string, isKept: boolean) => Promise<boolean>; forgetWay: (id: string) => Promise<void>; forgetKnowHow: (name: string) => Promise<void> };
 type Options = {
   give: (text: string, isSpoken: boolean) => Promise<Given>; later: { list: () => Upcoming[]; remove: (id: string) => void }; page: (id: string, number: number) => Promise<Buffer | null>;
-  port: number; tasks: Tasks; bridge: Bridge; machine: () => Promise<Health>; settings: { get: () => Settings; set: (update: Partial<Settings>) => Promise<Settings> }; mine: Details; ring: Bell; lift: Lifter; tandem: Pair; shot: (id: string) => Promise<Buffer | null>; showFile: (file: string) => Promise<boolean>; openList: (task: Task) => Promise<boolean>;
+  port: number; tasks: Tasks; bridge: Bridge; machine: () => Promise<Health>; settings: { get: () => Settings; set: (update: Partial<Settings>) => Promise<Settings> }; mine: Details; tell: (id: string, text: string) => boolean; learned: Learned; ring: Bell; lift: Lifter; tandem: Pair; shot: (id: string) => Promise<Buffer | null>; showFile: (file: string) => Promise<boolean>; openList: (task: Task) => Promise<boolean>;
 };
 
 /** The control page. Only this laptop can open it, and only this page and our own extension can give orders. */
-export async function createControl({ give, later, page, port, tasks, bridge, machine, settings, mine, ring, lift, tandem, shot, showFile, openList }: Options) {
+export async function createControl({ give, later, page, port, tasks, bridge, machine, settings, mine, tell: tellTask, learned, ring, lift, tandem, shot, showFile, openList }: Options) {
   const extension = `chrome-extension://${await extensionId()}`;
   const panels = new Map<string, ServerResponse>();
   /** Chrome doesn't say who opens a live connection, so a panel first proves who it is and gets a ticket. */
@@ -94,8 +99,8 @@ export async function createControl({ give, later, page, port, tasks, bridge, ma
         if (request.headers.origin !== extension) throw new BadRequest("Only the extension can hand over a tab");
         return { added: tasks.add([{ title: text.length > TITLE_LENGTH ? `${text.slice(0, TITLE_LENGTH)}…` : text, details: text }], { said: text, tab, isSpoken }).length, later: [] };
       }
-      const { now, later: kept, passedOn = [], isLift = false } = await (minutes ? tandem.start(text, minutes) : give(text, isSpoken));
-      return { added: now.length, later: kept, passedOn, isLift };
+      const { now, later: kept, passedOn = [], noted = [], isLift = false } = await (minutes ? tandem.start(text, minutes) : give(text, isSpoken));
+      return { added: now.length, later: kept, passedOn, noted, isLift };
     },
     "/api/listen": async (request) => {
       const type = audioType.exec(request.headers["content-type"] ?? "")?.[0];
@@ -145,7 +150,10 @@ export async function createControl({ give, later, page, port, tasks, bridge, ma
       await mine.set(list);
       return { ok: true };
     },
-    "/api/tell": async (request) => { const { id, text } = await readJson(request, tellBody); return { ok: tasks.tell(id, text) }; },
+    "/api/tell": async (request) => { const { id, text } = await readJson(request, tellBody); return { ok: tellTask(id, text) }; },
+    "/api/way": async (request) => { const { id, isKept } = await readJson(request, wayBody); return { ok: await learned.settle(id, isKept) }; },
+    "/api/forget-way": async (request) => { await learned.forgetWay((await readJson(request, idBody)).id); return { ok: true }; },
+    "/api/forget-know-how": async (request) => { await learned.forgetKnowHow((await readJson(request, nameBody)).name); return { ok: true }; },
     "/api/carry-on": async (request) => ({ ok: tasks.carryOn((await readJson(request, idBody)).id) }),
     "/api/stop": async (request) => ({ ok: tasks.stop((await readJson(request, idBody)).id) }),
     "/api/not-later": async (request) => { later.remove((await readJson(request, idBody)).id); return { ok: true }; },
@@ -192,6 +200,7 @@ export async function createControl({ give, later, page, port, tasks, bridge, ma
       return;
     }
     if (request.method === "GET" && pathname === "/api/details") { json(200, mine.list()); return; }
+    if (request.method === "GET" && pathname === "/api/learned") { json(200, await learned.list()); return; }
     if (request.method === "GET" && pathname === "/api/page") {
       const picture = await page(searchParams.get("id") ?? "", Number(searchParams.get("n")));
       if (picture) response.writeHead(200, { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=3600" }).end(picture);

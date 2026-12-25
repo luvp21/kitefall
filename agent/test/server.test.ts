@@ -10,6 +10,8 @@ const base = `http://127.0.0.1:${PORT}`;
 const shown: string[] = [];
 const answered: string[] = [];
 const opened: string[] = [];
+const settled: [string, boolean][] = [];
+const forgotten: string[] = [];
 const page = { url: "https://example.com/", title: "Example", by: "", why: "", seconds: null, doneAt: null };
 const settings = { isVoiceOn: false, checkInAt: "", weekGoal: 0, treat: "" };
 const ringing = { language: "English" as const, id: "r1", title: "Mumma ko call", details: "", person: "Mumma", at: 0, mood: "asking" as const, isListening: false, number: null, message: "", round: 0 };
@@ -17,6 +19,7 @@ const tasks = createTasks(async (_, report) => { report.step("file", "Writing a.
 const control = await createControl({
   give: async (text) => { tasks.add([{ title: text, details: text }], { said: text }); return { now: [text], later: [] }; }, later: { list: () => [], remove: () => {} }, page: async () => null,
   settings: { get: () => settings, set: async (update) => ({ ...settings, ...update }) }, ring: { get: () => ringing, answer: async ({ kind }) => { answered.push(kind); return true; }, saveNumber: async (number) => number.length > 9 }, tandem: { get: () => null, start: async () => ({ now: [], later: [] }), again: () => {}, break: () => {}, stop: () => {} }, lift: { get: () => null, start: () => {}, done: () => {}, ask: () => {}, answer: () => {}, stop: () => {} }, mine: { list: () => [], set: async (list) => list, add: async (item) => [item] },
+  tell: (task, text) => tasks.tell(task, text), learned: { list: async () => ({ ways: [], knowHow: [] }), settle: async (task, isKept) => { settled.push([task, isKept]); return true; }, forgetWay: async (way) => { forgotten.push(way); }, forgetKnowHow: async (name) => { forgotten.push(name); } },
   port: PORT, tasks, bridge: createBridge(() => false), machine: async () => ({ cpu: 1, memoryGb: 1, totalGb: 2, cores: 2, canRunCommands: true, system: "ubuntu" as const }),
   shot: async (id) => (id === "known" ? Buffer.from("jpg") : null), showFile: async (file) => { shown.push(file); return true; }, openList: async ({ list }) => { opened.push(...(list ?? []).map(({ url }) => url)); return true; },
 });
@@ -50,6 +53,15 @@ test("a job that is over can't be told anything more, and only one that was cut 
   assert.deepEqual(await (await post("/api/tell", { id, text: "Under 500" })).json(), { ok: false });
   assert.deepEqual(await (await post("/api/carry-on", { id })).json(), { ok: false });
   assert.equal((await post("/api/tell", { id, text: " " })).status, 400);
+});
+
+test("keeps or drops a habit, and forgets what was learned", async () => {
+  assert.deepEqual(await (await post("/api/way", { id, isKept: true })).json(), { ok: true });
+  assert.equal((await post("/api/way", { id, isKept: "yes" })).status, 400);
+  await post("/api/forget-way", { id });
+  await post("/api/forget-know-how", { name: "bank-summary" });
+  assert.deepEqual([settled, forgotten], [[[id, true]], [id, "bank-summary"]]);
+  assert.deepEqual(await (await fetch(`${base}/api/learned`)).json(), { ways: [], knowHow: [] });
 });
 
 test("ticks a page of a list, and opens the list again", async () => {

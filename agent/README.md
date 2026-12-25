@@ -101,6 +101,10 @@ of the fixed lines stay in English.
 - **Jobs hand over to each other.** "Compare laptops, add up my expenses, then write which one I can afford" runs the first two together, and the third
   gets both results. Later the same day, "now turn that into slides" still knows what "that" is.
 - **You can change your mind.** Say "keep it under 50,000" while it works, on the board or on WhatsApp, and the job hears it before its next move.
+- **It learns how you like things.** Say "from now on sign my notes with my first name" and it does. If you only correct one job, it asks at the end whether
+  it should always do that. It learns this from your words alone, never from a website or a file.
+- **It learns how a job is done.** When a job with your own files passes its check, the steps, the traps and the script are kept as a skill in
+  `~/.kitefall/skills`. Next month's bank file starts from there. Both lists are on the You page, where you can remove anything.
 - **It survives a restart.** Work that was cut off carries on by itself, unless it had already pressed or typed something on a website.
 
 [Why it is built this way](../docs/crew.md), with the research behind it.

@@ -3,7 +3,7 @@ import { LayoutGrid, Square } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { obey } from "../../../agent/extension/tab.js";
 import { Composer } from "../shared/Composer";
-import { CheckedLine, Helpers, PlanLine } from "../shared/Crew";
+import { CheckedLine, Helpers, Learned, PlanLine } from "../shared/Crew";
 import { RingCard } from "../shared/RingCard";
 import { Mark } from "../shared/Mark";
 import { ChecksView } from "../shared/Bench";
@@ -39,7 +39,7 @@ function Job({ task, act }: { task: Task; act: (path: string, body: unknown) => 
         <State status={shownStatus(task)} time={task.startedAt ? clock(timeTaken(task, now)) : undefined} />
         {!isOver(task) && <button className="round small" type="button" onClick={() => act("/api/stop", { id: task.id })} aria-label={`Stop “${task.title}”`} title="Stop"><Square size={12} strokeWidth={1.75} fill="currentColor" /></button>}
       </header>
-      {isOver(task) ? <><p>{task.result?.summary || (task.wasCutOff ? "Kitefall was closed in the middle of this one." : "You stopped this one.")}</p><CheckedLine check={task.check} /><YourStep task={task} onTick={(isDone) => act("/api/step", { id: task.id, isDone })} /></> : (
+      {isOver(task) ? <><p>{task.result?.summary || (task.wasCutOff ? "Kitefall was closed in the middle of this one." : "You stopped this one.")}</p><CheckedLine check={task.check} /><Learned task={task} act={act} /><YourStep task={task} onTick={(isDone) => act("/api/step", { id: task.id, isDone })} /></> : (
         <>
           {task.plan && <PlanLine plan={task.plan} />}
           {picture && <img src={picture} alt="" />}

@@ -3,7 +3,7 @@ import { AppWindow, Check, Circle, LoaderCircle, Play, RotateCcw, Trash2, X } fr
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { loadTask, useNow, useWindowPicture } from "../shared/agent";
 import { Bench, hasBench } from "../shared/Bench";
-import { CheckList, Facts } from "../shared/Crew";
+import { CheckList, Facts, Learned } from "../shared/Crew";
 import { Order } from "../shared/Order";
 import { YourStep } from "../shared/YourStep";
 import { clock, putOff, timeTaken, when } from "../shared/format";
@@ -44,6 +44,7 @@ function Detail({ task, act, say, onClose }: { task: Task; act: Act; say: (text:
       <p className="muted">{when(task.addedAt)}{task.tab && `, on ${new URL(task.tab.site).hostname}`}{task.note.from === "phone" && ", from WhatsApp"}{task.putOffDays > 0 && `, put off for ${putOff(task.putOffDays)}`}</p>
       {task.result?.summary && <p className="summary">{task.result.summary}</p>}
       <YourStep task={task} onTick={(isDone) => void act("/api/step", { id: task.id, isDone })} />
+      <Learned task={task} act={act} />
       {task.list && (
         <section>
           <h3>In this order</h3>

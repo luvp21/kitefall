@@ -7,7 +7,7 @@ what we don't know yet.
 
 One agent leads each job and does all the writing and pressing. When several separate things must be found out, it sends two to
 four helpers at once. When there is something to look at, another agent that didn't make it checks it against your own words.
-Everything else stays with one agent.
+Everything else stays with one agent. What worked is kept for the next job like it.
 
 ## What others found, and what we did with it
 
@@ -19,16 +19,22 @@ Everything else stays with one agent.
 | Agents **praise their own work**, even when it is mediocre. A separate, sceptical checker works better, with what "done" means agreed before the work starts ([Anthropic](https://www.anthropic.com/engineering/harness-design-long-running-apps)). | The plan says what must be true at the end. The checker didn't do the work and has to give proof for every point. |
 | Several agents help most when **only one of them writes**, and a reviewer finds more when it starts without the writer's history ([Cognition](https://cognition.com/blog/multi-agents-working)). | Only the lead writes. The checker sees the request, the result and the files, and the sandbox gives it the folder to read only. |
 | OpenAI's Symphony keeps each job as a **state that survives a restart**, lets jobs wait for others, and stops ones that are stuck ([OpenAI](https://openai.com/index/open-source-codex-orchestration-symphony/)). | Jobs wait for the ones they need. Cut-off work carries on. An agent repeating itself is told so, then has to finish. |
+| Hermes Agent **writes a skill** when it works out something hard, and never turns a one-off request into a lasting preference ([Nous Research](https://github.com/NousResearch/hermes-agent/blob/main/apps/docs/content/en/user-guide/features/skills.md)). | A checked job becomes a skill with its script, in the open [Agent Skills](https://agentskills.io) format. |
+| OpenClaw keeps preferences as **short orders**, and a changed one takes the place of the old one, so two never disagree ([OpenClaw](https://github.com/openclaw/openclaw/blob/main/docs/concepts/user-model.md)). | "Documents can be two pages now" replaces "keep documents to one page". |
 
 We also read how [Codex](https://github.com/openai/codex), [Magentic-UI](https://github.com/microsoft/magentic-ui),
 [deepagents](https://github.com/langchain-ai/deepagents), [goose](https://github.com/block/goose),
-[DeerFlow](https://github.com/bytedance/deer-flow) and [OpenClaw](https://github.com/openclaw/openclaw) handle helpers, loops and
-interruptions. The code here is our own.
+and [DeerFlow](https://github.com/bytedance/deer-flow) handle helpers, loops and interruptions. The code here is our own.
 
 ## The parts that are ours
 
 - **A source has to have been seen.** Code, not a model, looks whether the page behind each fact really came up in that helper's reading.
   If it didn't, the lead is told the fact is not confirmed.
+- **Only you can teach it your habits.** They are read from your own messages, and code checks that the words are really in there. No
+  website, file or other agent has a way in. A correction of one job becomes a habit only after you press "Always".
+- **It learns only from work that was checked.** A job has to pass the second agent, and must not have touched a website. That keeps
+  mistakes, and orders hidden in a page, from being repeated later.
+- **You can see and undo all of it**, on the You page.
 - **Carrying on is careful.** After a restart, a job starts again by itself only if it hadn't pressed or typed anything on a website, so
   nothing can be sent twice.
 - **The checker can't hold you up.** It has 80 seconds. If it fails, you get the work without a tick instead of waiting.
@@ -43,9 +49,20 @@ The same requests, before and after, on one laptop. Each was run only once or tw
 | Four password managers on one page, with sources | 149 s, stopped twice to ask, and was longer than the one page asked for | 119 s and 135 s, one page both times, no questions |
 | "What is 18% GST on 2,450 rupees?" | No answer, as it wasn't seen as a job | 1 to 2 s |
 
+Then the next month's bank file, three times with what it had learned from the first one and three times without. All six had the right
+total and passed the check.
+
+| | Time | Tokens |
+|---|---|---|
+| With what it learned | 67, 83 and 86 s | 231,000 to 354,000 |
+| Without | 67, 118 and 147 s | 236,000 to 631,000 |
+
+So it is steadier and usually faster, but one run without it was just as quick. Both sides still had the first month's files in the folder.
+
 It isn't free. The password comparison used 340,000 to 550,000 tokens, most of them read again from the cache.
 
 ## What we don't know
 
 - How often the checker misses something. It is the same model as the lead, so it can share its blind spots.
+- How much learning helps after many jobs. We have tried it on two kinds of work.
 - Whether helpers are worth it for two small questions. We leave that choice to the lead.

@@ -43,8 +43,13 @@ export function describeDelete(command: string): string {
   return names.length > MAX_NAMED ? `Delete ${names.length} files or folders` : `Delete ${new Intl.ListFormat("en").format(names.map((name) => name.replace(/^\/work\//, "")))}`;
 }
 
+/** "cd /tmp && rm -rf name" at the very start, with plain names only. Anything before it, or a pipe or bracket around it, could make it run elsewhere. */
+const CLEARS_TMP = /^\s*cd \/tmp\s*&&\s*rm((?:\s+-[rf]+)*(?:\s+[\p{L}\p{N}_][\p{L}\p{N}_.-]*)+)\s*(?:&&|;|\n|$)/u;
+
 /** Whether a command only clears away things in /tmp or files this same task made, which nobody needs to be asked about. */
 export function isOwnCleanup(command: string, ownFiles: ReadonlySet<string>): boolean {
+  const start = CLEARS_TMP.exec(command);
+  if (start && !deletesFiles(command.slice(start[0].length))) return true;
   const movesAround = /\.\.|\bln\b|\bpushd\b/.test(command) || [...command.matchAll(/\bcd\s+([^\s;&|)]+)/g)].some(([, to]) => to !== "/work" && to !== "/work/");
   const names = movesAround ? null : plainRemovals(command);
   return names !== null && names.every((name) => /^\/tmp\/./.test(name) || ownFiles.has(name.replace(/^\/work\//, "").replace(/^\.\//, "")));

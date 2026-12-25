@@ -4,6 +4,7 @@ import { type FormEvent, useEffect, useState } from "react";
 import { loadDetails, post } from "../shared/agent";
 import type { Detail, Settings } from "../shared/types";
 import type { Act } from "./App";
+import { Memory } from "./Memory";
 import type { Look } from "./useLook";
 
 type Row = Detail & { key: string };
@@ -44,6 +45,7 @@ export function You({ settings, act, say, look, setLook }: Props) {
           </form>
         )}
       </section>
+      <Memory act={act} say={say} />
       {settings && (
         <section className="setting">
           <div>
