@@ -39,6 +39,9 @@ export function run(folder: string, command: string, { input = "", args = [] as 
   });
 }
 
+/** Ubuntu 24.04 and later block sandboxes made by ordinary programs until bubblewrap is allowed once. */
+export const canSandbox = async (folder: string) => (await run(folder, "true", { timeLimitMs: 5000 }).catch(() => null))?.code === 0;
+
 /** Written from inside the sandbox, so a link planted in the folder can't lead outside it. */
 export async function writeFile(folder: string, path: string, content: string, signal?: AbortSignal): Promise<Ran> {
   const inside = posix.resolve("/work", path);

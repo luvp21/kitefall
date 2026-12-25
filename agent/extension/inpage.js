@@ -8,7 +8,7 @@
 export function readPageIn() {
   const MAX_ELEMENTS = 130;
   const MAX_TEXT = 9000;
-  document.querySelectorAll("[data-bhai]").forEach((element) => element.removeAttribute("data-bhai"));
+  document.querySelectorAll("[data-kitefall]").forEach((element) => element.removeAttribute("data-kitefall"));
   /** @type {string[]} */
   const lines = [];
   const usable = "a[href],button,input,select,textarea,[role=button],[role=link],[role=combobox],[role=option],[role=checkbox],[role=radio],[role=tab],[role=menuitem],[contenteditable=true]";
@@ -21,7 +21,7 @@ export function readPageIn() {
     const label = (field.labels?.[0]?.innerText || element.getAttribute("aria-label") || element.innerText || field.placeholder || field.name || element.title || "").replace(/\s+/g, " ").trim().slice(0, 100);
     if (!label && element.tagName === "A") continue;
     const number = lines.length + 1;
-    element.dataset.bhai = String(number);
+    element.dataset.kitefall = String(number);
     let state = "";
     if (field.type === "checkbox" || field.type === "radio") state = field.checked ? "(ticked)" : "(not ticked)";
     else if (element instanceof HTMLSelectElement) state = `(chosen: "${element.selectedOptions[0]?.label ?? ""}", options: ${[...element.options].slice(0, 40).map((option) => option.label).join(" | ")})`;
@@ -38,7 +38,7 @@ export function readPageIn() {
 
 /** @param {number} number @returns {ElementFacts | null} */
 export function factsIn(number) {
-  const element = /** @type {HTMLInputElement | null} */ (document.querySelector(`[data-bhai="${Number(number)}"]`));
+  const element = /** @type {HTMLInputElement | null} */ (document.querySelector(`[data-kitefall="${Number(number)}"]`));
   if (!element) return null;
   const form = element.form ?? element.closest("form");
   const fields = form ? [...form.elements].filter((item) => item.matches("input:not([type=hidden],[type=submit],[type=button],[type=image],[type=reset]),select,textarea")) : [];
@@ -52,23 +52,23 @@ export function factsIn(number) {
   };
 }
 
-/** Moves a gold cursor to the element, so anyone watching can follow along. @param {number} number @returns {Promise<string | void>} */
+/** Moves a small kite to the element, so anyone watching can follow along. @param {number} number @returns {Promise<string | void>} */
 export async function pointIn(number) {
-  const element = document.querySelector(`[data-bhai="${Number(number)}"]`);
+  const element = document.querySelector(`[data-kitefall="${Number(number)}"]`);
   if (!element) return "There is no element with that number now";
   element.scrollIntoView({ block: "center" });
-  let host = /** @type {HTMLElement | null} */ (document.querySelector("bada-bhai-cursor"));
+  let host = /** @type {HTMLElement | null} */ (document.querySelector("kitefall-cursor"));
   if (!host) {
-    host = document.createElement("bada-bhai-cursor");
+    host = document.createElement("kitefall-cursor");
     host.setAttribute("aria-hidden", "true");
     host.style.cssText = "all:initial;position:fixed;inset:0;z-index:2147483647;pointer-events:none";
     const inside = host.attachShadow({ mode: "open" });
     inside.innerHTML = `<style>
       i,svg{position:absolute;left:0;top:0;transition:transform .34s cubic-bezier(.3,.8,.3,1),width .34s,height .34s}
-      i{border:3px solid #f3c64b;border-radius:8px;box-shadow:0 0 0 3px rgb(143 20 36/.55)}
-      svg{width:34px;height:34px;filter:drop-shadow(0 2px 3px rgb(0 0 0/.45))}
+      i{border:2px solid #e8481c;border-radius:8px;box-shadow:0 0 0 3px rgb(232 72 28/.22)}
+      svg{width:36px;height:36px;filter:drop-shadow(0 3px 4px rgb(16 32 56/.35))}
       @media (prefers-reduced-motion:reduce){i,svg{transition:none}}
-    </style><i></i><svg viewBox="0 0 24 24"><path d="M4 2l15 11-7 1-3 7z" fill="#f3c64b" stroke="#4f0913" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
+    </style><i></i><svg viewBox="0 0 24 24"><path d="M2 2l12.5 3.2 6.5 15.8-15.8-6.5z" fill="#e8481c" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/><path d="M2 2l19 19M14.5 5.2l-9.3 9.3" fill="none" stroke="#fff" stroke-opacity=".7"/></svg>`;
     document.documentElement.append(host);
   }
   const box = element.getBoundingClientRect();
@@ -82,13 +82,17 @@ export async function pointIn(number) {
 }
 
 export function clearCursorIn() {
-  document.querySelector("bada-bhai-cursor")?.remove();
+  document.querySelector("kitefall-cursor")?.remove();
 }
 
 /** @param {number} number @param {string} text @returns {string | void} */
 export function fillIn(number, text) {
-  const element = /** @type {HTMLInputElement | null} */ (document.querySelector(`[data-bhai="${Number(number)}"]`));
+  const element = /** @type {HTMLInputElement | null} */ (document.querySelector(`[data-kitefall="${Number(number)}"]`));
   if (!element) return "There is no element with that number now";
+  // Setting the text of a checkbox or button works silently, and would send something nobody can see on the page.
+  const takesText = element.isContentEditable || element instanceof HTMLTextAreaElement
+    || (element instanceof HTMLInputElement && !["checkbox", "radio", "button", "submit", "reset", "image", "file", "hidden", "range", "color"].includes(element.type));
+  if (!takesText) return "That is not a text field. Click it instead";
   element.focus();
   if (element.isContentEditable) {
     getSelection()?.selectAllChildren(element);
@@ -106,7 +110,7 @@ export function fillIn(number, text) {
 
 /** @param {number} number @param {string} option @returns {string | void} */
 export function chooseIn(number, option) {
-  const element = document.querySelector(`[data-bhai="${Number(number)}"]`);
+  const element = document.querySelector(`[data-kitefall="${Number(number)}"]`);
   if (!(element instanceof HTMLSelectElement)) return "That is not a dropdown";
   const match = [...element.options].find(({ label }) => label.trim() === option.trim());
   if (!match) return "That option isn't in the list";
@@ -117,7 +121,7 @@ export function chooseIn(number, option) {
 
 /** Clicks or presses Enter, but only if it is still the element that was checked. @param {number} number @param {"click" | "enter"} action @param {string} expected @returns {string | void} */
 export function pressIn(number, action, expected) {
-  const element = /** @type {HTMLInputElement | null} */ (document.querySelector(`[data-bhai="${Number(number)}"]`));
+  const element = /** @type {HTMLInputElement | null} */ (document.querySelector(`[data-kitefall="${Number(number)}"]`));
   if (!element) return "There is no element with that number now";
   const label = (element.labels?.[0]?.innerText || element.getAttribute("aria-label") || element.innerText || (element.type === "submit" ? element.value : "") || element.placeholder || element.name || "").replace(/\s+/g, " ").trim().slice(0, 100);
   if (label !== expected) return "The page changed. Look at it again";
@@ -133,9 +137,9 @@ export function pressIn(number, action, expected) {
 export function holdFormsIn() {
   const HOLD_MS = 1500;
   const { submit } = HTMLFormElement.prototype;
-  const mark = () => document.documentElement.setAttribute("data-bhai-held", "");
+  const mark = () => document.documentElement.setAttribute("data-kitefall-held", "");
   const hold = (/** @type {Event} */ event) => { event.preventDefault(); event.stopImmediatePropagation(); mark(); };
-  document.documentElement.removeAttribute("data-bhai-held");
+  document.documentElement.removeAttribute("data-kitefall-held");
   addEventListener("submit", hold, true);
   HTMLFormElement.prototype.submit = mark;
   setTimeout(() => { removeEventListener("submit", hold, true); HTMLFormElement.prototype.submit = submit; }, HOLD_MS);
@@ -143,8 +147,8 @@ export function holdFormsIn() {
 
 /** Was a form held back since the last check? */
 export function wasHeldIn() {
-  const wasHeld = document.documentElement.hasAttribute("data-bhai-held");
-  document.documentElement.removeAttribute("data-bhai-held");
+  const wasHeld = document.documentElement.hasAttribute("data-kitefall-held");
+  document.documentElement.removeAttribute("data-kitefall-held");
   return wasHeld;
 }
 

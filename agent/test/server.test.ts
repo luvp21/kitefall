@@ -1,0 +1,58 @@
+import assert from "node:assert/strict";
+import { request } from "node:http";
+import { after, before, test } from "node:test";
+import { createBridge, extensionId } from "../src/handed-tab.ts";
+import { createControl } from "../src/server.ts";
+import { createTasks } from "../src/tasks.ts";
+
+const PORT = 4791;
+const base = `http://127.0.0.1:${PORT}`;
+const shown: string[] = [];
+const tasks = createTasks(async (_, report) => { report.step("file", "Writing a.txt"); return { isDone: true, summary: "ok", details: "", files: ["a.txt"] }; }, () => {});
+const control = await createControl({
+  port: PORT, tasks, bridge: createBridge(() => false), machine: async () => ({ cpu: 1, memoryGb: 1, totalGb: 2, cores: 2, canRunCommands: true }),
+  shot: async (id) => (id === "known" ? Buffer.from("jpg") : null), showFile: async (file) => { shown.push(file); return true; },
+});
+let id = "";
+before(async () => { [id] = tasks.add([{ title: "A", details: "b" }], { said: "do a" }); await control.start(); });
+after(() => control.stop());
+
+const post = (path: string, body: unknown, headers: Record<string, string> = {}) => fetch(base + path, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) });
+/** fetch tidies a path before sending it, so odd ones go out raw. */
+const rawStatus = (path: string, headers = {}) => new Promise((done, fail) => { request({ host: "127.0.0.1", port: PORT, path, headers }, (response) => { response.resume(); done(response.statusCode); }).on("error", fail).end(); });
+
+test("sends steps only when a finished task is opened", async () => {
+  const events = await fetch(`${base}/api/events`);
+  const reader = events.body?.getReader();
+  const first = new TextDecoder().decode((await reader?.read())?.value);
+  await reader?.cancel();
+  const [listed] = JSON.parse(first.split("data: ")[1]);
+  assert.deepEqual([listed.steps, listed.stepCount], [[], 1]);
+  const opened = await (await fetch(`${base}/api/task?id=${id}`)).json();
+  assert.equal(opened.steps[0].text, "Writing a.txt");
+  assert.equal((await fetch(`${base}/api/task?id=nope`)).status, 404);
+});
+
+test("shows only files that the task itself made", async () => {
+  assert.deepEqual(await (await post("/api/show-file", { id, file: "a.txt" })).json(), { ok: true });
+  assert.deepEqual(await (await post("/api/show-file", { id, file: "../../.ssh/id" })).json(), { ok: false });
+  assert.deepEqual(shown, ["a.txt"]);
+});
+
+test("refuses other websites, other names for this laptop and paths outside the app", async () => {
+  assert.equal((await post("/api/forget", { ids: [id] }, { Origin: "https://evil.example" })).status, 403);
+  assert.equal(await rawStatus("/api/task?id=" + id, { Host: "evil.example" }), 403);
+  for (const path of ["/assets/../../src/main.ts", "/assets/..%2f..%2fpackage.json", "/assets/.env", "/../package.json"]) assert.equal(await rawStatus(path), 404, path);
+  assert.equal(tasks.list().length, 1);
+});
+
+test("the extension can give orders, and only it can open a panel", async () => {
+  const origin = `chrome-extension://${await extensionId()}`;
+  assert.equal((await post("/api/panel", { panel: "w" }, { Origin: origin })).status, 200);
+  assert.equal((await post("/api/panel", { panel: "w" })).status, 400);
+});
+
+test("forgets a task when asked", async () => {
+  await post("/api/forget", { ids: [id] });
+  assert.equal(tasks.list().length, 0);
+});

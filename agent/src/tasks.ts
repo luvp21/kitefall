@@ -4,18 +4,23 @@ import type { Question, Reporter, Result } from "./worker.ts";
 const MAX_AT_ONCE = 4;
 const KEPT_STEPS = 80;
 
+export const stepKinds = ["search", "web", "press", "type", "command", "file"] as const;
+export type StepKind = (typeof stepKinds)[number];
+
 export type Status = "queued" | "working" | "waiting" | "done" | "failed" | "stopped";
+/** The message a task came from. Tasks from one message share it. */
+export type Note = { id: string; text: string };
 export type Task = {
-  id: string; title: string; details: string; tab: HandedTab | null; status: Status; slot: number | null;
-  steps: { text: string; at: number }[]; question: Question | null; result: Result | null; startedAt: number | null; endedAt: number | null;
+  id: string; title: string; details: string; note: Note; tab: HandedTab | null; status: Status; slot: number | null;
+  steps: { kind: StepKind; text: string; at: number }[]; question: Question | null; result: Result | null; addedAt: number; startedAt: number | null; endedAt: number | null;
 };
 export type Work = (task: Task, report: Reporter, signal: AbortSignal) => Promise<Result>;
 
-const isOver = ({ status }: Task) => status === "done" || status === "failed" || status === "stopped";
+export const isOver = ({ status }: Pick<Task, "status">) => status === "done" || status === "failed" || status === "stopped";
 
 /** Runs several tasks side by side and tells listeners whenever anything changes. */
-export function createTasks(work: Work, onChange: (tasks: readonly Task[]) => void) {
-  let tasks: readonly Task[] = [];
+export function createTasks(work: Work, onChange: (tasks: readonly Task[]) => void, past: readonly Task[] = []) {
+  let tasks: readonly Task[] = past;
   const answers = new Map<string, (answer: string) => void>();
   const stops = new Map<string, AbortController>();
 
@@ -26,7 +31,7 @@ export function createTasks(work: Work, onChange: (tasks: readonly Task[]) => vo
   }
 
   const reporterFor = (id: string, signal: AbortSignal): Reporter => ({
-    step: (text) => change(id, { steps: [...(get(id)?.steps ?? []), { text, at: Date.now() }].slice(-KEPT_STEPS) }),
+    step: (kind, text) => change(id, { steps: [...(get(id)?.steps ?? []), { kind, text, at: Date.now() }].slice(-KEPT_STEPS) }),
     ask: (question) => new Promise((resolve, reject) => {
       const giveUp = () => { answers.delete(id); reject(signal.reason); };
       signal.addEventListener("abort", giveUp, { once: true });
@@ -51,7 +56,7 @@ export function createTasks(work: Work, onChange: (tasks: readonly Task[]) => vo
       change(id, { status: result.isDone ? "done" : "failed", result });
     } catch (cause) {
       if (!stop.signal.aborted) console.error(`Task "${task.title}" failed:`, cause);
-      change(id, stop.signal.aborted ? { status: "stopped" } : { status: "failed", result: { isDone: false, summary: "Kuch gadbad ho gayi. Dobara try karo.", files: [] } });
+      change(id, stop.signal.aborted ? { status: "stopped" } : { status: "failed", result: { isDone: false, summary: "Kuch gadbad ho gayi. Ek baar phir try karo.", details: "", files: [] } });
     } finally {
       stops.delete(id);
       change(id, { question: null, endedAt: Date.now(), slot: null });
@@ -70,9 +75,11 @@ export function createTasks(work: Work, onChange: (tasks: readonly Task[]) => vo
 
   return {
     list: () => tasks,
-    add(items: readonly { title: string; details: string }[], tab: HandedTab | null = null): string[] {
+    add(items: readonly { title: string; details: string }[], { said = "", tab = null }: { said?: string; tab?: HandedTab | null } = {}): string[] {
+      const note = { id: crypto.randomUUID(), text: said };
+      const addedAt = Date.now();
       const added = items.map(({ title, details }): Task => ({
-        id: crypto.randomUUID(), title, details, tab, status: "queued", slot: null, steps: [], question: null, result: null, startedAt: null, endedAt: null,
+        id: crypto.randomUUID(), title, details, note, tab, status: "queued", slot: null, steps: [], question: null, result: null, addedAt, startedAt: null, endedAt: null,
       }));
       tasks = [...tasks, ...added];
       onChange(tasks);
@@ -91,8 +98,16 @@ export function createTasks(work: Work, onChange: (tasks: readonly Task[]) => vo
       stops.get(id)?.abort(new Error("Stopped by the user"));
       return true;
     },
-    clearFinished() {
-      tasks = tasks.filter((task) => !isOver(task));
+    /** Does a finished task again from the start. A handed-over tab can't be used twice, so those are given again by hand. */
+    again(id: string): boolean {
+      const task = get(id);
+      if (!task || !isOver(task) || task.tab) return false;
+      this.add([task], { said: task.note.text });
+      return true;
+    },
+    /** Forgets finished tasks. Tasks that are still going stay. */
+    forget(ids: readonly string[]) {
+      tasks = tasks.filter((task) => !isOver(task) || !ids.includes(task.id));
       onChange(tasks);
     },
   };

@@ -1,0 +1,91 @@
+import { useEffect, useRef, useState } from "react";
+import type { Health, Order, Task } from "./types";
+
+const RECONNECT_MS = 1500;
+const PICTURE_EVERY_MS = 700;
+const BASE = location.protocol === "chrome-extension:" ? "http://127.0.0.1:4747" : "";
+const OFFLINE = "Kitefall isn’t running on this laptop. Start it, then try again.";
+
+export async function post<T>(path: string, body: unknown, type = "application/json"): Promise<T> {
+  const isJson = type === "application/json";
+  const response = await fetch(BASE + path, { method: "POST", headers: { "Content-Type": type }, body: isJson ? JSON.stringify(body) : body as Blob })
+    .catch(() => { throw new Error(OFFLINE); });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error);
+  return data as T;
+}
+export async function loadTask(id: string): Promise<Task> {
+  const response = await fetch(`${BASE}/api/task?id=${encodeURIComponent(id)}`);
+  if (!response.ok) throw new Error("That task isn’t here any more.");
+  return response.json();
+}
+
+type Listener = { panel?: string; onTasks: (tasks: Task[]) => void; onHealth?: (health: Health) => void; onOrder?: (order: Order) => void; onOnline: (isOnline: boolean) => void };
+
+/** Stays connected to the agent, and connects again by itself if it was restarted. Returns a way to stop. */
+function connect({ panel, onTasks, onHealth, onOrder, onOnline }: Listener): () => void {
+  let events: EventSource | null = null;
+  let timer = 0;
+  let isStopped = false;
+  const again = () => { if (isStopped) return; onOnline(false); timer = window.setTimeout(() => void open(), RECONNECT_MS); };
+  async function open() {
+    const ticket = panel ? await post<{ ticket: string }>("/api/panel", { panel }).then((data) => data.ticket, () => null) : "";
+    if (isStopped) return;
+    if (ticket === null) { again(); return; }
+    events = new EventSource(`${BASE}/api/events${ticket ? `?ticket=${ticket}` : ""}`);
+    events.addEventListener("open", () => onOnline(true));
+    events.addEventListener("error", () => { events?.close(); again(); });
+    events.addEventListener("tasks", ({ data }) => onTasks(JSON.parse(data)));
+    events.addEventListener("machine", ({ data }) => onHealth?.(JSON.parse(data)));
+    events.addEventListener("order", ({ data }) => onOrder?.(JSON.parse(data)));
+  }
+  void open();
+  return () => { isStopped = true; clearTimeout(timer); events?.close(); };
+}
+
+export function useAgent({ panel, onOrder }: { panel?: string; onOrder?: (order: Order) => void } = {}) {
+  const [tasks, setTasks] = useState<Task[] | null>(null);
+  const [health, setHealth] = useState<Health | null>(null);
+  const [isOnline, setIsOnline] = useState<boolean | null>(null);
+  const order = useRef(onOrder);
+  order.current = onOrder;
+  useEffect(() => connect({ panel, onTasks: setTasks, onHealth: setHealth, onOnline: setIsOnline, onOrder: (given) => order.current?.(given) }), [panel]);
+  return { tasks, health, isOnline };
+}
+
+/** The task's Chrome window: live while it works, and the last picture once it is over. */
+export function useWindowPicture(id: string, isLive: boolean): string | null {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let timer = 0;
+    let isGone = false;
+    let shown: string | null = null;
+    async function look() {
+      const response = await fetch(`${BASE}/api/shot?id=${id}`).catch(() => null);
+      const picture = response?.status === 200 ? await response.blob() : null;
+      if (isGone) return;
+      if (picture) {
+        const old = shown;
+        shown = URL.createObjectURL(picture);
+        setUrl(shown);
+        if (old) setTimeout(() => URL.revokeObjectURL(old), 500);
+      }
+      if (isLive) timer = window.setTimeout(() => void look(), PICTURE_EVERY_MS);
+    }
+    void look();
+    return () => { isGone = true; clearTimeout(timer); if (shown) { const last = shown; setTimeout(() => URL.revokeObjectURL(last), 2000); } };
+  }, [id, isLive]);
+  return url;
+}
+
+/** Redraws once a second while something is being timed. */
+export function useNow(isTicking: boolean): number {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!isTicking) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [isTicking]);
+  return now;
+}

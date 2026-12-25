@@ -4,6 +4,7 @@ import { type Message, type Move, WORK_MODEL, defineTool, nextMove } from "./sar
 import { canSearch, search } from "./search.ts";
 import { run, writeFile } from "./sandbox.ts";
 import type { Surface } from "./surface.ts";
+import type { StepKind } from "./tasks.ts";
 
 const MAX_STEPS = 45;
 const WRAP_UP_AFTER = 18;
@@ -27,12 +28,13 @@ const TOOLS = [
   defineTool("hand_over", "Let the user do something in the Chrome window themselves, such as signing in or typing a password.", { what: text }),
   defineTool("finish", "End the task once it is done and checked, or can't be done.", {
     is_done: { type: "boolean", description: "False if the task could not be completed" },
-    summary: { type: "string", description: "The result, in the user's own language, in at most 2 short sentences, with the answer first. Say honestly what was not done." },
+    summary: { type: "string", description: "The result, in the user's own language in English letters, in at most 2 short sentences, with the answer first. Say honestly what was not done." },
+    details: { type: "string", description: "Everything else worth keeping, one short line each, such as each option with its price and link. Plain text, no tables. Empty if the summary says it all. The user sees only the summary, these lines and the files." },
     files: { type: "array", items: text, description: "Files you made, as paths in the work folder" },
   }),
 ];
 
-const instructions = () => `You are Bada Bhai, an agent working on the user's laptop. Finish the task yourself, one tool call at a time.
+const instructions = () => `You are Kitefall, an agent working on the user's laptop. Finish the task yourself, one tool call at a time.
 Today is ${new Date().toLocaleDateString("en-IN", { dateStyle: "full" })}.
 - You have a Chrome window for websites and a work folder, /work, for files, code and heavy work. Use only what the task needs.
 - When something is ready to submit, send or delete, just do it. The app itself asks the user first, and you will be told their answer. If they say no, don't try another way.
@@ -44,11 +46,11 @@ Today is ${new Date().toLocaleDateString("en-IN", { dateStyle: "full" })}.
 
 export type Question = { kind: "approve" | "question" | "takeover"; text: string };
 export type Reporter = {
-  step: (text: string) => void;
+  step: (kind: StepKind, text: string) => void;
   /** Resolves with the user's answer. For approvals, "yes" is the only yes. */
   ask: (question: Question) => Promise<string>;
 };
-export type Result = { isDone: boolean; summary: string; files: string[] };
+export type Result = { isDone: boolean; summary: string; details: string; files: string[] };
 type Context = { folder: string; isHandedOver: boolean; openSurface: () => Promise<Surface>; allowedLocal: readonly string[]; report: Reporter; signal: AbortSignal };
 
 const words = (value: unknown) => (typeof value === "string" ? value : "");
@@ -68,21 +70,21 @@ export async function doTask(task: string, { folder, isHandedOver, openSurface, 
     const name = short(facts.label || "this button", 50);
     const reason = needsYes(action, facts);
     if (reason && !(await isApproved(reason))) return REFUSED;
-    report.step(action === "click" ? `"${name}" daba raha hoon` : "Enter daba raha hoon");
+    report.step("press", action === "click" ? `Pressing “${name}”` : "Pressing Enter");
     if (await page.press(action, number, Boolean(reason) || Boolean(facts.form?.isSearch))) return "Done.";
-    if (!(await isApproved(`Send this form with "${name}"`))) return REFUSED;
+    if (!(await isApproved(`Send this form with “${name}”`))) return REFUSED;
     await page.press(action, number, true);
     return "Done, with the user's yes.";
   }
 
   const actions: Record<string, (args: Record<string, unknown>) => Promise<string>> = {
     async search({ query, kind }) {
-      report.step(`"${short(words(query), 60)}" dhundh raha hoon`);
+      report.step("search", `Searching for “${short(words(query), 60)}”`);
       return search(words(query), kind === "products" ? "products" : "web", signal);
     },
     async open_url({ url }) {
       if (!isPublicUrl(words(url), allowedLocal)) return "Not allowed. Only public websites can be opened.";
-      report.step(`${new URL(words(url)).hostname.replace(/^www\./, "")} khol raha hoon`);
+      report.step("web", `Opening ${new URL(words(url)).hostname.replace(/^www\./, "")}`);
       await (await getSurface()).open(words(url));
       return "Opened.";
     },
@@ -92,30 +94,30 @@ export async function doTask(task: string, { folder, isHandedOver, openSurface, 
       const page = await getSurface();
       const facts = await page.facts(elementNumber(element));
       if (isPrivateField(facts)) return "This field is private. Use hand_over so the user can fill it in.";
-      report.step(`${short(facts.label || "Field", 40)}: "${short(words(value), 40)}"`);
+      report.step("type", `${short(facts.label || "Field", 40)}: ${short(words(value), 40)}`);
       await page.fill(elementNumber(element), words(value));
       return "Typed.";
     },
     async choose({ element, option }) {
       const page = await getSurface();
       const { label } = await page.facts(elementNumber(element));
-      report.step(`${short(label || "Option", 40)}: "${short(words(option), 40)}" chun raha hoon`);
+      report.step("type", `${short(label || "Option", 40)}: ${short(words(option), 40)}`);
       await page.choose(elementNumber(element), words(option));
       return "Chosen.";
     },
     async scroll_down() {
-      report.step("Page neeche dekh raha hoon");
+      report.step("web", "Reading further down");
       await (await getSurface()).scroll();
       return "Scrolled.";
     },
     async run_command({ command }) {
       if (deletesFiles(words(command)) && !(await isApproved(`Delete files with: ${short(words(command), 200)}`))) return REFUSED;
-      report.step(`$ ${short(words(command).replace(/\s+/g, " "), 120)}`);
+      report.step("command", `${short(words(command).replace(/\s+/g, " "), 120)}`);
       const { code, output, timedOut } = await run(folder, words(command), { signal });
       return `${timedOut ? "Stopped: it took too long" : `Exit code ${code}`}\n${output.slice(-MAX_OUTPUT)}`;
     },
     async write_file({ path, content }) {
-      report.step(`${short(words(path), 60)} likh raha hoon`);
+      report.step("file", `Writing ${short(words(path), 60)}`);
       const { code, output } = await writeFile(folder, words(path), words(content), signal);
       return code === 0 ? "Written." : `Could not write it: ${output}`;
     },
@@ -144,7 +146,7 @@ export async function doTask(task: string, { folder, isHandedOver, openSurface, 
     return `${outcome}\nThe page now:\n${await surface.read().catch(() => "(It could not be read. Try again.)")}`;
   }
 
-  /** A tab the user handed over is part of the task, so he sees it before anything else. */
+  /** A tab the user handed over is part of the task, so the agent sees it before anything else. */
   async function firstLook(): Promise<string> {
     if (!isHandedOver) return "";
     const page = await getSurface();
@@ -164,7 +166,7 @@ export async function doTask(task: string, { folder, isHandedOver, openSurface, 
       }
       if (move.name === "finish") {
         const files = Array.isArray(move.args.files) ? move.args.files.filter((file) => typeof file === "string").map((file) => file.replace(/^\/work\//, "")) : [];
-        return { isDone: move.args.is_done === true, summary: words(move.args.summary), files };
+        return { isDone: move.args.is_done === true, summary: words(move.args.summary), details: words(move.args.details), files };
       }
       messages = [
         ...messages,
@@ -172,7 +174,7 @@ export async function doTask(task: string, { folder, isHandedOver, openSurface, 
         { role: "tool", tool_call_id: move.id, content: (await perform(move)) + (step >= WRAP_UP_AFTER ? `\n\n(Step ${step + 1} of ${MAX_STEPS}. Wrap up soon with what you have.)` : "") },
       ];
     }
-    return { isDone: false, summary: "Bahut steps ho gaye, par kaam poora nahi hua.", files: [] };
+    return { isDone: false, summary: "Bahut steps ho gaye, par kaam poora nahi hua.", details: "", files: [] };
   } finally {
     // Windows stay open after a finished task so the user can look, except when it was stopped.
     await (surface as Surface | null)?.release(signal.aborted).catch(() => { /* It was closed already. */ });

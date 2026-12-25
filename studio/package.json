@@ -1,0 +1,39 @@
+{
+  "name": "kitefall-studio",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "description": "The Kitefall website, app and side panel",
+  "dependencies": {
+    "@astryxdesign/core": "^0.7.35",
+    "@astryxdesign/theme-neutral": "^0.7.35",
+    "@fontsource-variable/figtree": "^5.3.1",
+    "@fontsource-variable/instrument-sans": "^5.3.1",
+    "@lucasmarkes/hairline": "^0.5.1",
+    "@stylexjs/stylex": "^0.19.2",
+    "lucide-react": "^1.96.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@astryxdesign/cli": "^0.7.35",
+    "@types/chrome": "^0.3.10",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  },
+  "scripts": {
+    "dev:app": "vite --config vite.app.ts",
+    "dev:site": "vite --config vite.site.ts",
+    "build": "npm run build:app && npm run build:panel",
+    "build:app": "vite build --config vite.app.ts",
+    "build:panel": "vite build --config vite.panel.ts",
+    "build:site": "vite build --config vite.site.ts",
+    "typecheck": "tsc --noEmit"
+  }
+}

@@ -1,31 +1,35 @@
+import { spawn } from "node:child_process";
 import { mkdir, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, sep } from "node:path";
 import { type Chrome, type Window, openChrome } from "./browser.ts";
 import { createBridge } from "./handed-tab.ts";
+import { openHistory } from "./history.ts";
+import { canSandbox } from "./sandbox.ts";
 import { watchMachine } from "./machine.ts";
 import { createControl } from "./server.ts";
-import { type Task, createTasks } from "./tasks.ts";
+import { type Task, createTasks, isOver } from "./tasks.ts";
 import { doTask } from "./worker.ts";
 
 const SHOT_EVERY_MS = 700;
 const { env } = process;
-const port = Number(env.BHAI_PORT ?? 4747);
-const home = join(homedir(), ".bada-bhai");
-const allowedLocal = env.BHAI_ALLOW_LOCAL?.split(",") ?? [];
-const [width, height] = (env.BHAI_SCREEN ?? "1920x1080").split("x").map(Number);
+const port = Number(env.KITEFALL_PORT ?? 4747);
+const home = join(homedir(), ".kitefall");
+const allowedLocal = env.KITEFALL_ALLOW_LOCAL?.split(",") ?? [];
+const [width, height] = (env.KITEFALL_SCREEN ?? "1920x1080").split("x").map(Number);
 
 if (!env.SARVAM_API_KEY) throw new Error("Add SARVAM_API_KEY to the .env file first");
-await mkdir(env.BHAI_FOLDER ?? join(homedir(), "BadaBhai"), { recursive: true });
+await mkdir(env.KITEFALL_FOLDER ?? join(homedir(), "Kitefall"), { recursive: true });
 await mkdir(home, { recursive: true, mode: 0o700 });
-const folder = await realpath(env.BHAI_FOLDER ?? join(homedir(), "BadaBhai"));
+const folder = await realpath(env.KITEFALL_FOLDER ?? join(homedir(), "Kitefall"));
 
 let chrome: Promise<Chrome> | null = null;
 const getChrome = () => (chrome ??= openChrome({
-  chromePath: env.BHAI_CHROME ?? "/usr/bin/google-chrome", profile: join(home, "chrome"), headless: env.BHAI_HEADLESS === "1", allowedLocal, screen: { width, height },
+  chromePath: env.KITEFALL_CHROME ?? "/usr/bin/google-chrome", profile: join(home, "chrome"), headless: env.KITEFALL_HEADLESS === "1", allowedLocal, screen: { width, height },
   onClose: () => { chrome = null; },
 }).catch((cause) => { chrome = null; throw cause; }));
 
+const history = await openHistory(join(home, "history"));
 const windows = new Map<string, Window>();
 const shots = new Map<string, Buffer>();
 const bridge = createBridge((panel, order) => control.tellPanel(panel, order));
@@ -41,28 +45,53 @@ const tasks = createTasks(
   (task, report, signal) => doTask(`${task.title}\n${task.details}`, {
     folder, allowedLocal, report, signal, isHandedOver: task.tab !== null,
     openSurface: async () => (task.tab ? bridge.controlTab(task.tab, signal) : openWindowFor(task)),
-  }),
-  (list) => control.showTasks(list),
+  }).finally(() => keepLastPicture(task.id)),
+  (list) => { history.save(list); control.showTasks(list); },
+  history.past,
 );
-const control = await createControl({ port, tasks, bridge, machine: watchMachine(), shot: (id) => shots.get(id) ?? null });
+const readMachine = watchMachine();
+const canRunCommands = await canSandbox(folder);
+const control = await createControl({
+  port, tasks, bridge, machine: async () => ({ ...await readMachine(), canRunCommands }),
+  shot: async (id) => shots.get(id) ?? history.picture(id), showFile,
+});
+
+async function takeShot(id: string) {
+  const picture = await windows.get(id)?.page.screenshot({ type: "jpeg", quality: 70, timeout: 3000 }).catch(() => null);
+  if (picture) shots.set(id, picture);
+}
+
+/** The window as the task left it, for the history. */
+async function keepLastPicture(id: string) {
+  await takeShot(id);
+  const picture = shots.get(id);
+  if (picture) await history.savePicture(id, picture).catch((cause) => console.error("The last picture could not be saved:", cause));
+  shots.delete(id);
+}
+
+/** Opens the folder a file is in. The file itself is never opened, as an agent wrote it. */
+async function showFile(file: string): Promise<boolean> {
+  const path = await realpath(join(folder, file)).catch(() => null);
+  if (!path?.startsWith(folder + sep)) return false;
+  spawn("xdg-open", [dirname(path)], { detached: true, stdio: "ignore" }).on("error", (cause) => console.error("The folder could not be opened:", cause)).unref();
+  return true;
+}
 
 /** Keeps a fresh picture of every window that is being worked in. */
 async function takeShots() {
-  const isActive = ({ status }: Task) => status === "working" || status === "waiting";
-  await Promise.all(tasks.list().filter(isActive).map(async ({ id }) => {
-    const picture = await windows.get(id)?.page.screenshot({ type: "jpeg", quality: 55, timeout: 3000 }).catch(() => null);
-    if (picture) shots.set(id, picture);
-  }));
+  await Promise.all(tasks.list().filter((task) => !isOver(task)).map(({ id }) => takeShot(id)));
   setTimeout(() => void takeShots(), SHOT_EVERY_MS);
 }
 
 await control.start();
 void takeShots();
-console.log(`Bada Bhai is ready: http://127.0.0.1:${port}\nWork folder: ${folder}`);
+console.log(`Kitefall is ready: http://127.0.0.1:${port}\nWork folder: ${folder}`);
+if (!canRunCommands) console.warn("Ubuntu is blocking the sandbox, so commands and files won't work yet. See “Allow the sandbox” in agent/README.md.");
 
 async function close() {
   control.stop();
   for (const { id } of tasks.list()) tasks.stop(id);
+  await history.flush();
   await (await chrome)?.close().catch(() => { /* Chrome was closed already. */ });
   process.exit(0);
 }

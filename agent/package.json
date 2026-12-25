@@ -1,9 +1,9 @@
 {
-  "name": "bada-bhai-agent",
+  "name": "kitefall-agent",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Hand over your pending tasks. Bada Bhai does them on your laptop and asks before anything final.",
+  "description": "Hand over your pending tasks. Kitefall does them on your laptop and asks before anything final.",
   "engines": {
     "node": ">=24"
   },

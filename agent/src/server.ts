@@ -3,22 +3,29 @@ import { type IncomingMessage, type ServerResponse, createServer } from "node:ht
 import { z } from "zod";
 import { type Bridge, type Order, extensionId, handedTab } from "./handed-tab.ts";
 import { listen } from "./listen.ts";
-import type { Machine } from "./machine.ts";
+import type { Health } from "./machine.ts";
 import { splitTasks } from "./split.ts";
-import type { Task, Tasks } from "./tasks.ts";
+import { type Task, type Tasks, isOver } from "./tasks.ts";
 
 const MAX_BODY = 8_000_000;
-const PAGES: Record<string, [file: string, type: string]> = {
-  "/": ["ui/index.html", "text/html"], "/style.css": ["ui/style.css", "text/css"], "/app.js": ["ui/app.js", "text/javascript"],
-  "/board.js": ["extension/board.js", "text/javascript"], "/ledger.css": ["extension/ledger.css", "text/css"],
-};
+const APP = new URL("../ui/", import.meta.url);
+const APP_PATHS = ["/", "/tasks"];
+/** Built files have plain names, so nothing outside the app's folder can be asked for. */
+const assetPath = /^\/assets\/[\w-]+(?:\.[\w-]+)*\.(js|css|woff2|svg|png|jpg)$/;
+const TYPES: Record<string, string> = { js: "text/javascript", css: "text/css", woff2: "font/woff2", svg: "image/svg+xml", png: "image/png", jpg: "image/jpeg" };
+const PAGE_RULES = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 const audioType = /^audio\/(webm|ogg|mp4|mpeg|wav)/;
-const TITLE_LENGTH = 70;
+const TITLE_LENGTH = 48;
 const messageBody = z.object({ text: z.string().trim().min(1).max(8000), tab: handedTab.nullish() });
 const panelBody = z.object({ panel: z.string().min(1).max(40) });
 const tabReply = z.object({ id: z.string(), value: z.unknown().optional(), problem: z.string().max(500).optional() });
 const answerBody = z.object({ id: z.string(), answer: z.string().trim().min(1).max(4000) });
 const idBody = z.object({ id: z.string() });
+const idsBody = z.object({ ids: z.array(z.string()).max(1000) });
+const fileBody = z.object({ id: z.string(), file: z.string().min(1).max(500) });
+
+/** Finished tasks go out without their steps, which are only loaded when someone opens one. */
+const brief = (task: Task) => ({ ...task, stepCount: task.steps.length, steps: isOver(task) ? [] : task.steps });
 
 class BadRequest extends Error {}
 
@@ -43,10 +50,10 @@ async function readJson<T>(request: IncomingMessage, schema: z.ZodType<T>): Prom
   }
 }
 
-type Options = { port: number; tasks: Tasks; bridge: Bridge; machine: () => Promise<Machine>; shot: (id: string) => Buffer | null };
+type Options = { port: number; tasks: Tasks; bridge: Bridge; machine: () => Promise<Health>; shot: (id: string) => Promise<Buffer | null>; showFile: (file: string) => Promise<boolean> };
 
 /** The control page. Only this laptop can open it, and only this page and our own extension can give orders. */
-export async function createControl({ port, tasks, bridge, machine, shot }: Options) {
+export async function createControl({ port, tasks, bridge, machine, shot, showFile }: Options) {
   const extension = `chrome-extension://${await extensionId()}`;
   const panels = new Map<string, ServerResponse>();
   /** Chrome doesn't say who opens a live connection, so a panel first proves who it is and gets a ticket. */
@@ -60,9 +67,9 @@ export async function createControl({ port, tasks, bridge, machine, shot }: Opti
       const { text, tab } = await readJson(request, messageBody);
       if (tab) {
         if (request.headers.origin !== extension) throw new BadRequest("Only the extension can hand over a tab");
-        return { added: tasks.add([{ title: text.length > TITLE_LENGTH ? `${text.slice(0, TITLE_LENGTH)}…` : text, details: text }], tab).length };
+        return { added: tasks.add([{ title: text.length > TITLE_LENGTH ? `${text.slice(0, TITLE_LENGTH)}…` : text, details: text }], { said: text, tab }).length };
       }
-      return { added: tasks.add(await splitTasks(text)).length };
+      return { added: tasks.add(await splitTasks(text), { said: text }).length };
     },
     "/api/listen": async (request) => {
       const type = audioType.exec(request.headers["content-type"] ?? "")?.[0];
@@ -82,7 +89,13 @@ export async function createControl({ port, tasks, bridge, machine, shot }: Opti
     },
     "/api/answer": async (request) => { const { id, answer } = await readJson(request, answerBody); return { ok: tasks.answer(id, answer) }; },
     "/api/stop": async (request) => ({ ok: tasks.stop((await readJson(request, idBody)).id) }),
-    "/api/clear": async (request) => { await readJson(request, z.object({})); tasks.clearFinished(); return { ok: true }; },
+    "/api/again": async (request) => ({ ok: tasks.again((await readJson(request, idBody)).id) }),
+    "/api/forget": async (request) => { tasks.forget((await readJson(request, idsBody)).ids); return { ok: true }; },
+    "/api/show-file": async (request) => {
+      const { id, file } = await readJson(request, fileBody);
+      const isFromTask = tasks.list().find((task) => task.id === id)?.result?.files.includes(file);
+      return { ok: Boolean(isFromTask) && await showFile(file) };
+    },
   };
 
   async function handle(request: IncomingMessage, response: ServerResponse) {
@@ -98,7 +111,7 @@ export async function createControl({ port, tasks, bridge, machine, shot }: Opti
       const panel = ticket ? tickets.get(ticket) : undefined;
       if (ticket && !panel) { response.writeHead(403).end(); return; }
       response.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store" });
-      response.write(`event: tasks\ndata: ${JSON.stringify(tasks.list())}\n\n`);
+      response.write(`event: tasks\ndata: ${JSON.stringify(tasks.list().map(brief))}\n\n`);
       watchers.add(response);
       if (panel) panels.set(panel, response);
       request.on("close", () => {
@@ -108,14 +121,27 @@ export async function createControl({ port, tasks, bridge, machine, shot }: Opti
       return;
     }
     if (request.method === "GET" && pathname === "/api/shot") {
-      const picture = shot(searchParams.get("id") ?? "");
+      const picture = await shot(searchParams.get("id") ?? "");
       if (picture) response.writeHead(200, { "Content-Type": "image/jpeg", "Cache-Control": "no-store" }).end(picture);
       else response.writeHead(204).end();
       return;
     }
-    if (request.method === "GET" && PAGES[pathname]) {
-      const [file, type] = PAGES[pathname];
-      response.writeHead(200, { "Content-Type": `${type}; charset=utf-8`, "Cache-Control": "no-store" }).end(await readFile(new URL(`../${file}`, import.meta.url)));
+    if (request.method === "GET" && pathname === "/api/task") {
+      const task = tasks.list().find(({ id }) => id === searchParams.get("id"));
+      json(task ? 200 : 404, task ?? { error: "That task is not here any more" });
+      return;
+    }
+    if (request.method === "GET" && APP_PATHS.includes(pathname)) {
+      const page = await readFile(new URL("index.html", APP)).catch(() => null);
+      if (page) response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Content-Security-Policy": PAGE_RULES }).end(page);
+      else response.writeHead(503, { "Content-Type": "text/plain" }).end("The app isn't built yet. Run: npm run build");
+      return;
+    }
+    const kind = request.method === "GET" ? assetPath.exec(pathname)?.[1] : undefined;
+    if (kind) {
+      const file = await readFile(new URL(pathname.slice(1), APP)).catch(() => null);
+      if (file) response.writeHead(200, { "Content-Type": TYPES[kind], "Cache-Control": "no-cache" }).end(file);
+      else response.writeHead(404).end();
       return;
     }
     if (request.method !== "POST" || !orders[pathname]) { json(404, { error: "Not found" }); return; }
@@ -123,7 +149,7 @@ export async function createControl({ port, tasks, bridge, machine, shot }: Opti
       json(200, await orders[pathname](request));
     } catch (cause) {
       if (!(cause instanceof BadRequest)) console.error(`${pathname} failed:`, cause);
-      json(cause instanceof BadRequest ? 400 : 502, { error: cause instanceof BadRequest ? cause.message : "Bhai abhi sun nahi paaya. Ek baar phir bolo." });
+      json(cause instanceof BadRequest ? 400 : 502, { error: cause instanceof BadRequest ? cause.message : "That didn’t reach Kitefall. Try again." });
     }
   }
 
@@ -137,7 +163,7 @@ export async function createControl({ port, tasks, bridge, machine, shot }: Opti
       response?.write(`event: order\ndata: ${JSON.stringify(order)}\n\n`);
       return Boolean(response);
     },
-    showTasks: (list: readonly Task[]) => tell("tasks", list),
+    showTasks: (list: readonly Task[]) => tell("tasks", list.map(brief)),
     stop: () => { clearInterval(pulse); server.close(); server.closeAllConnections(); },
   };
 }

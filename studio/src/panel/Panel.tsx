@@ -1,0 +1,106 @@
+import { Switch } from "@astryxdesign/core/Switch";
+import { LayoutGrid, Square } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { obey } from "../../../agent/extension/tab.js";
+import { Composer } from "../shared/Composer";
+import { Mark } from "../shared/Mark";
+import { post, useAgent, useNow, useWindowPicture } from "../shared/agent";
+import { clock, timeTaken } from "../shared/format";
+import { Ask, State, StepLine } from "../shared/parts";
+import { type Order, type Task, isActive, isOver } from "../shared/types";
+import { useMic } from "../shared/useMic";
+import { useHandedTab } from "./useHandedTab";
+
+const BOARD = "http://127.0.0.1:4747/";
+const TALK_IS_FRESH_MS = 4000;
+const STEPS = 3;
+const FINISHED = 5;
+
+async function carryOut(order: Order) {
+  const answer = await obey(order).then((value: unknown) => ({ value: value ?? null }), (cause: Error) => ({ problem: String(cause.message).slice(0, 300) }));
+  await post("/api/tab", { id: order.id, ...answer });
+}
+
+function Job({ task, act }: { task: Task; act: (path: string, body: unknown) => void }) {
+  const picture = useWindowPicture(task.id, isActive(task));
+  const now = useNow(isActive(task));
+  const card = useRef<HTMLElement>(null);
+  const isWaiting = task.status === "waiting";
+  useEffect(() => { if (isWaiting) card.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [isWaiting]);
+  return (
+    <article className="job" data-status={task.status} ref={card}>
+      <header>
+        <h2>{task.title}</h2>
+        <State status={task.status} time={task.startedAt ? clock(timeTaken(task, now)) : undefined} />
+        {!isOver(task) && <button className="round small" type="button" onClick={() => act("/api/stop", { id: task.id })} aria-label={`Stop “${task.title}”`} title="Stop"><Square size={12} strokeWidth={1.75} fill="currentColor" /></button>}
+      </header>
+      {isOver(task) ? <p>{task.result?.summary || "You stopped this one."}</p> : (
+        <>
+          {picture && <img src={picture} alt="" />}
+          <ol>{task.steps.slice(picture ? -1 : -STEPS).map((step) => <li key={step.at + step.text}><StepLine step={step} /></li>)}{task.steps.length === 0 && <li className="step">{task.status === "queued" ? "Starts when a place frees up." : "Reading the job…"}</li>}</ol>
+        </>
+      )}
+      {task.question && <Ask key={task.question.text} question={task.question} onAnswer={(answer) => act("/api/answer", { id: task.id, answer })} />}
+    </article>
+  );
+}
+
+export function Panel({ windowId }: { windowId: number }) {
+  const panel = `window-${windowId}`;
+  const { tasks, isOnline } = useAgent({ panel, onOrder: (order) => void carryOut(order).catch((cause: Error) => setNote(cause.message)) });
+  const { tab, isHanded, hand } = useHandedTab(windowId);
+  const [note, setNote] = useState<string | null>(null);
+  const act = (path: string, body: unknown) => void post(path, body).catch((cause: Error) => setNote(cause.message));
+
+  async function give(text: string): Promise<boolean> {
+    try {
+      const { added } = await post<{ added: number }>("/api/tasks", { text, tab: isHanded && tab ? { panel, ...tab } : null });
+      setNote(added > 0 ? null : `No job in “${text}”. Say what you want done.`);
+      return added > 0;
+    } catch (cause) {
+      setNote((cause as Error).message);
+      return false;
+    }
+  }
+  const mic = useMic({ onHeard: async (text) => { await give(text); }, onProblem: setNote });
+  async function talk() {
+    if (mic.isListening()) { mic.stop(); return; }
+    // A side panel can't show Chrome's microphone question, so the first time it is asked in a tab.
+    const { state } = await navigator.permissions.query({ name: "microphone" as PermissionName });
+    if (state === "granted") { setNote(null); await mic.start().catch(() => setNote("No microphone was found. Another app may be using it.")); return; }
+    await chrome.tabs.create({ url: chrome.runtime.getURL("app/mic.html") });
+  }
+
+  // Alt+Shift+B talks from any tab. Pressed again, it sends.
+  const latestTalk = useRef(talk);
+  latestTalk.current = talk;
+  useEffect(() => {
+    const isForUs = (request?: { windowId: number; at: number }) => request?.windowId === windowId && Date.now() - request.at < TALK_IS_FRESH_MS;
+    const onChanged = ({ talk: request }: Record<string, chrome.storage.StorageChange>) => { if (isForUs(request?.newValue as { windowId: number; at: number })) void latestTalk.current(); };
+    chrome.storage.session.onChanged.addListener(onChanged);
+    void chrome.storage.session.get("talk").then(({ talk: request }) => { if (isForUs(request as { windowId: number; at: number })) void latestTalk.current(); });
+    return () => chrome.storage.session.onChanged.removeListener(onChanged);
+  }, [windowId]);
+
+  const current = tasks?.filter((task) => !isOver(task)) ?? [];
+  const finished = tasks?.filter(isOver).slice(-FINISHED).reverse() ?? [];
+  return (
+    <div className="panel">
+      <header className="head"><span className="brand"><Mark size={20} />Kitefall</span><a className="round" href={BOARD} target="_blank" rel="noreferrer" aria-label="Open the full board" title="Open the full board"><LayoutGrid size={18} strokeWidth={1.5} /></a></header>
+      <main>
+        {isOnline === false && <section className="hello"><h1>Kitefall isn’t running</h1><p>Start it on this laptop and this panel connects by itself.</p></section>}
+        {isOnline && current.length + finished.length === 0 && <section className="hello"><h1>What have you been putting off?</h1><p>Press <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>B</kbd> on any page and say it. Press again to send.</p></section>}
+        {isOnline && current.map((task) => <Job key={task.id} task={task} act={act} />)}
+        {isOnline && finished.length > 0 && <section className="finished" aria-label="Finished">{finished.map((task) => <Job key={task.id} task={task} act={act} />)}</section>}
+      </main>
+      <footer>
+        {note && <p className="note" role="status">{note}</p>}
+        <div className="hand" data-on={isHanded}>
+          <Switch label="Work on this page" labelPosition="start" labelSpacing="spread" width="100%" value={isHanded} onChange={(isOn) => void hand(isOn)} isDisabled={!tab} description={tab ? new URL(tab.site).hostname : "Open a website to hand it over"} />
+          {isHanded && <p>Kitefall can use this site as you, and sends its text to Sarvam. Keep this panel open.</p>}
+        </div>
+        <Composer mic={mic} onTalk={() => void talk()} onGive={give} placeholder={isHanded ? "What should it do here?" : "Hand something over"} />
+      </footer>
+    </div>
+  );
+}

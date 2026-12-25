@@ -11,13 +11,13 @@ const DELETES = /(^|[\s;&|(`])(rm|rmdir|unlink|shred|truncate)\s|-delete\b|rmtre
 /** Why using this element needs the user's yes, or null if it doesn't. Kept in code, so no web page can talk its way past it. */
 export function needsYes(action: "click" | "enter", { tag, type, label, form }: ElementFacts): string | null {
   const name = label || "this button";
-  if (type === "checkbox" || type === "radio") return PROMISES.test(label) ? `Tick "${name}"` : null;
-  if (tag === "a") return FINAL_LINK_WORDS.test(label) ? `Open "${name}"` : null;
+  if (type === "checkbox" || type === "radio") return PROMISES.test(label) ? `Tick “${name}”` : null;
+  if (tag === "a") return FINAL_LINK_WORDS.test(label) ? `Open “${name}”` : null;
   const submits = action === "enter" ? tag !== "textarea" : type === "submit" || type === "image";
-  if (submits && form && !form.isSearch && form.fields > 0) return `Submit the form with "${name}"`;
+  if (submits && form && !form.isSearch && form.fields > 0) return `Submit the form with “${name}”`;
   if (action === "enter") return null;
   if (form?.isSearch) return null;
-  return (tag === "button" || type === "button" || type === "submit") && FINAL_WORDS.test(label) ? `Press "${name}"` : null;
+  return (tag === "button" || type === "button" || type === "submit") && FINAL_WORDS.test(label) ? `Press “${name}”` : null;
 }
 
 /** Passwords, card details and government IDs are always left to the user. */

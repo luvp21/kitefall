@@ -21,3 +21,7 @@ node_modules/
 
 # Built apps
 dist/
+
+# Built from studio/
+agent/ui/
+agent/extension/app/

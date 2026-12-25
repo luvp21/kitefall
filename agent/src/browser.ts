@@ -36,7 +36,7 @@ async function moveWindow(context: BrowserContext, page: Page, bounds: ReturnTyp
 }
 
 function controlPage(page: Page, guard: Guard): Surface {
-  const find = (number: number) => page.locator(`[data-bhai="${Number(number)}"]`);
+  const find = (number: number) => page.locator(`[data-kitefall="${Number(number)}"]`);
   return {
     async read() {
       await page.waitForLoadState("domcontentloaded", { timeout: ACTION_TIMEOUT_MS }).catch(() => { /* A slow page is still readable. */ });
@@ -76,7 +76,7 @@ function controlPage(page: Page, guard: Guard): Surface {
 /** A real Chrome window with its own profile, so it never touches the user's everyday Chrome. */
 export async function openChrome({ chromePath, profile, headless, allowedLocal, screen, onClose }: Options): Promise<Chrome> {
   const context = await chromium.launchPersistentContext(profile, {
-    executablePath: chromePath, headless, viewport: headless ? { width: 1200, height: 900 } : null,
+    executablePath: chromePath, headless, viewport: headless ? { width: 1200, height: 640 } : null,
     args: ["--ozone-platform=x11", "--no-first-run", "--no-default-browser-check"],
   });
   context.on("close", onClose);

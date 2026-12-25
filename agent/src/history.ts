@@ -1,0 +1,76 @@
+import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { z } from "zod";
+import { handedTab } from "./handed-tab.ts";
+import { type Task, isOver, stepKinds } from "./tasks.ts";
+
+const KEPT_TASKS = 500;
+const SAVE_AFTER_MS = 400;
+const OWNER_ONLY = 0o600;
+
+const savedTask = z.object({
+  id: z.uuid(), title: z.string(), details: z.string(), note: z.object({ id: z.uuid(), text: z.string() }), tab: handedTab.nullable(),
+  status: z.enum(["queued", "working", "waiting", "done", "failed", "stopped"]), slot: z.number().nullable(),
+  steps: z.array(z.object({ kind: z.enum(stepKinds), text: z.string(), at: z.number() })),
+  question: z.unknown(), result: z.object({ isDone: z.boolean(), summary: z.string(), details: z.string().default(""), files: z.array(z.string()) }).nullable(),
+  addedAt: z.number(), startedAt: z.number().nullable(), endedAt: z.number().nullable(),
+});
+
+/** Work can't be picked up halfway after a restart, so it is marked as stopped instead of looking busy forever. */
+const settle = (task: z.infer<typeof savedTask>): Task => {
+  const isFinished = isOver(task);
+  return { ...task, slot: null, question: null, status: isFinished ? task.status : "stopped", endedAt: task.endedAt ?? task.steps.at(-1)?.at ?? task.addedAt };
+};
+
+/** Keeps every task and the last picture of its window in one private folder on this laptop. */
+export async function openHistory(folder: string) {
+  const file = join(folder, "tasks.json");
+  const pictures = join(folder, "pictures");
+  await mkdir(pictures, { recursive: true, mode: 0o700 });
+  const pictureOf = (id: string) => join(pictures, `${id}.jpg`);
+
+  async function load(): Promise<Task[]> {
+    const text = await readFile(file, "utf8").catch((cause) => { if (cause.code === "ENOENT") return "[]"; throw cause; });
+    try {
+      return z.array(savedTask).parse(JSON.parse(text)).map(settle);
+    } catch (cause) {
+      const aside = `${file}.unreadable-${Date.now()}`;
+      await rename(file, aside);
+      console.error(`The saved tasks could not be read. They were kept in ${aside}.`, cause);
+      return [];
+    }
+  }
+
+  let latest: readonly Task[] | null = null;
+  let timer: NodeJS.Timeout | null = null;
+  let saving: Promise<void> = Promise.resolve();
+
+  function write(): Promise<void> {
+    if (timer) clearTimeout(timer);
+    timer = null;
+    const tasks = latest?.slice(-KEPT_TASKS);
+    latest = null;
+    if (!tasks) return saving;
+    saving = saving.then(async () => {
+      // Written next to the old file and then swapped, so a crash can't leave half a file.
+      await writeFile(`${file}.new`, JSON.stringify(tasks), { mode: OWNER_ONLY });
+      await rename(`${file}.new`, file);
+      const kept = new Set(tasks.map(({ id }) => `${id}.jpg`));
+      await Promise.all((await readdir(pictures)).filter((name) => !kept.has(name)).map((name) => rm(join(pictures, name), { force: true })));
+    }).catch((cause) => console.error("The tasks could not be saved:", cause));
+    return saving;
+  }
+
+  return {
+    past: await load(),
+    save(tasks: readonly Task[]) {
+      latest = tasks;
+      timer ??= setTimeout(() => void write(), SAVE_AFTER_MS);
+    },
+    /** Saves whatever is still waiting to be written. */
+    flush: write,
+    savePicture: (id: string, picture: Buffer) => writeFile(pictureOf(id), picture, { mode: OWNER_ONLY }),
+    picture: async (id: string): Promise<Buffer | null> => (z.uuid().safeParse(id).success ? readFile(pictureOf(id)).catch(() => null) : null),
+  };
+}
+export type History = Awaited<ReturnType<typeof openHistory>>;

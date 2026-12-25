@@ -1,0 +1,50 @@
+import { useCallback, useEffect, useState } from "react";
+import { Brand } from "../shared/Mark";
+import { post, useAgent } from "../shared/agent";
+import { isActive } from "../shared/types";
+import { Live } from "./Live";
+import { Machine } from "./Machine";
+import { TaskDetail } from "./TaskDetail";
+import { Tasks } from "./Tasks";
+import { usePlace } from "./usePlace";
+
+const NOTE_LASTS_MS = 7000;
+
+export function App() {
+  const place = usePlace();
+  const { tasks, health, isOnline } = useAgent();
+  const [note, setNote] = useState<string | null>(null);
+  const say = useCallback((text: string | null) => setNote(text), []);
+  useEffect(() => {
+    if (!note) return;
+    const timer = setTimeout(() => setNote(null), NOTE_LASTS_MS);
+    return () => clearTimeout(timer);
+  }, [note]);
+
+  const act = (path: string, body: unknown) => post<{ ok: boolean }>(path, body).then(({ ok }) => ok, (cause: Error) => { say(cause.message); return false; });
+  const waiting = tasks?.filter(({ status }) => status === "waiting").length ?? 0;
+  const isTasksPage = place.path === "/tasks";
+  useEffect(() => { document.title = waiting > 0 ? `(${waiting}) needs you · Kitefall` : isTasksPage ? "Tasks · Kitefall" : "Kitefall"; }, [waiting, isTasksPage]);
+
+  const link = (path: string, label: string, count = 0) => (
+    <a href={path} aria-current={place.path === path ? "page" : undefined} onClick={(event) => { if (event.metaKey || event.ctrlKey) return; event.preventDefault(); place.go(path); }}>
+      {label}{count > 0 && <span className="count num" aria-label={`, ${count} need you`}>{count}</span>}
+    </a>
+  );
+  const openId = place.get("task");
+  return (
+    <div className={isTasksPage ? "app" : "app is-live"}>
+      <header className="top">
+        <Brand />
+        <nav aria-label="Main">{link("/", "Live", isTasksPage ? waiting : 0)}{link("/tasks", "Tasks")}</nav>
+        <Machine health={health} />
+      </header>
+      {health && !health.canRunCommands && <p className="banner">Ubuntu is blocking Kitefall’s sandbox, so it can’t run commands or write files yet. <a href="https://github.com/luvp21/bada-bhai/tree/main/agent#allow-the-sandbox" target="_blank" rel="noreferrer">See the one-time fix</a></p>}
+      {tasks && (isTasksPage ? <Tasks tasks={tasks} place={place} act={act} /> : <Live tasks={tasks} say={say} act={act} onOpen={(id) => place.set("task", id)} />)}
+      {tasks && <TaskDetail task={tasks.find(({ id }) => id === openId) ?? null} act={act} say={say} onClose={() => place.set("task", null)} />}
+      <p className="toast" role="status" data-shown={Boolean(note) || isOnline === false}>{isOnline === false ? "Lost touch with Kitefall. Trying again…" : note}</p>
+      <span className="sr" aria-live="polite">{tasks?.some(isActive) ? "" : "Nothing is running"}</span>
+    </div>
+  );
+}
+export type Act = (path: string, body: unknown) => Promise<boolean>;

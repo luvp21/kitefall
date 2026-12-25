@@ -6,6 +6,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
+import { fillIn } from "../extension/inpage.js";
 import { type Chrome, openChrome, tile } from "../src/browser.ts";
 
 const PAGE = `<title>Trap</title><form method="post" action="/sent"><label>Email <input name="email" type="email" value="a@b.c"></label><input type="hidden" name="x"></form>
@@ -17,7 +18,7 @@ before(async () => {
   server = createServer((request, response) => { if (request.method === "POST") sent += 1; response.writeHead(200, { "Content-Type": "text/html" }).end(request.method === "POST" ? "<h1>Sent</h1>" : PAGE); });
   await once(server.listen(0, "127.0.0.1"), "listening");
   host = `127.0.0.1:${(server.address() as AddressInfo).port}`;
-  profile = await mkdtemp(join(tmpdir(), "bhai-chrome-"));
+  profile = await mkdtemp(join(tmpdir(), "kitefall-chrome-"));
   chrome = await openChrome({ chromePath: "/usr/bin/google-chrome", profile, headless: true, allowedLocal: [host], screen: { width: 1920, height: 1080 }, onClose: () => {} });
 });
 after(async () => { await chrome.close(); server.close(); await rm(profile, { recursive: true, force: true }); });
@@ -39,6 +40,19 @@ test("describes elements the way the approval rules need", async () => {
   assert.deepEqual(await surface.facts(1), { tag: "input", type: "email", label: "Email", form: { isSearch: false, fields: 1 } });
   assert.deepEqual(await surface.facts(3), { tag: "input", type: "checkbox", label: "I agree", form: null });
   await assert.rejects(surface.facts(99), /no element/);
+});
+
+test("types only into text fields, never into a checkbox", async () => {
+  const { page, surface } = await chrome.openWindow(3);
+  await surface.open(`http://${host}/`);
+  await surface.read();
+  const fill = (number: number) => page.evaluate<string | void>(`(${fillIn})(${number}, "some text")`);
+  assert.match(String(await fill(3)), /not a text field/);
+  assert.match(String(await fill(2)), /not a text field/);
+  assert.equal(await page.locator("input[type=checkbox]").getAttribute("value"), null);
+  assert.equal(await page.locator("input[type=checkbox]").inputValue(), "on");
+  assert.equal(await fill(1), undefined);
+  assert.equal(await page.locator("input[type=email]").inputValue(), "some text");
 });
 
 test("can't reach other programs on this laptop", async () => {

@@ -1,0 +1,101 @@
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { Composer } from "../shared/Composer";
+import { State } from "../shared/parts";
+import { post } from "../shared/agent";
+import { timeTaken, clock } from "../shared/format";
+import { type Task, isOver } from "../shared/types";
+import { useMic } from "../shared/useMic";
+import type { Act } from "./App";
+import { TaskWindow } from "./TaskWindow";
+import { type Anchor, flyStrings } from "./strings";
+
+const SHOWN_AT_ONCE = 4;
+const STAYS_FOR_MS = 30 * 60_000;
+const RECENT = 3;
+const KNOT = 5;
+const LANE_EDGE = 5;
+
+/** Everything still going, plus the rest of the last message, until it is old news. */
+function pickCurrent(tasks: Task[]): Task[] {
+  const lastNote = tasks.at(-1)?.note.id;
+  const isRecent = tasks.some((task) => task.note.id === lastNote && (!isOver(task) || Date.now() - (task.endedAt ?? 0) < STAYS_FOR_MS));
+  const current = tasks.filter((task) => !isOver(task) || (isRecent && task.note.id === lastNote));
+  if (current.length <= SHOWN_AT_ONCE) return current;
+  // With more jobs than places, finished ones make room first.
+  const unfinished = current.filter((task) => !isOver(task));
+  const finished = current.filter(isOver).sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0)).slice(0, Math.max(0, SHOWN_AT_ONCE - unfinished.length));
+  return current.filter((task) => unfinished.includes(task) || finished.includes(task));
+}
+
+function readAnchors(stage: HTMLElement, tasks: Task[]): Anchor[] {
+  const area = stage.getBoundingClientRect();
+  const composer = stage.querySelector(".composer")?.getBoundingClientRect();
+  if (!composer) return [];
+  const middle = composer.left + composer.width / 2;
+  const boxes = [...stage.querySelectorAll("[data-window]")].map((window) => window.getBoundingClientRect());
+  const leftEdge = Math.max(...boxes.filter(({ right }) => right <= middle).map(({ right }) => right));
+  const rightEdge = Math.min(...boxes.filter(({ left }) => left >= middle).map(({ left }) => left));
+  const hasLane = Number.isFinite(leftEdge) && Number.isFinite(rightEdge);
+  return tasks.flatMap((task, index) => {
+    const box = stage.querySelector(`[data-window="${task.id}"]`)?.getBoundingClientRect();
+    if (!box) return [];
+    const isAbove = middle > box.left && middle < box.right;
+    const x = isAbove ? middle : middle < box.left ? box.left - KNOT : box.right + KNOT;
+    const spread = (index - (tasks.length - 1) / 2) * 10;
+    return [{
+      id: task.id, x: x - area.left, y: (isAbove ? box.bottom + KNOT : box.top + 22) - area.top, fromX: middle + spread - area.left, fromY: composer.top + 1 - area.top,
+      lane: hasLane ? { left: leftEdge + LANE_EDGE + index * 4 - area.left, right: rightEdge - LANE_EDGE - (tasks.length - index) * 4 - area.left, bottom: Math.max(...boxes.map(({ bottom }) => bottom)) - area.top } : null,
+      state: isOver(task) ? "over" as const : task.status as "working" | "waiting" | "queued",
+    }];
+  });
+}
+
+type Props = { tasks: Task[]; say: (text: string | null) => void; act: Act; onOpen: (id: string) => void };
+export function Live({ tasks, say, act, onOpen }: Props) {
+  const current = useMemo(() => pickCurrent(tasks), [tasks]);
+  const shown = current.slice(0, SHOWN_AT_ONCE);
+  const queued = current.slice(SHOWN_AT_ONCE);
+  const isHome = shown.length === 0;
+  const stage = useRef<HTMLElement>(null);
+  const strings = useRef<HTMLCanvasElement>(null);
+  const latest = useRef(shown);
+  useLayoutEffect(() => { latest.current = shown; });
+
+  async function give(text: string): Promise<boolean> {
+    try {
+      const { added } = await post<{ added: number }>("/api/tasks", { text });
+      say(added > 0 ? null : `No job in “${text}”. Say what you want done.`);
+      return added > 0;
+    } catch (cause) {
+      say((cause as Error).message);
+      return false;
+    }
+  }
+  const mic = useMic({ onHeard: async (text) => { await give(text); }, onProblem: say });
+  const talk = () => void mic.start().catch(() => say("The microphone is blocked. Allow it next to the address, then try again."));
+
+  useEffect(() => {
+    if (isHome || !strings.current) return;
+    return flyStrings(strings.current, () => (stage.current ? readAnchors(stage.current, latest.current) : []));
+  }, [isHome]);
+
+  return (
+    <main className={isHome ? "stage is-home" : "stage"} ref={stage}>
+      {isHome ? <h1>What have you been putting off?</h1> : (
+        <>
+          <canvas className="strings" ref={strings} aria-hidden="true" />
+          <div className="board" data-count={shown.length}>{shown.map((task) => <TaskWindow key={task.id} task={task} act={act} onOpen={onOpen} />)}</div>
+        </>
+      )}
+      <div className="dock">
+        {queued.length > 0 && <p className="queue"><State status="queued" /> {queued.map(({ title }) => title).join(", ")}</p>}
+        <Composer mic={mic} onTalk={talk} onGive={give} placeholder={isHome ? "Say all of it at once. Kitefall sorts it into jobs." : "Hand over something else"} hasAutoFocus={isHome} />
+      </div>
+      {isHome && tasks.length > 0 && (
+        <ul className="recent" aria-label="Last tasks">
+          {tasks.slice(-RECENT).reverse().map((task) => <li key={task.id}><button type="button" onClick={() => onOpen(task.id)}><span>{task.title}</span><State status={task.status} time={task.startedAt ? clock(timeTaken(task)) : undefined} /></button></li>)}
+        </ul>
+      )}
+    </main>
+  );
+}

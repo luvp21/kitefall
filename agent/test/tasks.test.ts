@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { setTimeout as wait } from "node:timers/promises";
 import { type Work, createTasks } from "../src/tasks.ts";
 
-const done = { isDone: true, summary: "ok", files: [] };
+const done = { isDone: true, summary: "ok", details: "", files: [] };
 const jobs = (count: number) => Array.from({ length: count }, (_, index) => ({ title: `Task ${index}`, details: "x" }));
 
 test("runs four at once, each with its own window, and queues the rest", async () => {
@@ -45,4 +45,25 @@ test("one failing task doesn't stop the others", async (context) => {
   tasks.add(jobs(2));
   await wait(5);
   assert.deepEqual(tasks.list().map(({ status }) => status), ["failed", "done"]);
+});
+
+test("remembers the message behind each task, and can do a finished one again", async () => {
+  const tasks = createTasks(async () => done, () => {});
+  const [id] = tasks.add(jobs(2), { said: "do both" });
+  const [first, second] = tasks.list();
+  assert.equal(first.note.text, "do both");
+  assert.equal(first.note.id, second.note.id);
+  assert.equal(tasks.again(id), false, "it is still going");
+  await wait(5);
+  assert.equal(tasks.again(id), true);
+  assert.equal(tasks.list().length, 3);
+  assert.notEqual(tasks.list()[2].note.id, first.note.id);
+});
+
+test("forgets only finished tasks", async () => {
+  const tasks = createTasks(({ title }) => (title === "Task 0" ? Promise.resolve(done) : new Promise(() => {})), () => {});
+  const ids = tasks.add(jobs(2));
+  await wait(5);
+  tasks.forget(ids);
+  assert.deepEqual(tasks.list().map(({ title }) => title), ["Task 1"]);
 });

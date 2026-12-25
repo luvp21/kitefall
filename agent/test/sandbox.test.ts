@@ -3,10 +3,14 @@ import { mkdtemp, readFile, rm, symlink, writeFile as hostWrite } from "node:fs/
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { run, writeFile } from "../src/sandbox.ts";
+import { canSandbox, run, writeFile } from "../src/sandbox.ts";
 
 let folder: string;
-before(async () => { folder = await mkdtemp(join(tmpdir(), "bhai-test-")); });
+before(async () => {
+  folder = await mkdtemp(join(tmpdir(), "kitefall-test-"));
+  // Without this, "it can't reach that" would also pass when nothing runs at all.
+  assert.ok(await canSandbox(folder), "The sandbox can't start here. See “Allow the sandbox” in the README.");
+});
 after(() => rm(folder, { recursive: true }));
 
 test("works on files in the folder", async () => {
@@ -23,7 +27,7 @@ test("cannot see the home folder, the keys or the internet", async () => {
 });
 
 test("cannot write outside the folder, even through a link", async () => {
-  const secret = join(tmpdir(), `bhai-outside-${process.pid}.txt`);
+  const secret = join(tmpdir(), `kitefall-outside-${process.pid}.txt`);
   await hostWrite(secret, "safe");
   await symlink(secret, join(folder, "link.txt"));
   await writeFile(folder, "link.txt", "changed");
