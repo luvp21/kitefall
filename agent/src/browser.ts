@@ -6,6 +6,7 @@ import { isPublicUrl } from "./gate.ts";
 import { inTime } from "./in-time.ts";
 import { CHROME_FLAGS, UNSEEN_CHROME_FLAGS } from "./system.ts";
 import { type Surface, noProblem, someFacts } from "./surface.ts";
+import { isFileType, isWebFile } from "./web-file.ts";
 
 const APPROVAL_LASTS_MS = 8000;
 const ACTION_TIMEOUT_MS = 6000;
@@ -21,7 +22,7 @@ const readability = await readFile(new URL(import.meta.resolve("@mozilla/readabi
 type Guard = { allowedUntil: number; blocked: boolean };
 export type Window = { page: Page; surface: Surface };
 export type Chrome = { openWindow: (slot: number) => Promise<Window>; readPages: (urls: string[]) => Promise<string>; close: () => Promise<void> };
-type Options = { chromePath: string; profile: string; headless: boolean; allowedLocal: readonly string[]; screen: { width: number; height: number }; /** Only pages are read in it, so there is nothing to see. */ isUnseen?: boolean; onClose: () => void; answerMs?: number };
+type Options = { chromePath: string; profile: string; headless: boolean; allowedLocal: readonly string[]; screen: { width: number; height: number }; /** Only pages are read in it, so there is nothing to see. */ isUnseen?: boolean; /** Tells what a PDF or another file on the web says. Chrome only shows those, without their text. */ readFile: (url: string) => Promise<string>; onClose: () => void; answerMs?: number };
 
 /** Each task gets its own window, tiled so that they can all be watched at once. */
 export function tile(slot: number, { width, height }: Options["screen"]) {
@@ -55,9 +56,10 @@ function withLimit(surface: Surface, ms: number): Surface {
 }
 
 /** The article on a page, found by the same code as Firefox's reader view. */
-async function readArticle(page: Page, url: string): Promise<string> {
+async function readArticle(page: Page, url: string, readFile: Options["readFile"]): Promise<string> {
   try {
-    await page.goto(url, { timeout: READ_TIMEOUT_MS, waitUntil: "domcontentloaded" });
+    const response = await page.goto(url, { timeout: READ_TIMEOUT_MS, waitUntil: "domcontentloaded" });
+    if (isFileType(response?.headers()["content-type"])) return await readFile(url);
     await page.waitForTimeout(READ_SETTLE_MS);
     const { title, text } = await page.evaluate<{ title: string; text: string }>(`(() => {
       const module = {};
@@ -67,6 +69,7 @@ async function readArticle(page: Page, url: string): Promise<string> {
     })()`);
     return `## ${title}\n${url}\n${text.replace(/[ \t]+/g, " ").replace(/\s*\n\s*/g, "\n").trim().slice(0, MAX_ARTICLE) || "(No text)"}`;
   } catch (cause) {
+    if (/download is starting/i.test((cause as Error).message)) return readFile(url);
     return `## ${url}\n(It could not be read: ${(cause as Error).message.split("\n")[0]})`;
   }
 }
@@ -118,7 +121,7 @@ function controlPage(page: Page, guard: Guard): Surface {
 }
 
 /** A real Chrome window with its own profile, so it never touches the user's everyday Chrome. */
-export async function openChrome({ chromePath, profile, headless, allowedLocal, screen, isUnseen = false, onClose, answerMs = ANSWER_MS }: Options): Promise<Chrome> {
+export async function openChrome({ chromePath, profile, headless, allowedLocal, screen, isUnseen = false, readFile, onClose, answerMs = ANSWER_MS }: Options): Promise<Chrome> {
   const context = await chromium.launchPersistentContext(profile, {
     executablePath: chromePath, headless, viewport: headless ? { width: 1200, height: 640 } : null,
     args: [...(isUnseen ? UNSEEN_CHROME_FLAGS : CHROME_FLAGS), "--no-first-run", "--no-default-browser-check"],
@@ -152,9 +155,10 @@ export async function openChrome({ chromePath, profile, headless, allowedLocal, 
     },
     async readPages(urls) {
       return (await Promise.all(urls.map(async (url) => {
+        if (isWebFile(url)) return readFile(url);
         const page = await inTurn(() => (headless ? context.newPage() : newHiddenTab(context)));
         page.on("dialog", (dialog) => void dialog.dismiss().catch(() => { /* It closed by itself. */ }));
-        return inTime(readArticle(page, url), answerMs).catch((cause) => `## ${url}\n(It could not be read: ${cause.message})`).finally(() => void page.close().catch(() => { /* It was closed already. */ }));
+        return inTime(readArticle(page, url, readFile), answerMs).catch((cause) => `## ${url}\n(It could not be read: ${cause.message})`).finally(() => void page.close().catch(() => { /* It was closed already. */ }));
       }))).join("\n\n");
     },
     close: () => context.close(),

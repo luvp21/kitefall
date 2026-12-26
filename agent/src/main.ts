@@ -49,6 +49,7 @@ import { createTandem } from "./tandem.ts";
 import { openInChrome, openTabs, withoutKeys } from "./open-tabs.ts";
 import { composeLine, composeReminder, createSpeaker, forSpeaking, speak } from "./voice.ts";
 import { hasWaited, noteWait, timeFor } from "./waited.ts";
+import { createWebFiles } from "./web-file.ts";
 import { type Reporter, doTask } from "./worker.ts";
 
 /** What a Telegram bot may send. */
@@ -77,11 +78,13 @@ await mkdir(env.KITEFALL_FOLDER ?? join(homedir(), "Kitefall"), { recursive: tru
 await mkdir(home, { recursive: true, mode: 0o700 });
 const folder = await realpath(env.KITEFALL_FOLDER ?? join(homedir(), "Kitefall"));
 
+const webFiles = createWebFiles({ folder, allowedLocal });
+
 /** A Chrome of Kitefall's own, started when it is first needed. */
 function ownChrome(profile: string, isUnseen = false) {
   let chrome: Promise<Chrome> | null = null;
   const forget = () => { chrome = null; };
-  const start = () => openChrome({ chromePath: env.KITEFALL_CHROME ?? CHROME, profile: join(home, profile), headless: env.KITEFALL_HEADLESS === "1", allowedLocal, screen: { width, height }, isUnseen, onClose: forget })
+  const start = () => openChrome({ chromePath: env.KITEFALL_CHROME ?? CHROME, profile: join(home, profile), headless: env.KITEFALL_HEADLESS === "1", allowedLocal, screen: { width, height }, isUnseen, readFile: webFiles.read, onClose: forget })
     .catch((cause) => { forget(); throw cause; });
   return { get: () => (chrome ??= start()), close: async () => { await (await chrome)?.close().catch(() => { /* It was closed already. */ }); } };
 }
@@ -148,7 +151,7 @@ const tasks = createTasks(
     allowedLocal, report: keepGoing(report, tandem.isHolding), signal, skills: await loadSkills(), ways: ways.list(), onLesson: (lesson) => learning.learn(task.id, lesson), details, isHandedOver: task.tab !== null,
     // A page the user handed over is worked on alone, so its text can never reach their other accounts.
     plugins: task.tab ? [] : plugins.tools,
-    readPages, savePages: (pages) => history.savePages(task.id, pages),
+    readPages, keepWebFile: webFiles.keep, savePages: (pages) => history.savePages(task.id, pages),
     openTabs: async (urls) => { if (tandem.isHolding()) return false; await openInOrder(task.id, urls); return true; },
     places: { home: homedir(), store: join(home, "tidied") }, keepFile: saveNew, rowsBefore: task.rows,
     openSurface: async () => (task.tab ? bridge.controlTab(task.tab, signal) : openWindowFor(task, report, signal)),
@@ -156,7 +159,7 @@ const tasks = createTasks(
   (list) => { history.save(list); control.showTasks(list); phone?.review(list); callUser(list); tellIfSettled(list); tellIfCut(list); keepLastDates(list); if (isTickedElsewhere(list)) lift.stop(); },
   history.past,
 );
-const callUser = createCaller({ popUp, answer: tasks.answer });
+const callUser = createCaller({ popUp, answer: tasks.answer, isQuiet: () => tandem.isHolding() });
 /** Gives a file of ours a free name in the work folder. */
 async function saveNew(path: string, content: string): Promise<string | null> {
   const stem = path.replace(/\.\w+$/, "");

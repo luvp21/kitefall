@@ -20,15 +20,15 @@ export function readName(name: string): { stem: string; kind: string } | null {
   return { stem: stem || "File", kind };
 }
 
-/** Puts a file from the user in the work folder, without ever replacing another one. Returns where it is. */
-export async function keepAttached(folder: string, name: string, data: Buffer): Promise<string> {
+/** Puts a file in the work folder, without ever replacing another one. Returns where it is. `place` is always one of our own names. */
+export async function keepAttached(folder: string, name: string, data: Buffer, place = FOLDER): Promise<string> {
   const known = readName(name);
   if (!known) throw new Error("Kitefall can take photos, PDFs, Office files and text");
   if (data.length === 0) throw new Error("That file is empty");
   for (let copy = 1; copy <= MAX_COPIES; copy++) {
-    const path = `${FOLDER}/${known.stem}${copy > 1 ? ` ${copy}` : ""}.${known.kind}`;
+    const path = `${place}/${known.stem}${copy > 1 ? ` ${copy}` : ""}.${known.kind}`;
     // Written from inside the sandbox, so a link planted in the folder can't lead outside it.
-    const { code } = await run(folder, `mkdir -p ${FOLDER} && { [ -e "$1" ] && exit ${TAKEN}; set -C; cat > "$1"; }`, { input: data, args: [path] });
+    const { code } = await run(folder, `mkdir -p ${place} && { [ -e "$1" ] && exit ${TAKEN}; set -C; cat > "$1"; }`, { input: data, args: [path] });
     if (code === 0) return path;
     if (code !== TAKEN) throw new Error("The file could not be saved. Files need the sandbox, see the README");
   }

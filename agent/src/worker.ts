@@ -39,8 +39,12 @@ import { createTidy } from "./tidy.ts";
 import { type LeftKind, readKind } from "./left-to.ts";
 import { type Way, tellWays } from "./ways.ts";
 import { readDetails, videoId } from "./youtube.ts";
+import { NOT_AN_ENGINE, isSearchEngine } from "./search-engines.ts";
+import { isWebFile } from "./web-file.ts";
 
 const MAX_STEPS = 45;
+/** A wait this long is shown among the steps. */
+const WORTH_TELLING_MS = 90_000;
 const WRAP_UP_AFTER = 18;
 const MAX_TOKENS = 3_000_000;
 const SETTLE_MS = 600;
@@ -78,7 +82,7 @@ export type Reporter = {
   ask: (question: Question, settled?: Promise<string>) => Promise<string>;
 };
 export type Result = { isDone: boolean; summary: string; details: string; files: string[]; yourStep?: { text: string; minutes: number; lastDate: string | null; /** What is left, for the label. */ kind?: LeftKind } | null };
-type Context = { folder: string; /** How the user likes things done. */ ways: readonly Way[]; /** Told once, about a job that was done with the user's own files and passed its check. */ onLesson?: (lesson: Lesson) => void; /** The user's own message. */ said: string; /** Stands in for the model in tests. */ think?: typeof nextMove; /** Other jobs from the same message. Somebody else does those. */ others: readonly string[]; /** What earlier jobs pass on, or how far this one had come. */ earlier: string; /** Links the user already has from earlier jobs. */ trusted: string; language: Language; canRunCommands: boolean; isHandedOver: boolean; openSurface: () => Promise<Surface>; allowedLocal: readonly string[]; report: Reporter; signal: AbortSignal; skills: readonly Skill[]; plugins: readonly PluginTool[]; details: Details; readPages: (urls: string[]) => Promise<string>; savePages: (pages: Buffer[]) => Promise<void>; /** False if the user is busy, so nothing was opened. */ openTabs: (urls: string[]) => Promise<boolean>; /** The user's home, and where the way back from tidying is kept. */ places: { home: string; store: string }; /** Keeps a file under a free name in the work folder. */ keepFile: Save; /** How far a list was typed before Kitefall was closed. */ rowsBefore: Rows | null };
+type Context = { folder: string; /** How the user likes things done. */ ways: readonly Way[]; /** Told once, about a job that was done with the user's own files and passed its check. */ onLesson?: (lesson: Lesson) => void; /** The user's own message. */ said: string; /** Stands in for the model in tests. */ think?: typeof nextMove; /** Other jobs from the same message. Somebody else does those. */ others: readonly string[]; /** What earlier jobs pass on, or how far this one had come. */ earlier: string; /** Links the user already has from earlier jobs. */ trusted: string; language: Language; canRunCommands: boolean; isHandedOver: boolean; openSurface: () => Promise<Surface>; allowedLocal: readonly string[]; report: Reporter; signal: AbortSignal; skills: readonly Skill[]; plugins: readonly PluginTool[]; details: Details; readPages: (urls: string[]) => Promise<string>; /** Puts a file from a public website in the work folder and tells where. */ keepWebFile: (url: string, signal: AbortSignal) => Promise<string>; savePages: (pages: Buffer[]) => Promise<void>; /** False if the user is busy, so nothing was opened. */ openTabs: (urls: string[]) => Promise<boolean>; /** The user's home, and where the way back from tidying is kept. */ places: { home: string; store: string }; /** Keeps a file under a free name in the work folder. */ keepFile: Save; /** How far a list was typed before Kitefall was closed. */ rowsBefore: Rows | null };
 
 const words = (value: unknown) => (typeof value === "string" ? value : "");
 const told = (value: unknown) => withoutDashes(words(value));
@@ -96,7 +100,7 @@ function readYourStep({ your_step: text, your_minutes: minutes, your_last_date: 
   return { text: told(text), minutes: Math.min(MAX_STEP_MINUTES, Math.max(1, Math.round(Number(minutes)) || 1)), lastDate: readLastDate(lastDate), kind: readKind(kind) ?? "other" };
 }
 
-export async function doTask(task: string, { folder, ways, onLesson, said, others, think, earlier, trusted, language, canRunCommands, isHandedOver, openSurface, allowedLocal, report, signal, skills, plugins, details, readPages, savePages, openTabs, places, keepFile, rowsBefore }: Context): Promise<Result> {
+export async function doTask(task: string, { folder, ways, onLesson, said, others, think, earlier, trusted, language, canRunCommands, isHandedOver, openSurface, allowedLocal, report, signal, skills, plugins, details, readPages, keepWebFile, savePages, openTabs, places, keepFile, rowsBefore }: Context): Promise<Result> {
   // With the sandbox blocked, offering these would only waste steps on certain failures.
   const ownTools = TOOLS.filter(({ function: { name } }) => (canRunCommands || !NEEDS_SANDBOX.includes(name)) && (!isHandedOver || !NEEDS_OWN_WINDOW.includes(name)));
   // A page the user handed over is worked on alone.
@@ -123,7 +127,12 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
   /** Waiting for the user is not time the work took. */
   const ask: Reporter["ask"] = async (question, settled) => {
     const askedAt = Date.now();
-    try { return await report.ask(question, settled); } finally { waitedMs += Date.now() - askedAt; }
+    try { return await report.ask(question, settled); } finally {
+      const waited = Date.now() - askedAt;
+      waitedMs += waited;
+      // Or the time in between looks like the job was stuck.
+      if (waited > WORTH_TELLING_MS) step("you", `Waited ${Math.round(waited / 60_000)} min for you`);
+    }
   };
   let did: readonly Did[] = [];
   let written: readonly string[] = [];
@@ -282,6 +291,8 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
     async open_url({ url }) {
       if (!isPublicUrl(words(url), allowedLocal)) return "Not allowed. Only public websites can be opened.";
       if (isCarrying(url)) return KEEP_PRIVATE;
+      if (isSearchEngine(words(url))) return NOT_AN_ENGINE;
+      if (isWebFile(words(url))) return "That is a file and not a page, so there is nothing to see or press in the window. read_pages tells what it says, and save_from_web keeps it in the work folder.";
       step("web", `Opening ${siteOf(words(url))}`);
       const site = siteOf(words(url));
       if (shutSites.isShut(site)) return tellShut(site);
@@ -325,6 +336,14 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
     look_in_folder: tidy.look,
     sort_folder: tidy.sort,
     put_back: tidy.putBack,
+    async save_from_web({ url }) {
+      const address = words(url);
+      if (!isPublicUrl(address, allowedLocal)) return "Not allowed. Only files on public websites can be saved.";
+      if (isCarrying(address)) return KEEP_PRIVATE;
+      if ((hasSeenTheirs || hasOpenedFolder) && !links.isKnown(address) && !travel.knows(address)) return "Not saved, because this link didn't come from a search or from the user.";
+      step("file", `Saving a file from ${siteOf(address)}`);
+      return `Saved in the work folder as ${await keepWebFile(address, signal)}. If the user should have it, name it in files when you finish.`;
+    },
     async open_folder({ folder: wanted, to }) {
       const told = await folders.open(words(wanted), to === "change");
       hasOpenedFolder ||= folders.list().length > 0;

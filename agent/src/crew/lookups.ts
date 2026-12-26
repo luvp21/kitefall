@@ -1,6 +1,7 @@
 import { isPublicUrl } from "../gate.ts";
 import type { Links } from "../links.ts";
 import { type Tool, defineTool } from "../sarvam.ts";
+import { NOT_AN_ENGINE, isSearchEngine } from "../search-engines.ts";
 import { canSearch, search } from "../search.ts";
 import type { StepKind } from "../tasks.ts";
 import { describe, findVideos, readDetails, videoId } from "../youtube.ts";
@@ -12,7 +13,7 @@ const text = { type: "string" };
 /** The tools that only look things up. The lead and its helpers share them. */
 export const LOOKUP_TOOLS: readonly Tool[] = [
   ...(canSearch() ? [defineTool("search", "Search Google. Use this instead of opening a search engine. 'products' gives prices from Indian shops.", { query: text, kind: { type: "string", enum: ["web", "products"] } })] : []),
-  defineTool("read_pages", "Read the main text of 1 to 5 web pages at once, without opening a window. For a YouTube video it gives the description and chapters. The quickest way to research. Use open_url instead when you need to click, type or log in.", { urls: { type: "array", items: text } }),
+  defineTool("read_pages", "Read the main text of 1 to 5 web pages, PDFs or Office files on the web at once, without opening a window. For a YouTube video it gives the description and chapters. The quickest way to research. Use open_url instead when you need to click, type or log in.", { urls: { type: "array", items: text } }),
   defineTool("find_videos", "Find YouTube videos and playlists, with their real links, makers and lengths. Always use this for videos instead of search or a website.", {
     query: { type: "string", description: "A few words to look for. Empty for a channel's newest videos or a whole playlist." },
     inside: { type: "string", description: "The link of one channel or playlist to look inside. Empty to look on all of YouTube." },
@@ -81,8 +82,9 @@ export function createLookups({ links, allowedLocal, signal, readPages, isCarryi
         const addresses = (Array.isArray(urls) ? urls : []).map(words).filter((url) => isPublicUrl(url, allowedLocal)).slice(0, MAX_PAGES_AT_ONCE);
         if (addresses.some(isCarrying)) return KEEP_PRIVATE;
         if (addresses.length === 0) return "Give the addresses of public websites.";
+        if (addresses.every(isSearchEngine)) return NOT_AN_ENGINE;
         step("web", addresses.length === 1 ? `Reading ${siteOf(addresses[0])}` : `Reading ${addresses.length} pages at once`, addresses.map(siteOf).join(", "));
-        return lookUp(() => readAll(addresses));
+        return lookUp(() => readAll(addresses.filter((url) => !isSearchEngine(url))));
       },
     } satisfies Record<string, (args: Record<string, unknown>) => Promise<string>>,
   };

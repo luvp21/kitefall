@@ -22,7 +22,7 @@ before(async () => {
   await once(server.listen(0, "127.0.0.1"), "listening");
   host = `127.0.0.1:${(server.address() as AddressInfo).port}`;
   profile = await mkdtemp(join(tmpdir(), "kitefall-chrome-"));
-  chrome = await openChrome({ chromePath: CHROME, profile, headless: true, allowedLocal: [host], screen: { width: 1920, height: 1080 }, onClose: () => {}, answerMs: ANSWER_MS });
+  chrome = await openChrome({ chromePath: CHROME, profile, headless: true, allowedLocal: [host], screen: { width: 1920, height: 1080 }, readFile: async (url) => `the file ${url}`, onClose: () => {}, answerMs: ANSWER_MS });
 });
 after(async () => { await chrome.close(); server.close(); await rm(profile, { recursive: true, force: true }); });
 
@@ -96,7 +96,7 @@ test("a Chrome that only reads needs no screen, so nothing of it can be seen", {
   delete process.env.DISPLAY;
   delete process.env.WAYLAND_DISPLAY;
   const place = await mkdtemp(join(tmpdir(), "kitefall-reading-"));
-  const unseen = await openChrome({ chromePath: CHROME, profile: place, headless: false, allowedLocal: [host], screen: { width: 1920, height: 1080 }, isUnseen: true, onClose: () => {}, answerMs: ANSWER_MS })
+  const unseen = await openChrome({ chromePath: CHROME, profile: place, headless: false, allowedLocal: [host], screen: { width: 1920, height: 1080 }, readFile: async (url) => `the file ${url}`, isUnseen: true, onClose: () => {}, answerMs: ANSWER_MS })
     .finally(() => { Object.assign(process.env, DISPLAY && { DISPLAY }, WAYLAND_DISPLAY && { WAYLAND_DISPLAY }); });
   try { assert.match(await unseen.readPages([`http://${host}/`]), /## Trap/); } finally { await unseen.close(); await rm(place, { recursive: true, force: true }); }
 });

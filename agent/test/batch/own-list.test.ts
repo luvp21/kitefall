@@ -29,7 +29,7 @@ let chrome: Chrome, profile: string;
 before(async () => {
   await once(office.stdout, "data");
   profile = await mkdtemp(join(tmpdir(), "kitefall-list-"));
-  chrome = await openChrome({ chromePath: CHROME, profile, headless: true, allowedLocal: [HOST], screen: { width: 1920, height: 1080 }, onClose: () => {} });
+  chrome = await openChrome({ chromePath: CHROME, profile, headless: true, allowedLocal: [HOST], screen: { width: 1920, height: 1080 }, readFile: async (url) => `the file ${url}`, onClose: () => {} });
 });
 after(async () => { await chrome.close(); office.kill(); await rm(profile, { recursive: true, force: true }); });
 

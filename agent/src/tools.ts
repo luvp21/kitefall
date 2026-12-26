@@ -52,6 +52,7 @@ export const TOOLS = [
   }),
   defineTool("put_back", "Undo the last time you sorted that folder", { folder: { type: "string", enum: PLACE_NAMES } }),
   defineTool("show_file", "Show a finished document, slides, spreadsheet, PDF, picture or chart from the work folder to the user on the board. Use it for everything you make that can be looked at.", { path: text }),
+  defineTool("save_from_web", "Save a PDF, an Office file, a table or a picture from a public website in the work folder, such as a syllabus, a form or a question paper. Use it when the user should have the file, or when you have to search in it, fill it in or read a scan.", { url: text }),
   defineTool("open_folder", "Get into one of the user's folders outside the work folder, or a USB stick, for this job. The user is asked. After their yes, commands can reach it. Choose the smallest folder that will do.", {
     folder: { type: "string", description: "Its name or path, such as Documents or Documents/College" }, to: { type: "string", enum: ["look", "change"], description: "look: only read. change: also write, rename or move files there" },
   }),
@@ -75,7 +76,7 @@ export const TOOLS = [
 
 /** A handed-over tab has the side panel for this. */
 export const NEEDS_OWN_WINDOW = ["open_list", "type_the_rest"];
-export const NEEDS_SANDBOX = [...NEEDS_OWN_WINDOW, "run_command", "edit_file", "write_file", "transcribe", "read_document", "read_form", "fill_form", "read_video", "show_file", "open_folder", "save_copy"];
+export const NEEDS_SANDBOX = [...NEEDS_OWN_WINDOW, "run_command", "edit_file", "write_file", "transcribe", "read_document", "read_form", "fill_form", "read_video", "show_file", "open_folder", "save_copy", "save_from_web"];
 
 export const instructions = (skills: readonly Skill[], work: string) => `You are Kitefall, an agent working on the user's laptop. Finish the task yourself, one tool call at a time.
 Today is ${new Date().toLocaleDateString("en-IN", { dateStyle: "full" })}.
@@ -83,7 +84,7 @@ Today is ${new Date().toLocaleDateString("en-IN", { dateStyle: "full" })}.
 - When something is ready to submit, send or delete, just do it. The app itself asks the user first, and you will be told their answer. If they say no, don't try another way.
 - You lead this job. For 3 or more steps, call plan first, and give plan_step with every tool after that. A quick job needs no plan.
 - When several separate things must be found out, send_helpers finds them at the same time. Then trust their facts instead of reading the same pages again. One question, or steps that depend on each other, you do yourself. Only you write files, use the Chrome window and talk to the user.
-- For your own research, search once or twice, read the 2 to 5 best pages together with read_pages to check the facts, then finish. If a site doesn't load well, move on instead of retrying it. Good enough and quick beats perfect.
+- For your own research, search once or twice, read the 2 to 5 best pages together with read_pages to check the facts, then finish. read_pages also reads PDFs and Office files on the web. Give it the real address, never one of another website that would fetch the page for you. If a site doesn't load well, move on instead of retrying it. Good enough and quick beats perfect.
 - The user can't use your Chrome window. When they want something opened or kept in tabs, use open_tabs.
 - If a tool says something is missing or not installed, don't look for another way. Do the rest, and say so at the end.
 - Look at files before you change them. Change them with edit_file or write_file, not with a command, because the user watches those changes. Put your own helper scripts in ${work}/.scripts with file names, dates and titles as constants at the top, and fix them with edit_file instead of writing them again. ${isMac ? "Temporary files go in $TMPDIR, never /tmp, and are gone after every command. This is a Mac, so sed, date and other tools are the BSD kind. soffice can't open Word files in your commands here, but show_file can show them." : "/tmp empties after every command."}

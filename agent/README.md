@@ -147,6 +147,10 @@ After your yes it moves them.
 
 ### Get your files, and let it into a folder
 
+- It reads PDFs and Office files on the web, such as a syllabus or a set of rules, and can keep one for you: “download that paper and put it on my
+  Desktop”. Files from websites land in the `Downloaded` folder inside your work folder, up to 25 MB each. Programs are never fetched.
+- Slides come out as a real PowerPoint file whose text, tables and charts you can change. Every text is measured before it is placed, so nothing
+  overlaps, and what the speaker says is in the notes.
 - Every finished file has a **Download** button on the board, in the job itself and in the side panel.
 - “Put it on my Desktop” or “save it in Downloads” puts a copy there. A file that is there already is never replaced.
 - When a job needs another folder, such as “add a total to marks.csv in Documents, College”, it asks first: “Read and change files in
@@ -198,6 +202,8 @@ of the fixed lines stay in English.
   own words and sends mistakes back, twice at most. If something is still not right, you are told. Small jobs skip this.
 - **Jobs hand over to each other.** "Compare laptops, add up my expenses, then write which one I can afford" runs the first two together, and the third
   gets both results. Later the same day, "now turn that into slides" still knows what "that" is.
+- **A question doesn't wait unseen.** If you haven't answered on the board or your phone after a minute, it comes up over whatever you are doing. A
+  short one can be answered right there. While you work on something together, it waits until you are done.
 - **You can change your mind.** Say "keep it under 50,000" while it works, on the board or from your phone, and the job hears it before its next move.
 - **It learns how you like things.** Say "from now on sign my notes with my first name" and it does. If you only correct one job, it asks at the end whether
   it should always do that. It learns this from your words alone, never from a website or a file.
