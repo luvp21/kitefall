@@ -1,9 +1,9 @@
 #!/bin/bash
-# Runs on the server, as root, from an unpacked release: setup.sh <domain> <release folder>
+# Runs on the server, as root, from an unpacked release: setup.sh <release folder> [domain]
 # Adds Kitefall next to whatever else runs there. Needs Node 24 and Caddy, and changes neither.
 set -euo pipefail
-domain="$1"; release="$2"
-[[ "$domain" =~ ^[a-z0-9.-]+$ ]] || { echo "That is not a domain: $domain" >&2; exit 1; }
+release="$1"; domain="${2:-}"
+[[ "$domain" =~ ^[a-z0-9.-]*$ ]] || { echo "That is not a domain: $domain" >&2; exit 1; }
 node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 24 ? 0 : 1)' || { echo "Node 24 or newer is needed" >&2; exit 1; }
 command -v caddy > /dev/null || { echo "Caddy is needed" >&2; exit 1; }
 port=3010
@@ -58,9 +58,9 @@ ln -sfn "$release" /opt/kitefall/current
 systemctl daemon-reload
 systemctl enable --quiet kitefall
 
-# A block of its own in Caddy. If the result is wrong in any way, the old file comes back.
+# A block of its own in Caddy, once the name points here. If the result is wrong in any way, the old file comes back.
 caddyfile=/etc/caddy/Caddyfile
-if ! grep -qF "$domain {" "$caddyfile"; then
+if [ -n "$domain" ] && ! grep -qF "$domain {" "$caddyfile"; then
   cp -p "$caddyfile" "$caddyfile.before-kitefall"
   printf '\n# Kitefall server\n%s {\n\treverse_proxy 127.0.0.1:%s\n\theader -Server\n}\n' "$domain" "$port" >> "$caddyfile"
   if ! caddy validate --config "$caddyfile" --adapter caddyfile > /dev/null 2>&1; then

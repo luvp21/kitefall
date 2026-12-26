@@ -39,11 +39,11 @@ Put `KITEFALL_SERVER=http://127.0.0.1:3010` in the laptop's `.env` and start Kit
 It needs Linux with systemd, Node 24 and Caddy, and a domain that points there. It uses about 115 MB of memory, is held under 260 MB, and can share a machine with other things.
 
 ```bash
-server/deploy/deploy.sh ubuntu@<address> <domain>    # the same command installs a new version later
-server/deploy/set-token.sh ubuntu@<address>          # moves the bot's token from .env here to the server
+server/deploy/deploy.sh ubuntu@<address> <domain>       # the same command installs a new version later
+server/deploy/set-token.sh ubuntu@<address> <domain>    # copies the bot's token from .env here to the server
 ```
 
-Then replace the token in the laptop's `.env` with `KITEFALL_SERVER=https://<domain>`, as only one of the two can listen to the bot. Keep `/etc/kitefall/server.env` safe: with another secret, messages that are waiting can't be opened.
+The second one also puts `KITEFALL_SERVER=https://<domain>` in the laptop's `.env`. Only one of the two can listen to the bot, and the laptop then leaves it to the server. Keep `/etc/kitefall/server.env` safe: with another secret, messages that are waiting can't be opened.
 
 ## Limits
 
