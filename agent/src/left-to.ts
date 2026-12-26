@@ -1,5 +1,5 @@
 /** What still has to happen before something is really off the user's mind. The agent and the board both use this file. */
-export const LEFT_KINDS = ["send", "sign", "hand_in", "pay", "buy", "book", "call", "go", "watch", "other"] as const;
+export const LEFT_KINDS = ["send", "sign", "hand_in", "pay", "buy", "book", "call", "go", "watch", "rest", "other"] as const;
 export type LeftKind = (typeof LEFT_KINDS)[number];
 
 type Words = { /** Where there is room. */ long: string; short: string; hinglish: string };
@@ -13,6 +13,7 @@ const WORDS: Record<LeftKind, Words> = {
   call: { long: "Ready, not called yet", short: "Not called yet", hinglish: "Taiyaar hai, call baaki" },
   go: { long: "Ready, you still have to go", short: "Not gone yet", hinglish: "Taiyaar hai, jaana baaki" },
   watch: { long: "Ready, not watched yet", short: "Not watched yet", hinglish: "Taiyaar hai, dekhna baaki" },
+  rest: { long: "Done, except one thing", short: "One thing left", hinglish: "Ho gaya, bas ek cheez baaki" },
   other: { long: "Your turn", short: "Your turn", hinglish: "Ab tumhari baari" },
 };
 type Finished = { status: string; stepDoneAt: number | null; result: { yourStep?: { kind?: LeftKind } | null } | null };

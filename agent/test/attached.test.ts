@@ -3,7 +3,7 @@ import { mkdtemp, readFile, readdir, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { attachedPath, carryFiles, keepAttached, onlyFiles, readName, withFiles } from "../src/attached.ts";
+import { attachedPath, carryFiles, keepAttached, onlyFiles, readName, shareFiles, withFiles } from "../src/attached.ts";
 import { canSandbox } from "../src/sandbox.ts";
 
 // Asked before the first test is there. A wait between tests can let the cleanup run too early.
@@ -49,4 +49,10 @@ test("every job hears about the files, once", () => {
   const details = carryFiles("Pay the bill", ["Attached/bill.jpg"]);
   assert.match(details, /^Pay the bill\n.*Attached\/bill\.jpg$/);
   assert.equal(carryFiles(details, ["Attached/bill.jpg"]), details);
+});
+
+test("a file goes to the job that names it, and to every job if none does", () => {
+  const jobs = [{ details: "Enter the marks from Attached/register.jpg" }, { details: "Clean up Downloads" }];
+  assert.deepEqual(shareFiles(jobs, ["Attached/register.jpg"]), jobs);
+  assert.ok(shareFiles(jobs, ["Attached/bill.pdf"]).every(({ details }) => details.includes("Attached/bill.pdf")));
 });

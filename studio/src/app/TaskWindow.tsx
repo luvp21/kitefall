@@ -26,7 +26,7 @@ export function TaskWindow({ task, act, onOpen, isStarted, isHeld, waitsFor }: {
   const steps = linesOf(task);
   const step = task.result?.yourStep;
   // What was made matters more than the website it came from.
-  const isOnBench = Boolean(task.bench?.pages || task.bench?.draft) || (!picture && hasBench(task.bench));
+  const isOnBench = !task.rows && (Boolean(task.bench?.pages || task.bench?.draft) || (!picture && hasBench(task.bench)));
   const isOnCheck = task.check !== null && (task.check.state === "checking" || isJustChecked);
   // They stay in view until the job itself moves on.
   const isWithHelpers = !isOver(task) && Boolean(task.helpers?.length) && (lastStep?.kind === "crew" || task.helpers?.some(({ state }) => state === "working"));

@@ -18,7 +18,7 @@ import { planLastDates } from "./last-dates.ts";
 import { listen } from "./listen.ts";
 import { BUILT_IN_SKILLS, HOME as home, OWN_SKILLS } from "./paths.ts";
 import { type Language, inWords, languageOf } from "./language.ts";
-import { carryFiles, keepAttached, onlyFiles } from "./attached.ts";
+import { keepAttached, onlyFiles, shareFiles } from "./attached.ts";
 import { createPhone } from "./phone.ts";
 import type { Office } from "./phone-app/office.ts";
 import { canSandbox, readText, writeFile } from "./sandbox.ts";
@@ -37,7 +37,7 @@ import { openRoutines, readGivenWhen } from "./routines.ts";
 import { openSettings } from "./settings.ts";
 import { CHROME, OPEN_FOLDER, SYSTEM, isMac } from "./system.ts";
 import { type Kite, cutLine, kitesOf, reachedGoal, watchCuts } from "./sky.ts";
-import { watchSettled } from "./settle.ts";
+import { hasMovedOn, watchSettled } from "./settle.ts";
 import { keepOwn, shareOut } from "./share-out.ts";
 import { loadSkills } from "./skills.ts";
 import { type Earlier, splitTasks } from "./split.ts";
@@ -174,7 +174,7 @@ async function sortOut(text: string, from: Source, files: readonly string[] = []
   ]);
   const noted = await learning.keepStanding(heard);
   // "From now on keep it to one page" still changes what is going on, but it is no new job.
-  const found = (isOnlyWays(text, heard) ? jobs.filter(({ isChange }) => isChange) : jobs).map((job) => ({ ...job, details: carryFiles(job.details, files) }));
+  const found = shareFiles(isOnlyWays(text, heard) ? jobs.filter(({ isChange }) => isChange) : jobs, files);
   const told = found.flatMap(({ about, isChange, details }) => (about !== null && isChange && tasks.tell(recent[about].id, found.length === 1 ? text : details) ? [recent[about]] : []));
   learning.offer(heard, told[0]?.id);
   const passedOn = told.map(({ title }) => title);
@@ -220,6 +220,8 @@ async function tellHowItWent(all: readonly Task[], news: readonly Task[]) {
   if (isForPhone ? !phone || !isSpoken : !settings.get().isVoiceOn) return;
   const line = await composeLine(all, news, all[0].note.language);
   const recording = await speak(line, isForPhone ? "mp3" : "wav");
+  // Whatever was answered in the meantime is told together with the rest, once that is over.
+  if (hasMovedOn(news, tasks.list())) return;
   if (isForPhone) { await phone?.sendVoice(recording); return; }
   await playLine(line, recording);
 }

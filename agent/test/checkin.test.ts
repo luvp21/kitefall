@@ -22,4 +22,7 @@ test("never keeps secrets, and never lets contact details into an address", () =
   const mine = [{ label: "Email", value: "asha@example.com" }, { label: "Phone", value: "+91 98765 43210" }, { label: "City", value: "Bhopal" }];
   for (const text of ["https://x.com/?e=asha%40example.com", "https://x.com/?p=919876543210"]) assert.ok(carriesDetails(text, mine), text);
   assert.ok(!carriesDetails("best dentist in Bhopal", mine));
+  const site = [{ label: "College marks site", value: "https://marks.college.example/enter?class=5b" }];
+  assert.ok(!carriesDetails("https://marks.college.example/enter?class=5b", site), "a saved website can be opened");
+  assert.ok(carriesDetails("https://x.com/?from=https://marks.college.example/enter?class=5b", site), "but its address goes nowhere else");
 });

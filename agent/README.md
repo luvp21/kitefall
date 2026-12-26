@@ -129,8 +129,10 @@ that says what became of every row.
 It works with pages that reload and pages that don't, pop-ups, linked dropdowns such as state and city, and search boxes with a
 list below. It can't pick dates in a calendar that only has buttons, type passwords or ID numbers, or repeat a payment. Up to 500 rows at a time.
 
-To try it without touching a real website, run `npm run practice` in this folder. It opens a make-believe college office, and the list for it is
-in `practice/students.csv`. Two of its rows are wrong on purpose.
+To try it without touching a real website, run `npm run practice` in this folder. It opens three make-believe sites: a college
+admissions office, an exam office for marks and an internship form. The lists are `practice/students.csv` and `practice/marks.csv`, with a few
+rows that are wrong on purpose. Jobs in Kitefall's own Chrome can't open pages on your laptop, so allow these for the trial: start it with
+`KITEFALL_ALLOW_LOCAL=127.0.0.1:4750 npm start`.
 
 ### Clean up a folder
 
@@ -169,7 +171,8 @@ Kitefall can't call your dentist or sign a letter. It gets the number, timings, 
 The job says what is really true, such as "Written, not sent yet" or "Ready, not paid yet", until you tick it, and never counts as done before that. Open steps come up once a day, at 7 pm
 unless you change it on the You page. On your phone, answer *1 done*.
 
-Save your name, address and college on the **You** page and forms fill themselves. These stay in `~/.kitefall/details.json`, readable
+Save your name, address and college on the **You** page and forms fill themselves. Save the address of a website under a name too, such as
+"College marks site", and you can just say that name. These stay in `~/.kitefall/details.json`, readable
 only by you, and are sent to Sarvam only for a job that needs them. Contact details and full addresses are never put into a web address or a search. Passwords, cards and ID
 numbers are refused.
 

@@ -22,14 +22,6 @@ type Options = {
 
 const describeRow = ({ headers, rows }: Table) => headers.map((header, index) => `${header}: ${rows[0][index] || "(empty)"}`).join("\n");
 
-const LIST_FILE = /[^\s"“”]\.(csv|tsv|xlsx?|ods)\b/i;
-/** A photo may show anything, so there the words have to say it is a list. */
-const PICTURE = /[^\s"“”]\.(jpe?g|png|webp|heic|pdf|docx)\b/i;
-const LIST_WORDS = /\b(list|register|rows|marks|entries|table|all (the |these |those )?\p{L}+s)\b/iu;
-/** Told once, before the first field of a form is filled. Rows typed before the list is open teach nothing. */
-export const LIST_FIRST = "Not typed yet. The user gave you a list. If its rows each have to go into this form, call open_list first, and then type the first row: the rest is typed for you. If this form is about something else, type it again.";
-export const mentionsList = (words: string) => LIST_FILE.test(words) || (PICTURE.test(words) && LIST_WORDS.test(words));
-
 /** What the user reads before they say yes to all the other rows. */
 export function describeReview({ pairs, same, left, unused }: Review): string {
   return [
@@ -39,6 +31,9 @@ export function describeReview({ pairs, same, left, unused }: Review): string {
     ...(unused.length > 0 ? [`Not used: ${unused.join(", ")}`] : []),
   ].join("\n");
 }
+
+/** A photo is read with guesses, so the user gets to see the rows next to their paper. */
+const describeRows = ({ rows, sent }: List) => (sent > 0 ? `\nRead from your photo, so have a quick look:\n${rows.map((row) => row.filter(Boolean).join("  ")).join("\n")}` : "");
 
 /** A whole list for a website: the agent types the first row, and once the user has said yes the others are typed without any model. */
 export function createOwnList({ folder, language, report, signal, save, getWindow, before, read = readList, match = matchChoices }: Options) {
@@ -70,7 +65,7 @@ export function createOwnList({ folder, language, report, signal, save, getWindo
     await stopWatching();
     watch = await window.watch();
     const { list } = open;
-    return `The list has ${list.rows.length} rows${list.left > 0 ? `, and ${list.left} more that don't fit and are left out` : ""}. Every place you type in and press from now on is noted.\n${skipped > 0 ? "The next row" : "The first row"}:\n${describeRow(list)}\n\nType exactly this row into the empty form on the page, every column that has a place there, then press the button that saves it. If the form needs something that isn't in the list, such as a class or a session, ask the user once. Press nothing that isn't needed for a row. When the page has saved it, call type_the_rest. ${NO_ROW_BY_ROW}`;
+    return `The list has ${list.rows.length} rows${list.left > 0 ? `, and ${list.left} more that don't fit and are left out` : ""}. Every place you type in and press from now on is noted.\n${skipped > 0 ? "The next row" : "The first row"}:\n${describeRow(list)}\n\n${list.sent > 0 ? "It was read from a photo. Don't check or read it again, even if a value looks odd: the user sees all rows before they go in, and the website refuses what it can't take. " : ""}Type exactly this row into the empty form on the page, every column that has a place there, then press the button that saves it. If the form needs something that isn't in the list, such as a class or a session, ask the user once. Press nothing that isn't needed for a row. When the page has saved it, call type_the_rest. ${NO_ROW_BY_ROW}`;
   }
 
   async function typeRest(): Promise<string> {
@@ -96,7 +91,7 @@ export function createOwnList({ folder, language, report, signal, save, getWindo
     const { review, pattern } = ready;
     if (review.count === 0) return "None of the other rows can be typed the same way. Finish with is_done false and say why.";
     const site = new URL(pattern.start).origin;
-    const answer = await report.ask({ kind: "approve", text: `Type the other ${review.count === 1 ? "row" : `${review.count} rows`} of “${name}” into ${hostOf(site)} the same way`, detail: describeReview(review) });
+    const answer = await report.ask({ kind: "approve", text: `Type the other ${review.count === 1 ? "row" : `${review.count} rows`} of “${name}” into ${hostOf(site)} the same way`, detail: describeReview(review) + describeRows(list) });
     if (answer !== "yes") return "The user said NO. Only the first row is in. Don't type the others another way. Finish, or do what they ask.";
     const window = await getWindow();
     if (!window) throw new Error("The window is gone");

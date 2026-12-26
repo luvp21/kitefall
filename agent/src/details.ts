@@ -18,9 +18,12 @@ function decoded(text: string): string {
   try { return decodeURIComponent(text.replaceAll("+", " ")); } catch { return text; }
 }
 
+/** The address of a website they use is saved to be opened, but it goes nowhere else. */
+const isAddress = (value: string) => /^https?:\/\/\S+$/i.test(value);
+
 /** Whether a web address or search has one of the user's details in it. A page could ask for that to carry them off. */
 export const carriesDetails = (text: string, list: readonly Detail[]) =>
-  list.some(({ value }) => isTelling(value) && plain(value).length > 0 && plain(decoded(text)).includes(plain(value)));
+  list.some(({ value }) => !(isAddress(value) && text.trim().startsWith(value)) && isTelling(value) && plain(value).length > 0 && plain(decoded(text)).includes(plain(value)));
 
 const wordsIn = (label: string) => label.toLowerCase().replace(/e-mail/g, "email").split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean);
 /** A name field is the user's own unless it says whose it is, such as "Father's name" or "User name". */

@@ -1,4 +1,5 @@
-import { LIST_FIRST, createOwnList, mentionsList } from "./batch/own-list.ts";
+import { createListFirst } from "./batch/list-first.ts";
+import { createOwnList } from "./batch/own-list.ts";
 import type { Rows, Save } from "./batch/typing.ts";
 import { setTimeout } from "node:timers/promises";
 import { type Bench, describeChange, lastLines, readChecks } from "./bench.ts";
@@ -74,6 +75,12 @@ const told = (value: unknown) => withoutDashes(words(value));
 const short = (value: string, length = 70) => (value.length > length ? `${value.slice(0, length - 1)}…` : value);
 const REFUSED = "The user said NO. It was not done. Do not try it another way. Finish, or carry on with the rest.";
 
+/** Pieces it cut out of a photo to look at them again. */
+const MOST_OWN_READS = 2;
+const READ_ENOUGH = "Not read again. More looks at the same photo don't make it clearer, and each one costs the user money. Go on with what was read first, and name what is unclear in finish so the user can check it on the paper.";
+/** A second agent opens the shop as a stranger and finds an empty cart. */
+const FILLS_CART = /\badd (\S+ ){0,2}to (cart|basket|bag)\b/i;
+const IS_PICTURE = /\.(jpe?g|png|webp|tiff?|bmp)$/i;
 const MAX_STEP_MINUTES = 60;
 function readYourStep({ your_step: text, your_minutes: minutes, your_last_date: lastDate, still_to_do: kind }: Record<string, unknown>): Result["yourStep"] {
   if (!told(text)) return null;
@@ -119,9 +126,6 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
   let lastList: readonly Listed[] = [];
   let shownPages: number | null = null;
   let hasLeftFiles = false;
-  let isToldOfList = isHandedOver || !canRunCommands || !mentionsList(task);
-  /** True once at most, when a form is about to be filled and the list for it was never opened. */
-  const isListWaiting = () => { const isWaiting = !isToldOfList && !list.isOpen(); isToldOfList = true; return isWaiting; };
   let changes: readonly string[] = [];
   const hear = () => { const now = report.hear(); changes = [...changes, ...now]; return now; };
   /** What this job has to answer to: its own part of the message, and whatever the user said about it later. */
@@ -139,6 +143,7 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
   let remindedOf: ReadonlySet<string> = new Set();
   /** What went out with the user's yes. None of it can be taken back, and nobody should send it twice without noticing. */
   let sent: readonly string[] = [];
+  let hasFilledCart = false;
   const getSurface = async () => (surface ??= await openSurface());
   const isApproved = async (what: string, detail?: string, canSkip = false) => {
     const isYes = (await ask({ kind: "approve", text: what, ...(detail ? { detail } : {}), ...(canSkip ? { canSkip } : {}) })) === "yes";
@@ -146,6 +151,8 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
     return isYes;
   };
   const list = createOwnList({ folder, language, report: { step, ask, rows: report.rows }, signal, save: keepFile, getWindow: async () => (await getSurface()).list, before: rowsBefore });
+  const listFirst = createListFirst(task, { isAble: !isHandedOver && canRunCommands, isOpen: list.isOpen, isTyped: list.isTyped });
+  let ownReads = 0;
   // Only their own words open one of their folders, never the title a model gave the job.
   const tidy = createTidy({ ...places, said, report: { step, ask, show: report.show } });
   const elementNumber = (value: unknown) => { if (typeof value !== "number" || !Number.isInteger(value)) throw new Error("Give the element's number"); return value; };
@@ -166,6 +173,7 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
     const inList = list.size() > 0 ? `, for the first of ${list.size()} rows` : "";
     if (reason && !(await isApproved(withCount(reason) + inList))) return REFUSED;
     step("press", action === "click" ? `Pressing “${name}”` : "Pressing Enter");
+    hasFilledCart ||= FILLS_CART.test(name);
     if (await page.press(action, number, Boolean(reason) || Boolean(facts.form?.isSearch))) { if (reason) sent = [...sent, name]; return "Done."; }
     if (!(await isApproved(withCount(`Send this form with “${name}”`)))) return REFUSED;
     await page.press(action, number, true);
@@ -246,7 +254,8 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
       const page = await getSurface();
       const facts = await page.facts(elementNumber(element));
       if (isPrivateField(facts)) return "This field is private. Use hand_over so the user can fill it in.";
-      if (isListWaiting()) return LIST_FIRST;
+      const listFirstAnswer = listFirst.beforeTyping();
+      if (listFirstAnswer) return listFirstAnswer;
       step("type", `${short(facts.label || "Field", 40)}: ${short(words(value), 40)}`);
       await page.fill(elementNumber(element), words(value));
       return "Typed.";
@@ -254,7 +263,8 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
     async choose({ element, option }) {
       const page = await getSurface();
       const { label } = await page.facts(elementNumber(element));
-      if (isListWaiting()) return LIST_FIRST;
+      const listFirstAnswer = listFirst.beforeTyping();
+      if (listFirstAnswer) return listFirstAnswer;
       step("type", `${short(label || "Option", 40)}: ${short(words(option), 40)}`);
       await page.choose(elementNumber(element), words(option));
       return "Chosen.";
@@ -271,6 +281,8 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
     },
     async run_command({ command, purpose }) {
       const line = words(command);
+      const refusal = listFirst.beforeReading(line);
+      if (refusal) return refusal;
       const isDeleting = deletesFiles(line) && !isOwnCleanup(inPlainPlaces(folder, line), ownFiles);
       if (isDeleting && !hasLeftFiles) {
         // Nearly always this is only tidying up, which is no reason to disturb the user.
@@ -310,6 +322,11 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
     },
     async read_document({ path, language: script, writing, is_every_page: isEveryPage }) {
       if (form && nameOf(words(path)) === nameOf(form.path)) return "You read that form already, and reading it again gives the same. Go on with fill_form.";
+      const refusal = listFirst.beforeReading(words(path));
+      if (refusal) return refusal;
+      // Pieces it cut out of a photo itself. The user's own files are named in what they said or in the job.
+      const isOwnPicture = IS_PICTURE.test(words(path)) && ![said, task].some((text) => text.includes(nameOf(words(path))));
+      if (isOwnPicture && (ownReads += 1) > MOST_OWN_READS) return READ_ENOUGH;
       const name = short(nameOf(words(path)), 50);
       step("file", `Reading ${name}`);
       await showPage(words(path));
@@ -437,14 +454,16 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
     return `\n\nThe user is looking at this page and means it when they say "this" or "yahan". Work here. Only this website can be opened. If they want a whole list with many rows typed in here, don't do it row by row: finish at once with is_done false and tell them to press "Type a whole list here" in the side panel, where they show one row and the rest is typed for them.\n${await page.read()}`;
   }
 
+  /** Rows that went in were handed in, so only what is left of them is open. */
+  const stepAfterRows = (step: Result["yourStep"]) => (step?.kind === "hand_in" && list.isTyped() ? { ...step, kind: "rest" as const } : step);
   const readResult = (args: Record<string, unknown>): Result => ({
-    isDone: args.is_done === true, summary: told(args.summary), details: told(args.details), yourStep: readYourStep(args),
+    isDone: args.is_done === true, summary: told(args.summary), details: told(args.details), yourStep: stepAfterRows(readYourStep(args)),
     files: Array.isArray(args.files) ? args.files.filter((file) => typeof file === "string").map((file) => nameOf(file)) : [],
   });
   const ownList = () => lastList.map(({ title, url }) => `${title}: ${url}`);
 
-  /** A typed list was checked row by row, and moved files were counted. Only work somebody else can look at is worth the wait: files, or a job big enough to need a plan. What was only sent can't be seen from the folder. */
-  const isWorthChecking = ({ isDone, files }: Result) => isDone && !isHandedOver && !list.isTyped() && !tidy.isDone() && canRunCommands && checks < MAX_CHECKS && (files.length > 0 || (plan !== null && sent.length === 0));
+  /** A typed list was checked row by row, and moved files were counted. Only work somebody else can look at is worth the wait: files, or a job big enough to need a plan. What was only sent, or put in a cart, can't be seen from outside. */
+  const isWorthChecking = ({ isDone, files }: Result) => isDone && !isHandedOver && !list.isTyped() && !tidy.isDone() && canRunCommands && checks < MAX_CHECKS && (files.length > 0 || (plan !== null && sent.length === 0 && !hasFilledCart));
   /** Has the result looked at by a second agent. Text means there is something to put right first. */
   async function check(result: Result): Promise<string | null> {
     checks += 1;
@@ -509,7 +528,7 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
   try {
     const letters = language === "English" || language === "Hinglish" ? "" : ", in the same letters the user wrote in";
     const result = await takeTurns<Result>({
-      messages: [{ role: "system", content: instructions(skills, workPath(folder)) }, { role: "user", content: `Task: ${task}${earlier}${tellWays(ways)}\n\nWrite everything the user reads in ${language}${letters}: the plan, summary, details, your_step, reasons and documents. Only a letter or form for someone else follows its own rules.${await firstLook()}` }],
+      messages: [{ role: "system", content: instructions(skills, workPath(folder)) }, { role: "user", content: `Task: ${task}${earlier}${tellWays(ways)}${listFirst.hint}\n\nWrite everything the user reads in ${language}${letters}: the plan, summary, details, your_step, reasons and documents. Only a letter or form for someone else follows its own rules.${await firstLook()}` }],
       tools, signal, perform, closing: "finish", close, onDraft, onTokens: report.used, hear, think,
       maxSteps: MAX_STEPS, maxTokens: MAX_TOKENS, wrapUpAfter: WRAP_UP_AFTER,
       mayGoOn: () => isApproved(inWords(language, "This is taking longer than usual. Keep going", "Isme zyada time lag raha hai. Chalta rahun")),

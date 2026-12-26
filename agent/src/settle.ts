@@ -3,6 +3,10 @@ import { type Task, isOver } from "./tasks.ts";
 const isSettled = (task: Task) => isOver(task) || task.status === "waiting";
 const stateOf = ({ status, question }: Task) => `${status} ${question?.text ?? ""}`;
 
+/** Whether the user has answered a question since, so asking for that answer out loud would be wrong. */
+export const hasMovedOn = (news: readonly Task[], now: readonly Task[]) =>
+  news.some((task) => task.question !== null && now.find(({ id }) => id === task.id)?.question?.text !== task.question.text);
+
 /** Speaks up once every job from one message is either over or needs the user, instead of after each one. */
 export function watchSettled(onSettled: (all: Task[], news: Task[]) => void, past: readonly Task[] = []) {
   let told: ReadonlyMap<string, string> = new Map(past.map((task) => [task.id, stateOf(task)]));

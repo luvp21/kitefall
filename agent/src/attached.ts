@@ -44,8 +44,13 @@ export function onlyFiles(text: string, files: readonly string[]): { title: stri
   const [name] = files.map((file) => file.slice(FOLDER.length + 1).replace(/\.[^.]+$/, ""));
   return { title: `See what “${name}” needs`, details: text };
 }
-/** Makes sure that every job knows about the files, whatever the model wrote down. */
+/** Tells a job about files it doesn't name yet. */
 export const carryFiles = (details: string, files: readonly string[]) => {
   const missing = files.filter((file) => !details.includes(file));
   return missing.length === 0 ? details : `${details}\n${WHERE} ${missing.join(", ")}`;
 };
+/** A file goes to the jobs that name it. If none does, every job hears about it, so it is never lost. */
+export function shareFiles<T extends { details: string }>(jobs: readonly T[], files: readonly string[]): T[] {
+  const unclaimed = files.filter((file) => !jobs.some(({ details }) => details.includes(file)));
+  return jobs.map((job) => ({ ...job, details: carryFiles(job.details, unclaimed) }));
+}

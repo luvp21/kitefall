@@ -21,3 +21,10 @@
 .view:has(> .rows[data-strip="true"]) > img { object-position: 0 0; }
 /* Over the live window, so both can be seen: the page filling itself in, and how far it is. */
 .view > .rows[data-strip="true"] { position: absolute; inset: auto 12px 12px; height: auto; gap: 8px; padding: 12px 16px; border-radius: 12px; background: var(--float); box-shadow: var(--high); overflow: hidden; }
+/* A finished list shares its window with what is left for the user. With little room, the count and the marks share one line. */
+.view:has(> .rows) { container-type: size; }
+@container (max-height: 88px) {
+  .view > .rows:not([data-strip="true"]) { grid-template-columns: auto minmax(0, 1fr); align-items: center; align-content: center; gap: 16px; padding: 0 16px; overflow: hidden; }
+  .view > .rows:not([data-strip="true"]) .tally b { font-size: 18px; line-height: 24px; letter-spacing: 0; }
+  .view > .rows:not([data-strip="true"]) :is(.pace, ul) { display: none; }
+}
