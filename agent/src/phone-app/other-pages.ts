@@ -9,6 +9,7 @@ import { flying, kitesOf, thisWeek } from "../sky.ts";
 import { type Tandem, workedOn } from "../tandem.ts";
 import { type Task, isOver } from "../tasks.ts";
 import type { Way } from "../ways.ts";
+import { headline, letGo } from "../year.ts";
 import { clockWords, comingUp, countOf, cutTo, howLong, tagOf, when } from "./words.ts";
 
 const MOST_LINES = 8;
@@ -26,11 +27,11 @@ const pairs = (list: readonly Button[]): Button[][] => Array.from({ length: Math
 export function menuPage(tasks: readonly Task[], waiting: number, planned: number): Page {
   const going = tasks.filter((task) => !isOver(task)).length;
   return {
-    text: `*Kitefall*\n${going > 0 ? `${countOf(going, "job")} going on your laptop.` : "Your laptop is free."} Send me a job any time, as text, a voice note, a photo or a file.`,
+    text: `*Kitefall*\n${going > 0 ? `${countOf(going, "job")} going on your laptop.` : headline().replace(/(?<!\?)$/, ".")} Send it to me like a note to yourself, as text, a voice note, a photo or a file.`,
     rows: pairs([
       { label: `Jobs${going > 0 ? ` (${going})` : ""}`, say: "jobs" }, { label: `Needs me${waiting > 0 ? ` (${waiting})` : ""}`, say: "left" },
       { label: `Later${planned > 0 ? ` (${planned})` : ""}`, say: "later" }, { label: "Work together", say: "together" },
-      { label: "Get me started", say: "stuck" }, { label: "Off my mind", say: "sky" }, { label: "About me", say: "you" }, { label: "Settings", say: "settings" },
+      { label: "Get me started", say: "stuck" }, { label: "Let go", say: "sky" }, { label: "About me", say: "you" }, { label: "Settings", say: "settings" },
     ]),
   };
 }
@@ -49,7 +50,7 @@ export const helpPage = (): Page => ({
 /later what is planned
 /together work side by side, such as /together 25 my report
 /stuck get started on something, such as /stuck my essay
-/sky what is off your mind
+/sky what you let go of
 /you your details, and what I learned
 /settings voice, daily reminder and weekly goal
 /stop stop the jobs you sent from here
@@ -110,7 +111,7 @@ export function skyPage(tasks: readonly Task[], { weekGoal, treat }: Settings): 
   const cut = kites.slice(0, MOST_LINES).map(({ title, cutAt, isYours }) => `🪁 ${title}\n${isYours ? "You" : "Kitefall"}, ${when(cutAt)}`);
   const still = open.slice(0, MOST_LINES).map(({ title, isYours, minutes }) => `• ${title}${isYours && minutes ? ` (${minutes} min of yours)` : ""}`);
   return {
-    text: [`*${countOf(week.length, "thing")} off your mind this week*\n${kites.length} in all${goal}`, cut.length > 0 && cut.join("\n\n"), still.length > 0 && `*Still up there*\n${still.join("\n")}`].filter(Boolean).join("\n\n"),
+    text: [kites.length > 0 ? `*${countOf(kites.length, "thing")} you ${letGo()}*\n${week.length} this week${goal}` : `*Nothing let go yet*${goal}`, cut.length > 0 && cut.join("\n\n"), still.length > 0 && `*Still up there*\n${still.join("\n")}`].filter(Boolean).join("\n\n"),
     rows: [[{ label: "Set a weekly goal", say: "settings" }, MENU]],
   };
 }

@@ -13,6 +13,7 @@ const base = `http://127.0.0.1:${PORT}`;
 const shown: string[] = [];
 const answered: string[] = [];
 const opened: string[] = [];
+const putAway: number[] = [];
 const settled: [string, boolean][] = [];
 const forgotten: string[] = [];
 const page = { url: "https://example.com/", title: "Example", by: "", why: "", seconds: null, doneAt: null };
@@ -32,7 +33,8 @@ const control = await createControl({
   give: async (text, _, files) => { given.push([text, files]); tasks.add([{ title: text, details: text }], { said: text }); return { now: [text], later: [] }; }, attach: async (name, data) => { kept.push([name, data.length]); return `Attached/${name}`; }, later: { list: () => [], remove: () => {} }, page: async () => null,
   settings: { get: () => settings, set: async (update) => ({ ...settings, ...update }) }, ring: { get: () => ringing, answer: async ({ kind }) => { answered.push(kind); return true; }, saveNumber: async (number) => number.length > 9 }, tandem: { get: () => null, start: async () => ({ now: [], later: [] }), again: () => {}, break: () => {}, stop: () => {} }, lift: { get: () => null, start: () => {}, done: () => {}, ask: () => {}, answer: () => {}, stop: () => {} }, mine: { list: () => [], set: async (list) => list, add: async (item) => [item] },
   tell: (task, text) => tasks.tell(task, text), learned: { list: async () => ({ ways: [], knowHow: [] }), settle: async (task, isKept) => { settled.push([task, isKept]); return true; }, forgetWay: async (way) => { forgotten.push(way); }, forgetKnowHow: async (name) => { forgotten.push(name); } },
-  moments: { meet: () => {}, sites: () => [{ id: "plan", site: "youtube.com" }], opened: (plan) => { reachedPlans.push(plan); return true; } }, port: PORT, tasks, bridge: createBridge(() => false), everyday, desk, machine: async () => ({ cpu: 1, memoryGb: 1, totalGb: 2, cores: 2, canRunCommands: true, isExtensionOld: false, system: "ubuntu" as const }),
+  arrival: { get: () => ({ at: 5, sent: [{ text: "papa ka bill", sentAt: 1, taskIds: [], isSorted: false }] }), putAway: () => { putAway.push(1); } },
+  moments: { meet: () => {}, sites: () => [{ id: "plan", site: "youtube.com" }], opened: (plan) => { reachedPlans.push(plan); return true; } }, port: PORT, tasks, bridge: createBridge(() => false), everyday, desk, machine: async () => ({ phone: null, cpu: 1, memoryGb: 1, totalGb: 2, cores: 2, canRunCommands: true, isExtensionOld: false, system: "ubuntu" as const }),
   shot: async (id) => (id === "known" ? Buffer.from("jpg") : null), showFile: async (file) => { shown.push(file); return true; }, findFile: async (file) => (file.startsWith("Made/") ? fileURLToPath(new URL(`../package.json`, import.meta.url)) : null), openList: async ({ list }) => { opened.push(...(list ?? []).map(({ url }) => url)); return true; },
 });
 let id = "";
@@ -53,6 +55,19 @@ test("sends steps only when a finished task is opened", async () => {
   const opened = await (await fetch(`${base}/api/task?id=${id}`)).json();
   assert.equal(opened.steps[0].text, "Writing a.txt");
   assert.equal((await fetch(`${base}/api/task?id=nope`)).status, 404);
+});
+
+test("whoever opens the board sees what waited for the laptop, and can put it away", async () => {
+  assert.equal(control.isBoardOpen(), false);
+  const events = await fetch(`${base}/api/events`);
+  const reader = events.body?.getReader();
+  let text = "";
+  while (reader && !text.includes("event: arrival")) text += new TextDecoder().decode((await reader.read()).value);
+  assert.match(text, /event: arrival\ndata: .*papa ka bill/);
+  assert.equal(control.isBoardOpen(), true);
+  await reader?.cancel();
+  assert.deepEqual(await (await post("/api/put-away", {})).json(), { ok: true });
+  assert.equal(putAway.length, 1);
 });
 
 test("shows only files that the task itself made", async () => {

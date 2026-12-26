@@ -15,6 +15,7 @@ import { noteAfter, post, useAgent, useNow, useWindowPicture } from "../shared/a
 import { clock, timeTaken } from "../shared/format";
 import { Ask, State, StepLine } from "../shared/parts";
 import { type Given, type Order, type Task, isActive, isOver, linesOf, shownStatus } from "../shared/types";
+import { headline } from "../../../agent/src/year";
 import { useMic } from "../shared/useMic";
 import { AddList, ShowOnceCard } from "./ShowOnce";
 import { useHandedTab } from "./useHandedTab";
@@ -33,7 +34,7 @@ async function carryOut(order: Order) {
   await post("/api/tab", { id: order.id, ...answer });
 }
 
-function Job({ task, act }: { task: Task; act: (path: string, body: unknown) => void }) {
+function Job({ task, act }: { task: Task; act: (path: string, body: unknown) => Promise<boolean> }) {
   const picture = useWindowPicture(task.id, isActive(task));
   const now = useNow(isActive(task));
   const card = useRef<HTMLElement>(null);
@@ -70,7 +71,8 @@ export function Panel({ windowId }: { windowId: number }) {
   const { isAllowed, allow } = useMyChrome();
   useNewest(isOnline === false || tasks?.every(isOver) === true);
   const [note, setNote] = useState<string | null>(null);
-  const act = (path: string, body: unknown) => void post(path, body).catch((cause: Error) => setNote(cause.message));
+  const [draft, setDraft] = useState("");
+  const act = (path: string, body: unknown) => post<{ ok: boolean }>(path, body).then(({ ok }) => ok, (cause: Error) => { setNote(cause.message); return false; });
 
   const attached = useAttached(setNote);
   const show = useShowOnce({ tab, panel, say: setNote });
@@ -115,7 +117,7 @@ export function Panel({ windowId }: { windowId: number }) {
       <main>
         {isOnline === false && <section className="hello"><h1>Kitefall isn’t running</h1><p>Start it on this laptop and this panel connects by itself.</p></section>}
         {isOnline && <ShowOnceCard show={show} />}
-        {isOnline && show.phase.name === "idle" && current.length + finished.length === 0 && <section className="hello"><h1>What have you been putting off?</h1><p>Press <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>B</kbd> on any page and say it. Press again to send.</p></section>}
+        {isOnline && show.phase.name === "idle" && current.length + finished.length === 0 && <section className="hello"><h1>{headline()}</h1><p>Press <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>B</kbd> on any page and say it. Press again to send.</p></section>}
         {isOnline && current.map((task) => <Job key={task.id} task={task} act={act} />)}
         {isOnline && finished.length > 0 && <section className="finished" aria-label="Finished">{finished.map((task) => <Job key={task.id} task={task} act={act} />)}</section>}
       </main>
@@ -130,7 +132,7 @@ export function Panel({ windowId }: { windowId: number }) {
           {isHanded && <p>Kitefall can use this site as you, and sends its text to Sarvam. Keep this panel open.</p>}
           {isHanded && isOnline && <AddList show={show} />}
         </div>
-        <Composer mic={mic} attached={attached} onTalk={() => void talk()} onGive={give} placeholder={isHanded ? "What should it do here?" : "Hand something over"} />
+        <Composer mic={mic} attached={attached} text={draft} setText={setDraft} onTalk={() => void talk()} onGive={give} placeholder={isHanded ? "What should it do here?" : "Hand something over"} />
       </footer>
     </div>
   );

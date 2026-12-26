@@ -57,7 +57,7 @@ function Detail({ task, act, say, onClose }: { task: Task; act: Act; say: (text:
       )}
       {task.rows && <RowsView rows={task.rows} tookMs={isFinished ? timeTaken(task) : undefined} />}
       {!task.rows && task.result?.details && <Kept text={task.result.details} />}
-      {task.question && <Ask key={task.question.text} question={task.question} onAnswer={(answer) => void act("/api/answer", { id: task.id, answer })} />}
+      {task.question && <Ask key={task.question.text} question={task.question} onAnswer={(answer) => act("/api/answer", { id: task.id, answer })} />}
       {!isFinished && <Tell task={task} act={act} />}
       {picture && <img className="last" src={picture} alt={isFinished ? "The window as Kitefall left it" : "The window right now"} />}
       {(bench?.pages || !picture) && hasBench(bench) && <Bench id={task.id} bench={bench} />}

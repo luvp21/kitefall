@@ -41,14 +41,14 @@ export type Task = {
   putOffDays: number; due: string | null; isRoutine: boolean; stepDoneAt: number | null;
   addedAt: number; startedAt: number | null; endedAt: number | null;
 };
-export type Health = { cpu: number; memoryGb: number; totalGb: number; cores: number; canRunCommands: boolean; isExtensionOld: boolean; system: "ubuntu" | "mac" };
+export type Health = { /** The chat the user can write from while they are out. */ phone: string | null; cpu: number; memoryGb: number; totalGb: number; cores: number; canRunCommands: boolean; isExtensionOld: boolean; system: "ubuntu" | "mac" };
 export type Order = { id: string; tabId: number; site: string; name: string; args: unknown[] };
 
 export const isOver = ({ status }: Task) => status === "done" || status === "failed" || status === "stopped";
 /** Five pages of one site read in a row are one line, not five. */
 export const linesOf = ({ steps }: Task) => steps.filter(({ text }, index) => text !== steps[index + 1]?.text);
-/** Done, except for one small thing only the user can do. */
-export const hasOpenStep = ({ result, stepDoneAt }: Task) => Boolean(result?.yourStep) && stepDoneAt === null;
+/** Done, except for one small thing only the user can do. A job that failed is Kitefall's to try again, and never shown as theirs. */
+export const hasOpenStep = ({ status, result, stepDoneAt }: Task) => status === "done" && Boolean(result?.yourStep) && stepDoneAt === null;
 /** A job isn't called done while its last step is still open. */
-export const shownStatus = (task: Task): Status | "yours" => (task.status === "done" && hasOpenStep(task) ? "yours" : task.status);
+export const shownStatus = (task: Task): Status | "yours" => (hasOpenStep(task) ? "yours" : task.status);
 export const isActive = ({ status }: Task) => status === "working" || status === "waiting";

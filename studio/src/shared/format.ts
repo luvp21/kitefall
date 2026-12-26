@@ -23,6 +23,8 @@ export function longTime(ms: number): string {
   const hours = Math.floor(minutes / 60);
   return `${hours} ${hours === 1 ? "hour" : "hours"} ${minutes % 60} min`;
 }
+/** How soon after the laptop was opened everything was over. Seconds say more as long as there are only a few. */
+export const soonAfter = (ms: number) => `Finished ${ms < 120_000 ? `${Math.max(1, Math.round(ms / 1000))} seconds` : longTime(ms)} after you opened the laptop.`;
 /** How long a video is. */
 export function lengthOf(seconds: number): string {
   const minutes = Math.max(1, Math.round(seconds / 60));

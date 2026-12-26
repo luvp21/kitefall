@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { Arrival } from "../../../agent/src/arrival";
 import type { Cut } from "../../../agent/src/sky";
 import type { Detail, Given, Health, Later, Learned, Lift, Order, Ring, Settings, Tandem, Task } from "./types";
 
@@ -52,10 +53,10 @@ export async function loadLearned(): Promise<Learned> {
   return response.json();
 }
 
-type Listener = { panel?: string; onTasks: (tasks: Task[]) => void; onHealth?: (health: Health) => void; onSettings?: (settings: Settings) => void; onSaid?: (line: string) => void; onLater?: (later: Later[]) => void; onTandem?: (tandem: Tandem | null) => void; onLift?: (sitting: Lift | null) => void; onRing?: (ring: Ring | null) => void; onCut?: (cut: Cut) => void; onOrder?: (order: Order) => void; onOnline: (isOnline: boolean) => void };
+type Listener = { panel?: string; onTasks: (tasks: Task[]) => void; onHealth?: (health: Health) => void; onSettings?: (settings: Settings) => void; onSaid?: (line: string) => void; onLater?: (later: Later[]) => void; onTandem?: (tandem: Tandem | null) => void; onLift?: (sitting: Lift | null) => void; onRing?: (ring: Ring | null) => void; onCut?: (cut: Cut) => void; onArrival?: (arrival: Arrival | null) => void; onOrder?: (order: Order) => void; onOnline: (isOnline: boolean) => void };
 
 /** Stays connected to the agent, and connects again by itself if it was restarted. Returns a way to stop. */
-function connect({ panel, onTasks, onHealth, onSettings, onSaid, onLater, onTandem, onLift, onRing, onCut, onOrder, onOnline }: Listener): () => void {
+function connect({ panel, onTasks, onHealth, onSettings, onSaid, onLater, onTandem, onLift, onRing, onCut, onArrival, onOrder, onOnline }: Listener): () => void {
   let events: EventSource | null = null;
   let timer = 0;
   let isStopped = false;
@@ -76,6 +77,7 @@ function connect({ panel, onTasks, onHealth, onSettings, onSaid, onLater, onTand
     events.addEventListener("lift", ({ data }) => onLift?.(JSON.parse(data)));
     events.addEventListener("ring", ({ data }) => onRing?.(JSON.parse(data)));
     events.addEventListener("cut", ({ data }) => onCut?.(JSON.parse(data)));
+    events.addEventListener("arrival", ({ data }) => onArrival?.(JSON.parse(data)));
     events.addEventListener("order", ({ data }) => onOrder?.(JSON.parse(data)));
   }
   void open();
@@ -91,18 +93,19 @@ export function useAgent({ panel, onOrder }: { panel?: string; onOrder?: (order:
   const [tandem, setTandem] = useState<Tandem | null>(null);
   const [lift, setLift] = useState<Lift | null>(null);
   const [ring, setRing] = useState<Ring | null>(null);
+  const [arrival, setArrival] = useState<Arrival | null>(null);
   const [cuts, setCuts] = useState<readonly Cut[]>([]);
   const nextCut = useCallback(() => setCuts(([, ...rest]) => rest), []);
   const [isOnline, setIsOnline] = useState<boolean | null>(null);
   const order = useRef(onOrder);
   order.current = onOrder;
-  useEffect(() => connect({ panel, onTasks: setTasks, onHealth: setHealth, onSettings: setSettings, onSaid: setSaid, onLater: setLater, onTandem: setTandem, onLift: setLift, onRing: setRing, onCut: (cut) => setCuts((old) => [...old, cut]), onOnline: setIsOnline, onOrder: (given) => order.current?.(given) }), [panel]);
+  useEffect(() => connect({ panel, onTasks: setTasks, onHealth: setHealth, onSettings: setSettings, onSaid: setSaid, onLater: setLater, onTandem: setTandem, onLift: setLift, onRing: setRing, onArrival: setArrival, onCut: (cut) => setCuts((old) => [...old, cut]), onOnline: setIsOnline, onOrder: (given) => order.current?.(given) }), [panel]);
   useEffect(() => {
     if (!said) return;
     const timer = setTimeout(() => setSaid(null), SAID_LASTS_MS);
     return () => clearTimeout(timer);
   }, [said]);
-  return { tasks, later, health, settings, said, lift, ring, cut: cuts[0] ?? null, nextCut, tandem, isOnline };
+  return { tasks, later, health, settings, said, lift, ring, arrival, cut: cuts[0] ?? null, nextCut, tandem, isOnline };
 }
 
 /** The task's Chrome window: live while it works, and the last picture once it is over. */

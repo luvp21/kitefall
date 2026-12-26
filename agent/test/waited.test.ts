@@ -37,12 +37,14 @@ test("messages that waited are all started, told as one, and finished with one l
   const sent: string[] = [];
   const given: { text: string; sentAt: number }[] = [];
   let settled = 0;
+  const shown: (readonly string[])[] = [];
   const wrote = (text: string, age: number): Incoming => ({ text, sentAt: Date.now() - age, voice: async () => null, files: async () => [], settled: async () => { settled += 1; } });
   let inbox = [wrote("status", 3 * HOUR), wrote("fill the form", 3 * HOUR), wrote("yes", 2 * HOUR), wrote("find a cooker", HOUR)];
   const tasks = createTasks(async () => ({ isDone: true, summary: "ok", details: "", files: [] }), (list) => phone?.review(list));
   const phone: ReturnType<typeof createPhone> = createPhone({
     isHolding: () => false, tasks: () => tasks, past: [], shot: async () => null, listen: async () => "", openFile: async () => null, attach: async (name) => name, answerRing: async () => null,
     line: { name: "Phone", pauseMs: 5, stop: () => {}, poll: async () => { const now = inbox; inbox = []; return now; }, send: async (text) => { sent.push(text); } },
+    arrived: (messages) => { shown.push(messages.map(({ text }) => text)); return (index, text, ids) => { shown.push([`${index}`, text, `${ids.length}`]); }; },
     give: async (text, _, _files, sentAt) => { given.push({ text, sentAt }); tasks.add([{ title: text, details: "" }], { from: "phone" }); return { now: [text], later: [] }; },
   });
   phone.start();
@@ -54,4 +56,5 @@ test("messages that waited are all started, told as one, and finished with one l
   assert.equal(sent.filter((text) => /laptop is on it/.test(text)).length, 1, "one answer for all of them");
   assert.equal(sent.at(-1), "Both jobs that waited for the laptop: 2 done.");
   assert.equal(settled, 4);
+  assert.deepEqual(shown, [["fill the form", "find a cooker"], ["0", "fill the form", "1"], ["1", "find a cooker", "1"]], "the board shows the messages first, and then the jobs in them");
 });

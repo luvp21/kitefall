@@ -103,6 +103,8 @@ type Options = {
   openFile: (file: string) => Promise<Buffer | null>;
   /** Takes an answer to a reminder. Returns what to say back, or null if the message was about something else. */
   answerRing: (text: string) => Promise<string | null>;
+  /** Shows on the board what waited for the laptop. Returns how to tell which jobs were in each message. */
+  arrived?: (messages: readonly { text: string; sentAt: number }[]) => (index: number, text: string, taskIds: readonly string[]) => void;
   /** Tells a yes or no from a reply in any words. Null if it is neither. */
   understand?: typeof meaningOf;
   /** Tells a new request from an answer to a question that takes any words. */
@@ -110,7 +112,7 @@ type Options = {
 };
 
 /** Takes jobs from the user's phone, and sends back results, pictures and questions. */
-export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past, shot, listen, give, attach, openFile, answerRing, understand = meaningOf, leavesOpen = isSomethingElse }: Options) {
+export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past, shot, listen, give, attach, openFile, answerRing, arrived, understand = meaningOf, leavesOpen = isSomethingElse }: Options) {
   let told: ReadonlySet<string> = new Set(past.map(({ id }) => id));
   let asked: Asked | null = null;
   /** Older questions that a newer one took the place of. Their buttons still work, and they are asked again once nothing newer is open. */
@@ -346,17 +348,21 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
         ? words("The laptop is back, and I have your message. Starting now.", "Laptop khul gaya, tumhara message mil gaya. Abhi shuru karta hoon.")
         : words(`The laptop is back. You sent ${work.length} messages while it was off. Starting now.`, `Laptop khul gaya. Band tha tab tumne ${work.length} message bheje the. Abhi shuru karta hoon.`));
     }
+    const sorted = work.length > 0 ? arrived?.(work) : undefined;
     let taken: Taken = { started: [], parts: [] };
     for (const incoming of all) {
       if (work.includes(incoming)) {
+        let found: { text: string; ids: readonly string[] } = { text: incoming.text, ids: [] };
         try {
           const message = await read(incoming);
           if (message && CANCEL.has(plain(message.text))) await stopAll();
           else if (message) {
             const { started, parts } = await takeWork(message.text, message.isSpoken, message.files, incoming.sentAt);
             taken = { started: [...taken.started, ...started], parts: [...taken.parts, ...parts] };
+            found = { text: message.text, ids: started };
           }
         } catch (cause) { await tellFailed(cause); }
+        sorted?.(work.indexOf(incoming), found.text, found.ids);
       }
       await settle(incoming);
     }

@@ -6,9 +6,11 @@ import { State } from "../shared/parts";
 import { noteAfter, post } from "../shared/agent";
 import { type Given, type Later, type Lift, type Tandem, type Task, isLeftToUser, isOver } from "../shared/types";
 import { useMic } from "../shared/useMic";
+import type { Arrival } from "../../../agent/src/arrival";
 import type { Act } from "./App";
+import { Arrived, idsIn } from "./Arrived";
+import { Home } from "./Home";
 import { LiftCard } from "./LiftCard";
-import { Pile } from "./Pile";
 import { TandemBand, TogetherSwitch } from "./TandemBand";
 import { TaskWindow } from "./TaskWindow";
 import { type Anchor, flyStrings } from "./strings";
@@ -18,12 +20,12 @@ const STAYS_FOR_MS = 30 * 60_000;
 const KNOT = 6;
 const LANE_EDGE = 5;
 
-/** Everything still going, plus the rest of the last message, until it is old news. */
-function pickCurrent(all: Task[]): Task[] {
-  const tasks = all.filter((task) => !isLeftToUser(task));
+/** Everything still going, plus the rest of the last message, until it is old news. What came in with the laptop is told on the line once it is over. */
+function pickCurrent(all: Task[], arrived: ReadonlySet<string>): Task[] {
+  const tasks = all.filter((task) => !isLeftToUser(task) && !(arrived.has(task.id) && isOver(task)));
   const lastNote = tasks.at(-1)?.note.id;
   const isRecent = tasks.some((task) => task.note.id === lastNote && (!isOver(task) || Date.now() - (task.endedAt ?? 0) < STAYS_FOR_MS));
-  const current = tasks.filter((task) => !isOver(task) || (isRecent && task.note.id === lastNote));
+  const current = tasks.filter((task) => !isOver(task) || (isRecent && task.note.id === lastNote && arrived.size === 0));
   if (current.length <= SHOWN_AT_ONCE) return current;
   // With more jobs than places, finished ones make room first.
   const unfinished = current.filter((task) => !isOver(task));
@@ -54,14 +56,17 @@ function readAnchors(stage: HTMLElement, tasks: Task[], isFocus: boolean): Ancho
   });
 }
 
-type Props = { tasks: Task[]; later: Later[]; said: string | null; lift: Lift | null; tandem: Tandem | null; say: (text: string | null) => void; act: Act; onOpen: (id: string) => void; onAll: () => void };
-export function Live({ tasks, later, said, lift, tandem, say, act, onOpen, onAll }: Props) {
-  const current = useMemo(() => pickCurrent(tasks), [tasks]);
+type Props = { tasks: Task[]; later: Later[]; arrival: Arrival | null; phone: string | null; said: string | null; lift: Lift | null; tandem: Tandem | null; say: (text: string | null) => void; act: Act; onOpen: (id: string) => void; onAll: () => void };
+export function Live({ tasks, later, arrival, phone, said, lift, tandem, say, act, onOpen, onAll }: Props) {
+  const current = useMemo(() => pickCurrent(tasks, idsIn(arrival)), [tasks, arrival]);
   const shown = current.slice(0, SHOWN_AT_ONCE);
   const queued = current.slice(SHOWN_AT_ONCE);
-  const isHome = shown.length === 0 && !tandem;
+  // Reminders and rules leave nothing on the line, so there may be nothing to show for what came in.
+  const hasArrived = arrival !== null && !tandem && arrival.sent.some(({ isSorted, taskIds }) => !isSorted || taskIds.some((id) => tasks.some((task) => task.id === id)));
+  const isHome = shown.length === 0 && !tandem && !hasArrived;
   const isFocus = tandem?.phase === "focus";
   const [minutes, setMinutes] = useState<number | null>(null);
+  const [text, setText] = useState("");
   const stage = useRef<HTMLElement>(null);
   const strings = useRef<HTMLCanvasElement>(null);
   const latest = useRef({ shown, isFocus });
@@ -85,26 +90,32 @@ export function Live({ tasks, later, said, lift, tandem, say, act, onOpen, onAll
   const talk = () => void mic.start().catch(() => say("The microphone is blocked. Allow it next to the address, then try again."));
 
   useEffect(() => {
-    if (isHome || !strings.current) return;
+    if (isHome || hasArrived || !strings.current) return;
     return flyStrings(strings.current, () => (stage.current ? readAnchors(stage.current, latest.current.shown, latest.current.isFocus) : []));
-  }, [isHome]);
+  }, [isHome, hasArrived]);
 
+  const dock = (
+    <div className="dock">
+      {lift && <LiftCard key={lift.startedAt} lift={lift} act={act} />}
+      {said && !lift && <p className="said" role="status" lang={/\p{Script=Devanagari}/u.test(said) ? "hi" : undefined} key={said}><Volume2 size={18} strokeWidth={1.5} aria-hidden="true" />{said}</p>}
+      {queued.length > 0 && <p className="queue"><State status="queued" /> {queued.map(({ title }) => title).join(", ")}</p>}
+      {!(isFocus && lift) && <Composer mic={mic} attached={attached} text={text} setText={setText} onTalk={talk} onGive={give} placeholder={minutes ? "Say the whole pile. Kitefall takes the boring ones" : isHome ? "What have you been putting off?" : "Hand over something else"} hasAutoFocus={isHome} tools={tandem || lift || hasArrived ? undefined : <TogetherSwitch minutes={minutes} onChange={setMinutes} />} />}
+    </div>
+  );
+  if (isHome) {
+    return (
+      <main className="stage is-home" ref={stage}>
+        <Home tasks={tasks} later={later} startedId={lift?.taskId} act={act} onOpen={onOpen} onAll={onAll} onStarter={(example) => { setText(example); stage.current?.querySelector("textarea")?.focus(); }} phone={phone}>{dock}</Home>
+      </main>
+    );
+  }
   return (
-    <main className={isHome ? "stage is-home" : "stage"} ref={stage}>
-      {isHome ? <h1>What have you been putting off?</h1> : (
-        <>
-          {tandem && <TandemBand tandem={tandem} tasks={tasks} act={act} />}
-          <canvas className="strings" ref={strings} aria-hidden="true" />
-          <div className="board" data-count={shown.length}>{shown.map((task) => <TaskWindow key={task.id} task={task} act={act} onOpen={onOpen} isStarted={lift?.taskId === task.id} isHeld={isFocus} waitsFor={tasks.find((other) => task.after.includes(other.id) && !isOver(other))?.title} />)}</div>
-        </>
-      )}
-      <div className="dock">
-        {lift && <LiftCard key={lift.startedAt} lift={lift} act={act} />}
-        {said && !lift && <p className="said" role="status" lang={/\p{Script=Devanagari}/u.test(said) ? "hi" : undefined} key={said}><Volume2 size={18} strokeWidth={1.5} aria-hidden="true" />{said}</p>}
-        {queued.length > 0 && <p className="queue"><State status="queued" /> {queued.map(({ title }) => title).join(", ")}</p>}
-        {!(isFocus && lift) && <Composer mic={mic} attached={attached} onTalk={talk} onGive={give} placeholder={minutes ? "Say the whole pile. Kitefall takes the boring ones" : isHome ? "Say it all at once" : "Hand over something else"} hasAutoFocus={isHome} tools={tandem || lift ? undefined : <TogetherSwitch minutes={minutes} onChange={setMinutes} />} />}
-      </div>
-      {isHome && <Pile tasks={tasks} later={later} startedId={lift?.taskId} act={act} onOpen={onOpen} onAll={onAll} />}
+    <main className="stage" ref={stage}>
+      {tandem && <TandemBand tandem={tandem} tasks={tasks} act={act} />}
+      {hasArrived && arrival && <Arrived key={arrival.at} arrival={arrival} tasks={tasks} act={act} onOpen={onOpen} />}
+      {!hasArrived && <canvas className="strings" ref={strings} aria-hidden="true" />}
+      <div className="board" data-count={shown.length} data-near={hasArrived}>{shown.map((task) => <TaskWindow key={task.id} task={task} act={act} onOpen={onOpen} isStarted={lift?.taskId === task.id} isHeld={isFocus} waitsFor={tasks.find((other) => task.after.includes(other.id) && !isOver(other))?.title} />)}</div>
+      {dock}
     </main>
   );
 }

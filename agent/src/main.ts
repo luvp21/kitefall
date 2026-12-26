@@ -48,6 +48,7 @@ import { type Source, type Task, createTasks, isOver } from "./tasks.ts";
 import { createTandem } from "./tandem.ts";
 import { openInChrome, openTabs, withoutKeys } from "./open-tabs.ts";
 import { composeLine, composeReminder, createSpeaker, forSpeaking, speak } from "./voice.ts";
+import { createArrival, hungOf, sumUp } from "./arrival.ts";
 import { hasWaited, noteWait, timeFor } from "./waited.ts";
 import { createWebFiles } from "./web-file.ts";
 import { type Reporter, doTask } from "./worker.ts";
@@ -247,10 +248,17 @@ function keepForMoment(plan: Parameters<typeof routines.add>[0] & { moment: Mome
 const lastPicture = async (id: string) => shots.get(id) ?? history.picture(id);
 /** Someone may say yes to what they see on it, so it must not be from a moment ago. */
 const freshPicture = async (id: string) => { if (windows.has(id)) await takeShot(id, await idleMs() > AWAY_MS); return lastPicture(id); };
+/** What waited for the laptop hangs on the board until it is done. */
+const arrival = createArrival((state) => control.showArrival(state), (state) => sumUp(hungOf(state, tasks.list())) === null);
+/** The board opens by itself for it, as a tab, unless it is open already. */
+function showArrived(messages: Parameters<typeof arrival.open>[0]) {
+  if (!control.isBoardOpen() && !env.KITEFALL_HEADLESS) openOutside(`http://127.0.0.1:${port}/`);
+  return arrival.open(messages);
+}
 const phone = phoneLine && createPhone({
   isHolding: () => tandem.isHolding(), isHoldingAll: () => tandemFrom === "phone" && tandem.isHolding(), office: () => office, line: phoneLine, tasks: () => tasks, past: history.past, shot: freshPicture, listen,
   give: (text, isSpoken, files, sentAt) => give(text, isSpoken, "phone", files, sentAt), attach: (name, data) => keepAttached(folder, name, data),
-  openFile: readMade, answerRing: answerFromPhone,
+  openFile: readMade, answerRing: answerFromPhone, arrived: showArrived,
 });
 
 /** Jobs from the laptop are answered on its speakers. Voice notes from the phone are answered with one. */
@@ -453,7 +461,7 @@ const readMachine = watchMachine();
 /** What the board on the laptop and the pages on the phone share. */
 const later = { list: routines.list, remove(id: string) { const step = routines.list().find((item) => item.id === id)?.step; routines.remove(id); ringer.drop(id); if (step) tasks.stopReminding(step.taskId); } };
 const learned = { list: async () => ({ ways: ways.list(), knowHow: await knowHow.list() }), settle: learning.settle, forgetWay: ways.forget, forgetKnowHow: knowHow.forget };
-const health = async (): Promise<Health> => ({ ...await readMachine(), canRunCommands, system: SYSTEM, isExtensionOld: everyday.isOld() });
+const health = async (): Promise<Health> => ({ ...await readMachine(), phone: phoneLine?.name ?? null, canRunCommands, system: SYSTEM, isExtensionOld: everyday.isOld() });
 const allSettings = {
   get: settings.get,
   async set(update: Parameters<typeof settings.set>[0]) {
@@ -480,7 +488,7 @@ const office: Office = {
 };
 const control = await createControl({
   give: (text, isSpoken, files) => give(text, isSpoken, "laptop", files), attach: (name, data) => keepAttached(folder, name, data), later, page: history.page,
-  moments, port, tasks, bridge, everyday, desk, machine: health, mine: details, tell: tellTask, learned,
+  arrival, moments, port, tasks, bridge, everyday, desk, machine: health, mine: details, tell: tellTask, learned,
   ring: { get: ringer.get, answer: (heard) => answerRing(heard, false), saveNumber },
   tandem: { get: tandem.get, start: startTandem, again: goAgain, break: tandem.takeBreak, stop: tandem.stop },
   lift: { ...liftOrders, start: startLift }, settings: allSettings, shot: lastPicture, showFile, findFile, openList: openAll,

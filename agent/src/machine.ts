@@ -6,7 +6,7 @@ import { SYSTEM, isMac, readVmStat } from "./system.ts";
 
 export type Machine = { cpu: number; memoryGb: number; totalGb: number; cores: number };
 /** What the control page shows once a second. */
-export type Health = Machine & { canRunCommands: boolean; system: typeof SYSTEM; /** Chrome goes on with the extension it loaded, also after Kitefall was updated. */ isExtensionOld: boolean };
+export type Health = Machine & { /** The chat the user can write from while they are out. */ phone: string | null; canRunCommands: boolean; system: typeof SYSTEM; /** Chrome goes on with the extension it loaded, also after Kitefall was updated. */ isExtensionOld: boolean };
 const GB = 1024 ** 3;
 
 const times = () => cpus().reduce((sum, { times: { user, nice, sys, idle, irq } }) => ({ busy: sum.busy + user + nice + sys + irq, all: sum.all + user + nice + sys + irq + idle }), { busy: 0, all: 0 });

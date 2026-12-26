@@ -256,13 +256,13 @@ which websites you open.
 The microphone is on only while the board asks "What's in the way?" or a reminder asks its question, for 15 seconds at most. A silent room is never sent anywhere, and muting Kitefall keeps
 the microphone off. Your answer goes to Sarvam. On Ubuntu, noticing a quiet laptop needs GNOME, its usual desktop.
 
-### Your sky
+### Let go
 
 Everything you put off is a kite hanging over you, and the longer you have put it off, the bigger it gets. Finish it and it's cut loose. The
-kite falls, Kitefall tells you how long it hung and how little it took, and it's yours to keep on the **Sky** page.
+kite falls, Kitefall tells you how long it hung and how little it took, and it's yours to keep on the **Let go** page.
 
 - Orange kites are the ones you cut yourself, and plain paper ones are Kitefall's. The first one after three or more quiet days is gold.
-- **Easiest one to cut** picks the shortest thing left for you and gets you started on it.
+- **Save as a picture** makes one image of everything you let go of, with only numbers that are known. It is made on your laptop and lands in your downloads. Nothing is posted.
 - Pick how many you want to cut this week, and your own treat for it. It's optional.
 - No points, ranks or streaks, and nothing is ever taken away. Jobs that run by themselves on a schedule don't count.
 - While you work on it together, Kitefall's kites wait for the break. Mute Kitefall and nothing is said out loud.
@@ -318,7 +318,8 @@ A free Telegram bot of your own, set up in about two minutes:
 
 Send work as text, a voice note, a photo or a file. Results come back with a picture and the files that were made, and a voice note is
 answered with one. One message follows each order and changes as the work goes on. Before anything final you get a fresh picture of the
-window and two buttons: **Yes, go ahead** or **No**. What you send while Kitefall is off is not started later. It tells you, and you can send it again.
+window and two buttons: **Yes, go ahead** or **No**. What you send while
+Kitefall is off waits, and starts when it is back ([how that works](../docs/while-the-laptop-is-off.md)).
 
 Everything the board does is in the bot's menu:
 
@@ -329,7 +330,7 @@ Everything the board does is in the bot's menu:
 | `/later` | Reminders and repeating jobs, and a way to take them off |
 | `/together 25 my report and the bills` | Work side by side. Your phone stays quiet until the break |
 | `/stuck my essay` | Tiny first moves, one at a time, with "I'm stuck" under each |
-| `/sky` | What is off your mind, and your goal for the week |
+| `/sky` | What you let go of, and your goal for the week |
 | `/you` | Your saved details, and what Kitefall learned |
 | `/settings` | Voice, the daily reminder, the weekly goal and your treat |
 
@@ -339,7 +340,7 @@ Files you send can be up to 20 MB, and files that come back up to 50 MB. To move
 `~/.kitefall/telegram.json` and restart.
 
 WhatsApp is possible too, with the `WHATSAPP_` lines and [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/),
-but Meta only lets a bot answer once it has verified your business. Without that, your messages arrive and every reply is refused.
+but Meta only lets a bot answer once it has verified your business, and no longer allows general assistants like this one there in India.
 
 ### Files and settings
 

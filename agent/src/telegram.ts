@@ -24,7 +24,7 @@ const SECOND = 1000;
 const OLD_BUTTON = "-";
 const COMMANDS = Object.entries({
   menu: "Everything in one place", jobs: "Every job, and what can be done about it", left: "What needs you", later: "What is planned", together: "Work side by side, with a break at the end",
-  stuck: "Get started on something", sky: "What is off your mind", you: "Your details, and what I learned", settings: "Voice, daily reminder and weekly goal",
+  stuck: "Get started on something", sky: "What you let go of", you: "Your details, and what I learned", settings: "Voice, daily reminder and weekly goal",
   status: "See how your jobs are going", stop: "Stop the jobs you sent from here", help: "What you can send",
 }).map(([command, description]) => ({ command, description }));
 /** Room for the marks around words, which count too. */

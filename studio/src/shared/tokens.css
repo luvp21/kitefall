@@ -1,4 +1,4 @@
-/* Hallmark · checked: app screen · genre: modern-minimal · theme: custom, grey kite paper and black ink · signature: one thread, held, pulled or cut */
+/* Hallmark · checked: app screen · genre: modern-minimal · theme: custom, grey paper and black ink · signature: one line that sags under what is put off, and rises as it gets done */
 /* Every colour is written once, light first and then dark. Orange only ever means "you". */
 :root {
   --page: light-dark(#f3f3f1, #121211); --surface: light-dark(#ffffff, #1c1c1b); --well: light-dark(#e9e9e6, #292927); --float: light-dark(#ffffff, #232322);
@@ -18,6 +18,12 @@
   --type: "Anek Latin Variable", "Anek Devanagari Variable", system-ui, sans-serif;
   --ease: cubic-bezier(.22, 1, .36, 1); --quick: 140ms; --soft: 200ms; --slow: 400ms;
   --edge: 0 0 0 1px var(--line);
+  /* Controls. A light one has a ring made of shadow, a solid one catches light on its top edge, and both are pushed in when pressed. */
+  --ring: 0 0 0 1px var(--line-2), 0 1px 2px light-dark(rgb(23 23 22 / .06), rgb(0 0 0 / .3));
+  --ring-near: 0 0 0 1px light-dark(rgb(23 23 22 / .32), rgb(237 237 234 / .34)), 0 1px 2px light-dark(rgb(23 23 22 / .06), rgb(0 0 0 / .3));
+  --ring-in: 0 0 0 1px var(--line-2), inset 0 1px 3px light-dark(rgb(23 23 22 / .14), rgb(0 0 0 / .5));
+  --solid: inset 0 1px 0 light-dark(rgb(255 255 255 / .18), rgb(255 255 255 / .6)), 0 1px 2px rgb(23 23 22 / .24), 0 4px 8px -4px rgb(23 23 22 / .28);
+  --solid-in: inset 0 1px 3px light-dark(rgb(0 0 0 / .5), rgb(0 0 0 / .3));
   --lift: 0 0 0 1px var(--line), 0 1px 2px light-dark(rgb(23 23 22 / .05), rgb(0 0 0 / .3)), 0 12px 28px -12px light-dark(rgb(23 23 22 / .16), rgb(0 0 0 / .6));
   --held: 0 0 0 1px var(--ink-3), 0 12px 28px -12px light-dark(rgb(23 23 22 / .24), rgb(0 0 0 / .7));
   --high: 0 0 0 1px var(--line), 0 24px 56px -16px light-dark(rgb(23 23 22 / .32), rgb(0 0 0 / .8));

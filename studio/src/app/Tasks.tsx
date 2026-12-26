@@ -24,7 +24,7 @@ function Current({ task, act, onOpen }: { task: Task; act: Act; onOpen: () => vo
   return (
     <li data-status={task.status}>
       <div className="row"><button className="title" type="button" onClick={onOpen}>{task.title}</button>{step && <StepLine step={step} isOneLine />}<State status={shownStatus(task)} ready={readyWords(task).short} time={task.startedAt ? clock(timeTaken(task, now)) : undefined} /></div>
-      {task.question && <Ask key={task.question.text} question={task.question} onAnswer={(answer) => void act("/api/answer", { id: task.id, answer })} />}
+      {task.question && <Ask key={task.question.text} question={task.question} onAnswer={(answer) => act("/api/answer", { id: task.id, answer })} />}
     </li>
   );
 }

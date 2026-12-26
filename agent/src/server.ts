@@ -4,6 +4,7 @@ import { type IncomingMessage, type ServerResponse, createServer } from "node:ht
 import { basename } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { z } from "zod";
+import type { Arrival, Arrivals } from "./arrival.ts";
 import { MAX_FILE, MAX_FILES, attachedPath, readName, withFiles } from "./attached.ts";
 import type { Desk } from "./batch/desk.ts";
 import { CannotRepeat, shownStep } from "./batch/pattern.ts";
@@ -107,11 +108,11 @@ type Bell = { get: () => Ring | null; answer: (heard: Heard) => Promise<boolean>
 export type Learned = { list: () => Promise<{ ways: readonly Way[]; knowHow: KnowHow[] }>; settle: (taskId: string, isKept: boolean) => Promise<boolean>; forgetWay: (id: string) => Promise<void>; forgetKnowHow: (name: string) => Promise<void> };
 type Options = {
   give: (text: string, isSpoken: boolean, files: readonly string[]) => Promise<Given>; /** Keeps a file from the user, and returns where it is. */ attach: (name: string, data: Buffer) => Promise<string>; later: { list: () => Upcoming[]; remove: (id: string) => void }; page: (id: string, number: number) => Promise<Buffer | null>;
-  moments: Pick<Moments, "sites" | "opened" | "meet">; port: number; tasks: Tasks; bridge: Bridge; everyday: Pick<Everyday, "poll" | "met" | "leave" | "tell" | "noted">; desk: Pick<Desk, "open" | "learn" | "start">; machine: () => Promise<Health>; settings: { get: () => Settings; set: (update: Partial<Settings>) => Promise<Settings> }; mine: Details; tell: (id: string, text: string) => boolean; learned: Learned; ring: Bell; lift: Lifter; tandem: Pair; shot: (id: string) => Promise<Buffer | null>; showFile: (file: string) => Promise<boolean>; /** Where a file of the work folder really is. */ findFile: (file: string) => Promise<string | null>; openList: (task: Task) => Promise<boolean>;
+  arrival: Pick<Arrivals, "get" | "putAway">; moments: Pick<Moments, "sites" | "opened" | "meet">; port: number; tasks: Tasks; bridge: Bridge; everyday: Pick<Everyday, "poll" | "met" | "leave" | "tell" | "noted">; desk: Pick<Desk, "open" | "learn" | "start">; machine: () => Promise<Health>; settings: { get: () => Settings; set: (update: Partial<Settings>) => Promise<Settings> }; mine: Details; tell: (id: string, text: string) => boolean; learned: Learned; ring: Bell; lift: Lifter; tandem: Pair; shot: (id: string) => Promise<Buffer | null>; showFile: (file: string) => Promise<boolean>; /** Where a file of the work folder really is. */ findFile: (file: string) => Promise<string | null>; openList: (task: Task) => Promise<boolean>;
 };
 
 /** The control page. Only this laptop can open it, and only this page and our own extension can give orders. */
-export async function createControl({ give, attach, later, page, moments, port, tasks, bridge, everyday, desk, machine, settings, mine, tell: tellTask, learned, ring, lift, tandem, shot, showFile, findFile, openList }: Options) {
+export async function createControl({ give, attach, later, page, moments, port, tasks, bridge, everyday, desk, machine, settings, mine, tell: tellTask, learned, arrival, ring, lift, tandem, shot, showFile, findFile, openList }: Options) {
   const extension = `chrome-extension://${await extensionId()}`;
   const newest = await extensionVersion();
   let isRenewed = false;
@@ -240,6 +241,7 @@ export async function createControl({ give, attach, later, page, moments, port, 
     "/api/forget-know-how": async (request) => { await learned.forgetKnowHow((await readJson(request, nameBody)).name); return { ok: true }; },
     "/api/carry-on": async (request) => ({ ok: tasks.carryOn((await readJson(request, idBody)).id) }),
     "/api/stop": async (request) => ({ ok: tasks.stop((await readJson(request, idBody)).id) }),
+    "/api/put-away": async () => { arrival.putAway(); return { ok: true }; },
     "/api/not-later": async (request) => { later.remove((await readJson(request, idBody)).id); return { ok: true }; },
     "/api/again": async (request) => ({ ok: tasks.again((await readJson(request, idBody)).id) }),
     "/api/forget": async (request) => { tasks.forget((await readJson(request, idsBody)).ids); return { ok: true }; },
@@ -269,6 +271,7 @@ export async function createControl({ give, attach, later, page, moments, port, 
       response.write(`event: lift\ndata: ${JSON.stringify(lift.get())}\n\n`);
       response.write(`event: tandem\ndata: ${JSON.stringify(tandem.get())}\n\n`);
       response.write(`event: ring\ndata: ${JSON.stringify(ring.get())}\n\n`);
+      response.write(`event: arrival\ndata: ${JSON.stringify(arrival.get())}\n\n`);
       watchers.add(response);
       if (panel) panels.set(panel, response);
       request.on("close", () => {
@@ -343,10 +346,13 @@ export async function createControl({ give, attach, later, page, moments, port, 
     showTasks: (list: readonly Task[]) => tell("tasks", brief(list)),
     showLater: (list: readonly Upcoming[]) => tell("later", list),
     showTandem: (state: Tandem | null) => tell("tandem", state),
+    showArrival: (state: Arrival | null) => tell("arrival", state),
     showLift: (state: Lift | null) => tell("lift", state),
     showRing: (state: Ring | null) => tell("ring", state),
     showCut: (cut: Cut) => tell("cut", cut),
     isWatched: () => watchers.size > 0,
+    /** True if the board itself is open somewhere, and not only a side panel. */
+    isBoardOpen: () => watchers.size > new Set(panels.values()).size,
     /** Shows what is being said out loud. */
     showSaid: (line: string) => tell("said", { line }),
     stop: () => { clearInterval(pulse); server.close(); server.closeAllConnections(); },

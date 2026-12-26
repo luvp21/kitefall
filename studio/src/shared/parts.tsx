@@ -23,17 +23,25 @@ export function State({ status, time, ready }: { status: Status | "yours"; time?
   );
 }
 
-/** Nothing final happens until one of these is pressed. */
-export function Ask({ question, onAnswer }: { question: Question; onAnswer: (answer: string) => void }) {
+/** Nothing final happens until one of these is pressed. Once one is, it shows that it was heard, so nobody presses twice. */
+export function Ask({ question, onAnswer }: { question: Question; onAnswer: (answer: string) => Promise<boolean> }) {
   const [text, setText] = useState("");
-  const submit = (event: FormEvent) => { event.preventDefault(); if (text.trim()) onAnswer(text.trim()); };
+  const [sent, setSent] = useState<string | null>(null);
+  const answer = (said: string) => { setSent(said); void onAnswer(said).then((isTaken) => { if (!isTaken) setSent(null); }); };
+  const submit = (event: FormEvent) => { event.preventDefault(); if (text.trim() && sent === null) answer(text.trim()); };
+  const isSent = sent !== null;
+  const busy = <LoaderCircle size={16} strokeWidth={1.75} aria-hidden="true" />;
+  const [yes, no] = question.kind === "approve" ? ["Yes, go ahead", "No, don’t"] : ["I’ve done it", "Skip it"];
   return (
     <div className="ask" role="group" aria-label="Kitefall needs you">
       <p>{question.kind === "approve" ? `${question.text}?` : question.text}</p>
       {question.detail && <pre>{question.detail}</pre>}
       {question.kind === "question"
-        ? <form onSubmit={submit}><input value={text} onChange={(event) => setText(event.target.value)} aria-label="Your answer" placeholder="Your answer" /><button className="btn yes" type="submit">Answer</button></form>
-        : <div><button className="btn yes" type="button" onClick={() => onAnswer("yes")}>{question.kind === "approve" ? "Yes, go ahead" : "I’ve done it"}</button><button className="btn" type="button" onClick={() => onAnswer("no")}>{question.kind === "approve" ? "No, don’t" : "Skip it"}</button></div>}
+        ? <form onSubmit={submit}><input value={text} onChange={(event) => setText(event.target.value)} aria-label="Your answer" placeholder="Your answer" readOnly={isSent} /><button className="btn yes" type="submit" aria-busy={isSent} disabled={!text.trim()}>{isSent && busy}Answer</button></form>
+        : <div>
+            <button className="btn yes" type="button" disabled={isSent && sent !== "yes"} aria-busy={sent === "yes"} onClick={() => { if (!isSent) answer("yes"); }}>{sent === "yes" && busy}{yes}</button>
+            <button className="btn" type="button" disabled={isSent && sent !== "no"} aria-busy={sent === "no"} onClick={() => { if (!isSent) answer("no"); }}>{sent === "no" && busy}{no}</button>
+          </div>}
     </div>
   );
 }

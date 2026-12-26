@@ -5,7 +5,7 @@ import { clock } from "./format";
 import { type Attached, KINDS } from "./useAttached";
 import type { Mic } from "./useMic";
 
-type Props = { mic: Mic; attached: Attached; onTalk: () => void; onGive: (text: string) => Promise<boolean>; placeholder: string; hasAutoFocus?: boolean; tools?: ReactNode };
+type Props = { mic: Mic; attached: Attached; onTalk: () => void; onGive: (text: string) => Promise<boolean>; placeholder: string; hasAutoFocus?: boolean; tools?: ReactNode; /** What is in the box. It is kept outside, so it is still there when the screen around it changes. */ text: string; setText: (text: string) => void };
 
 function Listening({ mic }: { mic: Mic }) {
   const now = useNow(true);
@@ -34,8 +34,7 @@ function Files({ attached: { files, drop } }: { attached: Attached }) {
   );
 }
 
-export function Composer({ mic, attached, onTalk, onGive, placeholder, hasAutoFocus = false, tools }: Props) {
-  const [text, setText] = useState("");
+export function Composer({ mic, attached, onTalk, onGive, placeholder, hasAutoFocus = false, tools, text, setText }: Props) {
   const [isGiving, setIsGiving] = useState(false);
   const [isOver, setIsOver] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -80,6 +79,7 @@ export function Composer({ mic, attached, onTalk, onGive, placeholder, hasAutoFo
       <textarea ref={box} rows={1} value={text} onChange={(event) => setText(event.target.value)} onKeyDown={onKeyDown} onPaste={onPaste} placeholder={hasFiles ? "What should happen with it?" : placeholder} aria-label="What should Kitefall do?" autoFocus={hasAutoFocus} />
       <div className="bar">
         {tools}
+        {text.trim() && !hasFiles && <span className="hint"><kbd>Enter</kbd> hands it over</span>}
         <span className="ways">
           {attach}
           {hasFiles && !text.trim() && <button className="round quiet" type="button" onClick={onTalk} disabled={attached.isSending} aria-label="Say what to do with it" title="Say what to do with it"><MicIcon size={18} strokeWidth={1.75} /></button>}

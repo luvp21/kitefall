@@ -2,8 +2,9 @@ import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/Segme
 import { Plus, X } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
 import { loadDetails, post } from "../shared/agent";
-import type { Detail, Settings } from "../shared/types";
+import type { Detail, Health, Settings } from "../shared/types";
 import type { Act } from "./App";
+import { Machine } from "./Machine";
 import { Memory } from "./Memory";
 import type { Look } from "./useLook";
 
@@ -11,9 +12,9 @@ type Row = Detail & { key: string };
 const row = (label = "", value = ""): Row => ({ key: crypto.randomUUID(), label, value });
 const USUAL = ["Full name", "Email", "Phone", "Address", "College or company"];
 
-type Props = { settings: Settings | null; act: Act; say: (text: string) => void; look: Look; setLook: (look: Look) => void };
+type Props = { settings: Settings | null; health: Health | null; act: Act; say: (text: string) => void; look: Look; setLook: (look: Look) => void };
 /** What forms always ask for, when Kitefall should come back about what is left, and how it looks. */
-export function You({ settings, act, say, look, setLook }: Props) {
+export function You({ settings, health, act, say, look, setLook }: Props) {
   const [rows, setRows] = useState<Row[] | null>(null);
   useEffect(() => { loadDetails().then((list) => setRows(list.length > 0 ? list.map(({ label, value }) => row(label, value)) : USUAL.map((label) => row(label))), (cause: Error) => say(cause.message)); }, [say]);
   const change = (key: string, update: Partial<Detail>) => setRows((old) => old?.map((item) => (item.key === key ? { ...item, ...update } : item)) ?? null);
@@ -65,6 +66,10 @@ export function You({ settings, act, say, look, setLook }: Props) {
             <SegmentedControlItem value="system" label="Same as laptop" /><SegmentedControlItem value="light" label="Light" /><SegmentedControlItem value="dark" label="Dark" />
           </SegmentedControl>
         </div>
+      </section>
+      <section className="setting">
+        <div><h2>This laptop</h2><p>How hard it is working right now, with every job and window of Kitefall in it.</p></div>
+        <Machine health={health} />
       </section>
     </main>
   );

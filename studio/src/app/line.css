@@ -1,0 +1,57 @@
+/* The line. Everything put off hangs from it, and it rises as things are cut. TIE is 24 and LOWEST is 56 in Line.tsx. */
+.line { position: relative; container-type: inline-size; height: 320px; --string: 14px; }
+.line[data-low="true"] { height: 212px; }
+.line[data-count="0"] { height: 88px; }
+.line > svg { position: absolute; top: 0; left: 0; width: 100%; height: 80px; overflow: visible; }
+.line > svg path { fill: none; stroke: var(--thread); stroke-width: 1.5; stroke-linejoin: round; transition: d .9s var(--ease); }
+/* What is right of it is the next year, and nothing hangs there. */
+.year { position: absolute; top: 0; bottom: 0; left: 89%; padding: 40px 0 0 12px; border-left: 1px dashed var(--ink-3); color: var(--ink-2); font-size: 17px; font-weight: 500; line-height: 24px; mask-image: linear-gradient(#000 60%, transparent); }
+.line[data-count="0"] .year { mask-image: none; }
+.line ol { margin: 0; padding: 0; list-style: none; }
+.line li { position: absolute; top: 0; left: 0; width: min(calc(var(--span) * 1cqw), 216px); transform: translate(calc(var(--x) * 1cqw - 50%), var(--y)); transition: transform .9s var(--ease); animation: hung var(--slow) var(--ease) backwards; }
+@keyframes hung { from { opacity: 0; } }
+.line .tie { display: block; width: 1.5px; height: var(--string); margin: 0 auto; background: var(--thread); }
+.line .cloth { display: grid; justify-items: center; align-content: start; height: var(--cloth); transform-origin: 50% calc(var(--string) * -1); animation: sway 4.6s ease-in-out infinite alternate; transition: opacity var(--slow) var(--ease), scale var(--slow) var(--ease); }
+/* The only thing here that moves by itself, because it still hangs over you. */
+@keyframes sway { from { rotate: -3deg; } to { rotate: 3deg; } }
+.line .label { padding: 0 8px; text-align: center; transition: opacity var(--slow) var(--ease), transform .9s var(--ease); }
+.line .label > :is(button, b) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; max-width: 100%; margin: 0 auto; padding: 0; border: 0; background: none; font-weight: 500; line-height: 20px; overflow: hidden; overflow-wrap: anywhere; text-align: center; }
+.line .label > button { cursor: pointer; }
+.line .label > button:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.line .label > p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; margin-top: 4px; overflow: hidden; color: var(--ink-2); font-size: 14px; line-height: 20px; }
+.line .label .buttons { justify-content: center; margin-top: 12px; }
+.line .label .state { font-size: 14px; line-height: 20px; }
+.line .more { position: absolute; right: 0; bottom: 0; color: var(--ink-2); }
+
+/* A message from the phone hangs there as it was written, and folds into its kite once the job is known. */
+.slip { position: absolute; top: var(--string); left: 50%; box-sizing: border-box; width: min(168px, 100% - 12px); margin: 0; padding: 12px; border-radius: 4px; background: var(--float); box-shadow: var(--lift); transform: translateX(-50%); transform-origin: 50% 24px; transition: opacity .5s var(--ease), transform .5s var(--ease); }
+.slip p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; overflow-wrap: anywhere; }
+.slip footer { margin-top: 8px; color: var(--ink-3); font-size: 14px; line-height: 20px; }
+li:not([data-state="new"]) > .slip { opacity: 0; transform: translateX(-50%) scale(.28) rotate(45deg); pointer-events: none; }
+li[data-state="new"] > :is(.cloth, .label) { opacity: 0; }
+li[data-state="new"] > .cloth { scale: .5; }
+
+/* The moment it is cut: the kite falls past everything, and a loose end is left. */
+.line li[data-state="cut"] { z-index: 2; }
+.line li[data-state="cut"] > .cloth { pointer-events: none; animation: falls 2.4s cubic-bezier(.4, 0, .7, .6) forwards; }
+@keyframes falls { 12% { translate: 0 10px; rotate: 0deg; opacity: 1; } to { translate: calc(var(--turn) * 90px) 68vh; rotate: calc(var(--turn) * 160deg); opacity: 0; } }
+.line li[data-state="cut"] > .tie { border-radius: 1px; transform-origin: 50% 0; animation: loose .9s var(--ease) both; }
+@keyframes loose { from { rotate: 0deg; } to { rotate: calc(var(--turn) * 14deg); } }
+.line li[data-state="cut"] > .tie + .label, .line li[data-state="cut"] > .slip + .label { padding-top: var(--cloth); }
+.line li[data-state="cut"] > .label { transform: translateY(calc(12px - var(--cloth))); }
+.line li[data-state="cut"] > .label > :is(button, b) { color: var(--ink-2); font-weight: 400; }
+
+/* On a narrow screen the line keeps its room and can be pushed along. */
+@media (max-width: 720px) {
+  .line { width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .line:is([data-count="3"], [data-count="4"], [data-count="5"], [data-count="6"]) { container-type: normal; }
+  .line:is([data-count="3"], [data-count="4"], [data-count="5"], [data-count="6"]) > :is(svg, ol) { min-width: 640px; }
+  .line:is([data-count="3"], [data-count="4"], [data-count="5"], [data-count="6"]) > ol { container-type: inline-size; }
+  .year { display: none; }
+}
+@media (max-height: 760px) { .line[data-low="true"] { height: 196px; } .line[data-low="true"] .label > p { -webkit-line-clamp: 1; } }
+@media (prefers-reduced-motion: reduce) { .line > svg path, .line li, .slip, .line .cloth { transition: none !important; animation: none !important; } .line li[data-state="cut"] > .cloth { visibility: hidden; } }
+/* How long it hung is never the part that is left out. */
+.line .since { display: block; }
+.line .label > p:has(.since) { -webkit-line-clamp: 3; }
+@media (max-height: 760px) { .line[data-low="true"] .label > p:has(.since) { -webkit-line-clamp: 2; } }
