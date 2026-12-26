@@ -14,7 +14,7 @@ import { type Listed, createLinks } from "./links.ts";
 import { type Language, inWords, withoutDashes } from "./language.ts";
 import type { PluginTool } from "./plugins.ts";
 import { MAX_PAGES, canPreview, makePreview } from "./preview.ts";
-import { type Details, canKeep, carriesDetails } from "./details.ts";
+import { type Details, canKeep, carriesDetails, details as savedDetails, leftOut } from "./details.ts";
 import { type Did, type Lesson, isKeepable } from "./know-how.ts";
 import { type PaperForm, fillForm, openForm, readAnswers, tellFilled, tellForm } from "./paper-form.ts";
 import { readDocument } from "./read-document.ts";
@@ -129,6 +129,10 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
   let isShown = false;
   let ownFiles: ReadonlySet<string> = new Set();
   let surface: Surface | null = null;
+  /** Empty fields it was told about, so it can still leave one empty on purpose. */
+  let remindedOf: ReadonlySet<string> = new Set();
+  /** What went out with the user's yes. None of it can be taken back, and nobody should send it twice without noticing. */
+  let sent: readonly string[] = [];
   const getSurface = async () => (surface ??= await openSurface());
   const isApproved = async (what: string, detail?: string, canSkip = false) => {
     const isYes = (await ask({ kind: "approve", text: what, ...(detail ? { detail } : {}), ...(canSkip ? { canSkip } : {}) })) === "yes";
@@ -143,11 +147,19 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
     const facts = await page.facts(number);
     const name = short(facts.label || "this button", 50);
     const reason = needsYes(action, facts);
-    if (reason && !(await isApproved(reason))) return REFUSED;
+    const missing = reason ? leftOut(facts.form?.empty ?? [], details.list()).filter(({ field }) => !remindedOf.has(field)) : [];
+    if (missing.length > 0) {
+      remindedOf = new Set([...remindedOf, ...missing.map(({ field }) => field)]);
+      return `Not pressed yet. Still empty, though the user saved what goes there: ${missing.map(({ field, label, value }) => `“${field}” (${label}: ${value})`).join(", ")}. Fill it in, then press this again.`;
+    }
+    const timesSent = sent.filter((earlier) => earlier === name).length;
+    const withCount = (what: string) => (timesSent > 0 ? `${what} AGAIN, after it was already sent ${timesSent === 1 ? "once" : `${timesSent} times`}` : what);
+    if (reason && !(await isApproved(withCount(reason)))) return REFUSED;
     step("press", action === "click" ? `Pressing “${name}”` : "Pressing Enter");
-    if (await page.press(action, number, Boolean(reason) || Boolean(facts.form?.isSearch))) return "Done.";
-    if (!(await isApproved(`Send this form with “${name}”`))) return REFUSED;
+    if (await page.press(action, number, Boolean(reason) || Boolean(facts.form?.isSearch))) { if (reason) sent = [...sent, name]; return "Done."; }
+    if (!(await isApproved(withCount(`Send this form with “${name}”`)))) return REFUSED;
     await page.press(action, number, true);
+    sent = [...sent, name];
     return "Done, with the user's yes.";
   }
 
@@ -354,13 +366,16 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
       known = [...new Set([...known, ...lines])];
       return lines.join("\n");
     },
-    async save_detail({ label, value }) {
-      const item = { label: words(label).trim(), value: words(value).trim() };
-      if (!item.label || !item.value) return "Give a label and a value.";
-      if (!canKeep(item)) return "Passwords, cards and ID numbers are never saved.";
-      if (!(await isApproved(`Remember your ${item.label.toLowerCase()} for next time`, item.value))) return "The user doesn't want it saved. Carry on.";
-      await details.add(item);
-      return "Saved.";
+    async save_details({ details: offered }) {
+      const given = savedDetails.safeParse(offered).data ?? [];
+      if (given.length === 0) return "Give each detail a label and a value.";
+      const items = given.filter(canKeep);
+      if (items.length === 0) return "Passwords, cards and ID numbers are never saved.";
+      const names = items.map(({ label }) => label.toLowerCase());
+      const what = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
+      if (!(await isApproved(`Remember your ${what} for next time`, items.length > 1 ? items.map(({ label, value }) => `${label}: ${value}`).join("\n") : items[0].value))) return "The user doesn't want it saved. Carry on.";
+      for (const item of items) await details.add(item);
+      return items.length < given.length ? "Saved, except for passwords, cards and ID numbers, which are never saved." : "Saved.";
     },
     async ask_user({ question }) {
       // An answer would be kept with the job, where a secret doesn't belong.
@@ -384,7 +399,7 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
       if (moved !== plan) { plan = moved; report.crew({ plan }); }
     }
     const plugin = plugins.find(({ tool }) => tool.function.name === name);
-    const usesPage = !plugin && !["search", "find_videos", "read_pages", "plan", "send_helpers", "open_tabs", "use_skill", "my_details", "save_detail", "ask_user", ...NEEDS_SANDBOX].includes(name);
+    const usesPage = !plugin && !["search", "find_videos", "read_pages", "plan", "send_helpers", "open_tabs", "use_skill", "my_details", "save_details", "ask_user", ...NEEDS_SANDBOX].includes(name);
     let outcome: string;
     try {
       outcome = plugin ? await usePlugin(plugin, args) : await (actions[name] ?? (async () => "There is no such tool."))(args);
@@ -411,8 +426,8 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
   });
   const ownList = () => lastList.map(({ title, url }) => `${title}: ${url}`);
 
-  /** Only work somebody else can look at is worth the wait: files, or a job big enough to need a plan. */
-  const isWorthChecking = ({ isDone, files }: Result) => isDone && !isHandedOver && canRunCommands && checks < MAX_CHECKS && (files.length > 0 || plan !== null);
+  /** Only work somebody else can look at is worth the wait: files, or a job big enough to need a plan. What was only sent can't be seen from the folder. */
+  const isWorthChecking = ({ isDone, files }: Result) => isDone && !isHandedOver && canRunCommands && checks < MAX_CHECKS && (files.length > 0 || (plan !== null && sent.length === 0));
   /** Has the result looked at by a second agent. Text means there is something to put right first. */
   async function check(result: Result): Promise<string | null> {
     checks += 1;
@@ -422,7 +437,7 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
     step("crew", round === 1 ? "Having the work checked" : "Having it checked again");
     show({ state: "checking", round, doing: round === 1 ? "Reading what you asked for" : "Looking at what was put right" });
     const found = await checkWork({
-      said: request(), task, plan, summary: result.summary, details: result.details, files: result.files, opened: ownList(), pages: shownPages, done: log, helpers, refused, known,
+      said: request(), task, plan, summary: result.summary, details: result.details, files: result.files, opened: ownList(), pages: shownPages, done: log, helpers, refused, sent, known,
       earlier: before?.points.map(({ what }) => what) ?? [], ways: ways.map((way) => way.text),
     }, { folder, workPlace: workPath(folder), language, library, onDoing: (doing) => show({ doing }), onTokens: report.used, think })
       .catch((cause: Error) => { signal.throwIfAborted(); console.warn("The work could not be checked:", cause.message); return null; });

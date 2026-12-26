@@ -1,19 +1,24 @@
+import { randomBytes } from "node:crypto";
+import { basename } from "node:path";
 import { withFiles } from "./attached.ts";
 import { type Language, inWords, languageOf } from "./language.ts";
+import { type Choices, type Extras, type Incoming, type Line, PAGE } from "./line.ts";
+import { createApp } from "./phone-app/app.ts";
+import type { Office } from "./phone-app/office.ts";
 import type { Ring } from "./ring.ts";
 import { writtenQuestion } from "./ring-words.ts";
 import type { Given } from "./server.ts";
-import type { Share } from "./share.ts";
 import { writtenCut } from "./sky.ts";
 import { type Task, type Tasks, isOver } from "./tasks.ts";
-import type { Incoming, Line } from "./twilio.ts";
 import type { Question } from "./worker.ts";
 import { longWords } from "./youtube.ts";
 
-const POLL_EVERY_MS = 2500;
+/** After a look for messages that failed. */
+const TRY_AGAIN_MS = 2500;
 /** A question from a job started on the laptop follows the user to the phone after this long. */
 const FOLLOWS_AFTER_MS = 2 * 60_000;
 const MAX_PICTURES = 2;
+const MAX_DOCUMENTS = 5;
 const SECOND = 1000;
 const WORDS_THAT_TELL = 3;
 
@@ -46,6 +51,23 @@ const STATUS_WORDS: Record<Task["status"], readonly [english: string, hinglish: 
   done: ["done", "ho gaya"], failed: ["not finished", "poora nahi hua"], stopped: ["stopped", "roka gaya"],
 };
 
+/** The answers that need no typing. A question in words has none. */
+const answerChoices = (kind: Question["kind"], language: Language): Choices["list"] => {
+  if (kind === "question") return [];
+  const [yes, no] = kind === "approve"
+    ? [inWords(language, "Yes, go ahead", "Haan, kar do"), inWords(language, "No", "Nahi")]
+    : [inWords(language, "I’ve done it", "Ho gaya"), inWords(language, "Skip it", "Chhod do")];
+  return [{ label: yes, say: "yes" }, { label: no, say: "no" }];
+};
+const ringChoices = ({ mood, person, language }: Ring): Choices["list"] => {
+  if (mood === "checking") return [{ label: inWords(language, "Yes", "Haan"), say: "yes" }, { label: inWords(language, "Not yet", "Abhi nahi"), say: "no" }];
+  const later = { label: inWords(language, "In 10 min", "10 min baad"), say: "in 10 min" };
+  return person
+    ? [{ label: inWords(language, "Call", "Call"), say: "call" }, { label: inWords(language, "Message", "Message"), say: "message" }, later]
+    : [{ label: inWords(language, "Doing it", "Karta hoon"), say: "doing it" }, { label: inWords(language, "Done", "Ho gaya"), say: "done" }, later];
+};
+const newName = () => randomBytes(6).toString("hex");
+
 const howToReply = ({ mood, person, language }: Ring) => {
   if (mood === "checking") return howToAnswer.approve(language);
   return person
@@ -55,26 +77,32 @@ const howToReply = ({ mood, person, language }: Ring) => {
 
 /** "2 done" ticks off the second thing on the last reminder. */
 const TICKED = /^(\d{1,2})?\s*(ho gaya|hogaya|kar diya|done|finished|हो गया|कर दिया)$/u;
-type Asked = { id: string; question: Question; at: number | null };
+type Asked = { id: string; question: Question; about: string; at: number | null };
 type Options = {
   /** True while the user is focused at the laptop. */
   isHolding: () => boolean;
-  line: Line; share: Share; tasks: () => Tasks; past: readonly Task[];
+  /** True while they are focused and started that from the phone. Then nothing disturbs them there before the break. */
+  isHoldingAll?: () => boolean;
+  /** Everything the board can do, for the pages in a chat that can show them. */
+  office?: () => Office;
+  line: Line; tasks: () => Tasks; past: readonly Task[];
   shot: (id: string) => Promise<Buffer | null>; listen: (audio: Buffer, type: string) => Promise<string>;
   give: (text: string, isSpoken: boolean, files: readonly string[]) => Promise<Given>;
   /** Keeps a photo or PDF in the work folder, and returns where it is. */
   attach: (name: string, data: Buffer) => Promise<string>;
+  /** Reads a file a job made. Null if it is not in the work folder, or too big to send. */
+  openFile: (file: string) => Promise<Buffer | null>;
   /** Takes an answer to a reminder. Returns what to say back, or null if the message was about something else. */
   answerRing: (text: string) => Promise<string | null>;
 };
 
-/** Takes jobs from one phone over WhatsApp, and sends back results, pictures and questions. */
-export function createPhone({ isHolding, line, share, tasks, past, shot, listen, give, attach, answerRing }: Options) {
+/** Takes jobs from the user's phone, and sends back results, pictures and questions. */
+export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past, shot, listen, give, attach, openFile, answerRing }: Options) {
   let told: ReadonlySet<string> = new Set(past.map(({ id }) => id));
   let asked: Asked | null = null;
   let alreadyAsked: readonly Question[] = [];
   let reminded: readonly string[] = [];
-  let rangAt: number | null = null;
+  let rang: { at: number; about: string } | null = null;
   let isStopped = false;
   /** What they last wrote or said here. English until they use something else. */
   let spoken: Language = "English";
@@ -85,28 +113,48 @@ export function createPhone({ isHolding, line, share, tasks, past, shot, listen,
     if (language !== "English" || text.trim().split(/\s+/).length >= WORDS_THAT_TELL) spoken = language;
   }
 
-  const say = (text: string, link?: string | null) => line.send(text, link ?? undefined).catch((cause) => console.error("WhatsApp could not send that:", cause.message));
-  async function pictureOf(id: string): Promise<string | null> {
-    const picture = await shot(id);
-    return picture && share.put(picture, "image/jpeg");
+  const say = (text: string, extras?: Extras) => line.send(text, extras).catch((cause) => console.error(`${line.name} could not send that:`, cause.message));
+  async function pictureOf(id: string): Promise<Extras> {
+    const data = await shot(id);
+    return data ? { file: { data, type: "image/jpeg" } } : {};
   }
+
+  /** One after the other, so every file comes right below the job it belongs to. */
+  let results: Promise<void> = Promise.resolve();
+  async function sendResult(task: Task) {
+    await say(resultText(task), await pictureOf(task.id));
+    await sendFiles(task);
+  }
+  async function sendFiles(task: Task) {
+    if (!line.sendDocument) return;
+    for (const file of (task.result?.files ?? []).slice(0, MAX_DOCUMENTS)) {
+      const data = await openFile(file).catch(() => null);
+      if (data) await line.sendDocument(basename(file), data).catch((cause) => console.error(`${line.name} could not send a file:`, cause.message));
+    }
+  }
+
+  const app = line.board && office ? createApp({ board: line.board, office, say, shot, sendFiles, isHinglish: () => spoken === "Hinglish" }) : null;
+  /** From the phone, or looked at from there. */
+  const isTheirsToHear = ({ id, note }: Task) => note.from === "phone" || Boolean(app?.isFollowed(id));
 
   /** One question at a time, so a "yes" can only ever mean the one on the screen. */
   async function askNext(list: readonly Task[]) {
     if (asked && list.find(({ id }) => id === asked?.id)?.question !== asked.question) asked = null;
-    if (asked) return;
-    const isTheirs = (task: Task) => task.note.from === "phone" || Date.now() - (waitingSince.get(task.id) ?? Date.now()) > FOLLOWS_AFTER_MS;
+    // While a page waits for words, a question would take them for its answer.
+    if (asked || app?.waitsSince()) return;
+    const isTheirs = (task: Task) => isTheirsToHear(task) || Date.now() - (waitingSince.get(task.id) ?? Date.now()) > FOLLOWS_AFTER_MS;
     const task = list.find((item) => item.question && !alreadyAsked.includes(item.question) && isTheirs(item));
     if (!task?.question) return;
-    const mine: Asked = { id: task.id, question: task.question, at: null };
+    const mine: Asked = { id: task.id, question: task.question, about: newName(), at: null };
     asked = mine;
     alreadyAsked = [...alreadyAsked, task.question];
-    const link = await pictureOf(task.id);
+    const buttons = answerChoices(task.question.kind, task.note.language);
+    const picture = await pictureOf(task.id);
     try {
-      await line.send(askText(task, task.question), link ?? undefined);
+      await line.send(askText(task, task.question), { ...picture, ...(buttons.length > 0 ? { choices: { about: mine.about, list: buttons } } : {}) });
       if (asked === mine) asked = { ...mine, at: Date.now() };
     } catch (cause) {
-      console.error("The question could not be sent to WhatsApp. It can still be answered on the laptop.", cause);
+      console.error(`The question could not be sent to ${line.name}. It can still be answered on the laptop.`, cause);
       if (asked === mine) asked = null;
     }
   }
@@ -114,11 +162,13 @@ export function createPhone({ isHolding, line, share, tasks, past, shot, listen,
   let waitingSince: ReadonlyMap<string, number> = new Map();
   function review(all: readonly Task[]) {
     // While they work together, only jobs that came from the phone may disturb the phone.
-    const list = isHolding() ? all.filter(({ note }) => note.from === "phone") : all;
+    const list = isHoldingAll?.() ? [] : isHolding() ? all.filter(isTheirsToHear) : all;
+    // A job that was over and goes on again has a new result to tell.
+    told = new Set([...told].filter((id) => { const task = all.find((item) => item.id === id); return !task || isOver(task); }));
     waitingSince = new Map(list.filter(({ status }) => status === "waiting").map(({ id }) => [id, waitingSince.get(id) ?? Date.now()]));
     for (const task of list.filter((item) => isOver(item) && !told.has(item.id))) {
       told = new Set([...told, task.id]);
-      if (task.note.from === "phone" && task.status !== "stopped") void pictureOf(task.id).then((link) => say(resultText(task), link));
+      if (isTheirsToHear(task) && task.status !== "stopped") results = results.then(() => sendResult(task)).catch((cause) => console.error("A result could not be sent to the phone:", cause));
     }
     void askNext(list);
   }
@@ -130,8 +180,8 @@ export function createPhone({ isHolding, line, share, tasks, past, shot, listen,
     if (current.length === 0) { await say(words("Nothing is going on right now.", "Abhi koi kaam nahi chal raha.")); return; }
     await say(current.map(({ title, status, steps }) => `• ${title}: ${words(...STATUS_WORDS[status])}${status === "working" && steps.length ? ` (${steps.at(-1)?.text})` : ""}`).join("\n"));
     for (const { id, title } of current.filter(({ status }) => status === "working").slice(0, MAX_PICTURES)) {
-      const link = await pictureOf(id);
-      if (link) await say(title, link);
+      const picture = await pictureOf(id);
+      if (picture.file) await say(title, picture);
     }
   }
 
@@ -154,14 +204,36 @@ export function createPhone({ isHolding, line, share, tasks, past, shot, listen,
     return true;
   }
 
+  /** A pressed button only ever answers the question it was under. */
+  async function takePress({ text, about, message, sentAt }: Incoming) {
+    if (about === PAGE) { await app?.press(text, message); return; }
+    if (about === rang?.about) {
+      const reply = await answerRing(text);
+      if (reply !== null) { if (reply) await say(reply); return; }
+    }
+    if (about === asked?.about && takeAnswer(text, sentAt)) return;
+    await say(words("That question is closed, so this button did nothing.", "Woh sawaal band ho chuka hai, toh is button se kuch nahi hua."));
+  }
+
   async function handle(incoming: Incoming) {
+    if (incoming.about) { await takePress(incoming); return; }
+    if (incoming.command && await app?.command(incoming.command, incoming.text.replace(/^\w+\s*/, "").trim())) return;
     const voice = await incoming.voice();
     const files: string[] = [];
     // One after the other, so two photos in one message don't fight over a name.
-    for (const { name, data } of voice ? [] : await incoming.files()) files.push(await attach(name, data));
+    try {
+      for (const { name, data } of voice ? [] : await incoming.files()) files.push(await attach(name, data));
+    } catch (cause: any) {
+      console.error(`A file from ${line.name} could not be kept:`, cause.message);
+      await say(words(`I couldn’t take that file. ${cause.message}.`, `Ye file nahi le paya. ${cause.message}.`));
+      return;
+    }
     const text = withFiles(voice ? await listen(voice.audio, voice.type) : incoming.text, files);
     if (!text) { await say(words("I couldn’t make that out. Write it, or send a voice note or a photo.", "Kuch samajh nahi aaya. Likh do, ya voice note ya photo bhejo.")); return; }
     if (files.length === 0 || incoming.text) noteLanguage(incoming.text || text);
+    const waitsSince = app?.waitsSince() ?? 0;
+    const isForPage = waitsSince > (rang?.at ?? 0);
+    if (app && waitsSince && isForPage && !incoming.command) { await app.take(text, files); return; }
     if (STATUS.has(plain(text))) { await sendStatus(); return; }
     if (CANCEL.has(plain(text))) {
       const stopped = tasks().list().filter(({ id, note }) => note.from === "phone" && tasks().stop(id));
@@ -169,22 +241,28 @@ export function createPhone({ isHolding, line, share, tasks, past, shot, listen,
       return;
     }
     // With a job's question and a reminder both open, the one that came last is the one being answered.
-    if (rangAt !== null && rangAt > (asked?.at ?? 0) && incoming.sentAt >= Math.floor(rangAt / SECOND) * SECOND) {
+    if (rang && rang.at > (asked?.at ?? 0) && incoming.sentAt >= Math.floor(rang.at / SECOND) * SECOND) {
       const reply = await answerRing(text);
-      if (reply) { await say(reply); return; }
+      if (reply !== null) { if (reply) await say(reply); return; }
     }
     if (takeAnswer(text, incoming.sentAt)) return;
     if (await takeTick(text)) return;
     if (readAnswer(text)) { await say(words("There is no open question right now.", "Abhi koi sawaal khula nahi hai.")); return; }
-    const { now, later, passedOn = [], noted = [], unseen = [] } = await give(text, Boolean(voice), files);
-    const titles = [...now, ...later];
+    const known = new Set(tasks().list().map(({ id }) => id));
+    const { now, later, passedOn = [], noted = [], unseen = [], isLift = false } = await give(text, Boolean(voice), files);
+    const heard = voice ? `🎙️ “${text}”\n\n` : "";
+    // The first move comes as a page.
+    if (isLift) { if (heard) await say(heard.trim()); await app?.show("lift"); return; }
+    const started = app ? tasks().list().filter(({ id, note }) => !known.has(id) && note.from === "phone").map(({ id }) => id) : [];
+    // Jobs that started get a message that follows them, so only the rest is said here.
+    const titles = started.length > 0 ? later : [...now, ...later];
     const parts = [
       noted.length > 0 && `${words("From now on", "Aage se yaad rahega")}: ${noted.join(", ")}`,
       passedOn.length > 0 && `${words("Passed on to", "Bata diya")}: ${passedOn.join(", ")}`,
-      titles.length > 0 && `${words("Okay, the laptop is on it", "Theek hai, laptop sambhal lega")}:\n${titles.map((title) => `• ${title}`).join("\n")}`,
+      titles.length > 0 && `${started.length > 0 || now.length === 0 ? words("Kept for later", "Baad ke liye rakh liya") : words("Okay, the laptop is on it", "Theek hai, laptop sambhal lega")}:\n${titles.map((title) => `• ${title}`).join("\n")}`,
       unseen.length > 0 && words(`I can’t notice when you open ${unseen.join(" or ")}. Give me a time or a website instead.`, `${unseen.join(" ya ")} kab khulta hai, ye pata nahi chalta. Time ya website bata do.`),
     ].filter(Boolean);
-    const heard = voice ? `🎙️ “${text}”\n\n` : "";
+    if (app && started.length > 0) { await app.order(started, [heard.trim(), ...parts].filter(Boolean).map((part) => `${part}\n\n`).join("")); return; }
     await say(heard + (parts.join("\n\n") || words("I found no job in that. What should I do?", "Isme koi kaam nahi mila. Batao kya karna hai?")));
   }
 
@@ -193,26 +271,36 @@ export function createPhone({ isHolding, line, share, tasks, past, shot, listen,
     while (!isStopped) {
       try {
         for (const incoming of await line.poll()) {
-          await handle(incoming).catch(async (cause) => { console.error("A WhatsApp message failed:", cause); await say(words("Something went wrong. Please send it once more.", "Kuch gadbad ho gayi. Ek baar phir bhejo.")); });
+          await handle(incoming).catch(async (cause) => { console.error(`A message from ${line.name} failed:`, cause); await say(words("Something went wrong. Please send it once more.", "Kuch gadbad ho gayi. Ek baar phir bhejo.")); });
         }
         isDown = false;
-      } catch (cause) {
-        if (!isDown) console.error("WhatsApp can't be reached. Still trying:", cause);
+      } catch (cause: any) {
+        if (!isDown) console.error(`${line.name} can't be reached. Still trying:`, cause.message);
         isDown = true;
       }
       review(tasks().list());
-      await new Promise((done) => setTimeout(done, POLL_EVERY_MS));
+      if (!isDown) void app?.look();
+      await new Promise((done) => setTimeout(done, isDown ? TRY_AGAIN_MS : line.pauseMs));
     }
   }
 
   return {
     review,
+    /** True if this chat has pages, and can so do everything the board can. */
+    hasPages: app !== null,
+    /** Sends the move of the moment, for a time when nobody pressed for it, such as after a rest. */
+    showLift: () => void app?.show("lift").catch((cause) => console.error("The next move could not be sent to the phone:", cause.message)),
+    /** Follows jobs that were started for the phone, but not by a message. */
+    follow: (ids: readonly string[]) => void app?.order(ids).catch((cause) => console.error("The new jobs could not be shown on the phone:", cause.message)),
+    /** Asks for the number of whoever a reminder is about. */
+    askNumber: async (person: string) => { await app?.ask("number", { intro: `I don’t have a number for ${person} yet. ` }); },
+    say: (text: string) => void say(text),
     /** A reminder that is due. */
     ring(ring: Ring) {
-      rangAt = Date.now();
-      void say(`🔔 *${writtenQuestion(ring)}*\n${howToReply(ring)}`);
+      rang = { at: Date.now(), about: newName() };
+      void say(`🔔 *${writtenQuestion(ring)}*\n${howToReply(ring)}`, { choices: { about: rang.about, list: ringChoices(ring) } });
     },
-    unring() { rangAt = null; },
+    unring() { rang = null; },
     /** The daily nudge, as a numbered list. */
     remind(open: readonly Task[]) {
       reminded = open.map(({ id }) => id);
@@ -220,9 +308,9 @@ export function createPhone({ isHolding, line, share, tasks, past, shot, listen,
       void say(`${words("Only this is left", "Bas itna baaki hai")}:\n\n${lines.join("\n\n")}\n\n${words("When one is done, send its number: *1 done*", "Jo ho jaaye, uska number bhejo: *1 ho gaya*")}`);
     },
     /** Sends a spoken summary, for people who sent a voice note. */
-    sendVoice: async (recording: Buffer) => { const link = share.put(recording, "audio/mpeg"); if (link) await say("", link); },
+    sendVoice: (recording: Buffer) => say("", { file: { data: recording, type: "audio/mpeg" } }),
     start: () => void pollForever(),
-    stop: () => { isStopped = true; share.stop(); },
+    stop: () => { isStopped = true; line.stop(); },
   };
 }
 export type Phone = ReturnType<typeof createPhone>;

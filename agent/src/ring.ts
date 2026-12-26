@@ -85,7 +85,7 @@ export function createRinger({ ask, quiet, numberOf, write, begin, handOver, lea
       const waited = addedAt > 0 ? Math.max(0, Math.floor((now() - addedAt) / DAY_MS)) : 0;
       queue({ id, language, title, details, person: reminder?.person ?? "", at, mood: "asking", isListening: false, number: null, message: "", round: 0, moment, step, moves, putOffDays: putOffDays > 0 || moment ? putOffDays + waited : 0 });
     },
-    /** What the user picked, by button, voice, pop-up or WhatsApp. Returns false if nothing is being asked. */
+    /** What the user picked, by button, voice, pop-up or phone. Returns false if nothing is being asked. */
     async answer({ kind, minutes = SNOOZE_MINUTES }: Heard): Promise<boolean> {
       if (!ring) return false;
       if (kind === "call" && ring.person) {

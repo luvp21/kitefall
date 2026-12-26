@@ -87,7 +87,7 @@ export function cutLine({ hungDays, isComeback }: Kite, reached: Goal | null, is
     : `That makes ${reached.goal} this week.${reached.treat ? ` Time for your treat: ${reached.treat}.` : ""}`);
   return ["Cut loose!", kite, goal].filter(Boolean).join(" ");
 }
-/** The same for WhatsApp. */
+/** The same for the phone. */
 export function writtenCut({ title, hungDays }: Pick<Kite, "title" | "hungDays">, isHinglish = false): string {
   const line = isHinglish
     ? hungDays > 0 ? `${howLong(hungDays, 3)} se latka tha, ab kat gaya.` : "Kat gaya."

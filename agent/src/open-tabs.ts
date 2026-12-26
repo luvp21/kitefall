@@ -3,7 +3,7 @@ import { text } from "node:stream/consumers";
 import { isMac } from "./system.ts";
 
 const PAUSE_MS = 700;
-const SECRETS = /^(SARVAM|SERPAPI|TWILIO)_/;
+const SECRETS = /^(SARVAM|SERPAPI|TELEGRAM|TWILIO|WHATSAPP)_/;
 type Launch = { program: string; args: string[] };
 
 /** Browsers that take many addresses at once. The Chrome family puts them in a new window, in order. */

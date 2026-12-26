@@ -14,13 +14,15 @@ const PAGE = `<title>Trap</title><form method="post" action="/sent"><label>Email
 <button onclick="document.forms[0].submit()">Next page</button><label><input type="checkbox"> I agree</label><p hidden>secret</p>`;
 let server: Server, chrome: Chrome, profile: string, host: string;
 let sent = 0;
+/** Enough for a busy laptop, and short enough to wait for. */
+const ANSWER_MS = 6000;
 
 before(async () => {
-  server = createServer((request, response) => { if (request.method === "POST") sent += 1; response.writeHead(200, { "Content-Type": "text/html" }).end(request.method === "POST" ? "<h1>Sent</h1>" : PAGE); });
+  server = createServer((request, response) => { if (request.method === "POST") sent += 1; response.writeHead(200, { "Content-Type": "text/html" }).end(request.method === "POST" ? "<h1>Sent</h1>" : request.url === "/endless" ? "<p>Hello</p><script>setTimeout(() => { for (;;); }, 50)</script>" : PAGE); });
   await once(server.listen(0, "127.0.0.1"), "listening");
   host = `127.0.0.1:${(server.address() as AddressInfo).port}`;
   profile = await mkdtemp(join(tmpdir(), "kitefall-chrome-"));
-  chrome = await openChrome({ chromePath: CHROME, profile, headless: true, allowedLocal: [host], screen: { width: 1920, height: 1080 }, onClose: () => {} });
+  chrome = await openChrome({ chromePath: CHROME, profile, headless: true, allowedLocal: [host], screen: { width: 1920, height: 1080 }, onClose: () => {}, answerMs: ANSWER_MS });
 });
 after(async () => { await chrome.close(); server.close(); await rm(profile, { recursive: true, force: true }); });
 
@@ -38,7 +40,7 @@ test("describes elements the way the approval rules need", async () => {
   const { surface } = await chrome.openWindow(1);
   await surface.open(`http://${host}/`);
   await surface.read();
-  assert.deepEqual(await surface.facts(1), { tag: "input", type: "email", label: "Email", form: { isSearch: false, fields: 1 } });
+  assert.deepEqual(await surface.facts(1), { tag: "input", type: "email", label: "Email", form: { isSearch: false, fields: 1, empty: [] } });
   assert.deepEqual(await surface.facts(3), { tag: "input", type: "checkbox", label: "I agree", form: null });
   await assert.rejects(surface.facts(99), /no element/);
 });
@@ -65,4 +67,11 @@ test("can't reach other programs on this laptop", async () => {
 test("tiles four windows without overlap", () => {
   const screen = { width: 1920, height: 1080 };
   assert.equal(new Set([0, 1, 2, 3].map((slot) => `${tile(slot, screen).left},${tile(slot, screen).top}`)).size, 4);
+});
+
+test("a page whose own code never ends doesn't hold a job", async () => {
+  const { surface } = await chrome.openWindow(0);
+  await surface.open(`http://${host}/endless`);
+  await new Promise((done) => setTimeout(done, 300));
+  await assert.rejects(surface.read(), /stopped answering/);
 });

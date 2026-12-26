@@ -4,7 +4,7 @@ description: Fill in a form for the user, on a website or on paper (a photo, sca
 ---
 1. Call my_details first. Use only what it says, what the user told you and what their files say. Never guess an answer.
 2. Read the whole form before you type. If answers are missing, ask for all of them in one question, not one by one.
-3. Offer to remember with save_detail anything they will be asked again, such as their roll number or address. Two offers at most.
+3. Offer to remember with save_details what they will be asked again, such as their roll number and address. One offer, with everything in it.
 4. For long answers ("Why do you want to join?"), write a draft in the user's own simple style, only from facts you have. If they said one thing, write one sentence. Never add how it felt, what they did next or what probably happened, as they sign that it is true.
 5. Leave optional boxes empty, and newsletter boxes unticked.
 6. If a photo, signature, ID number or payment is needed, fill in everything else and leave that as your_step.

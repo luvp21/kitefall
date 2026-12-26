@@ -1,13 +1,11 @@
 import { z } from "zod";
+import { type Incoming, type LinkLine, MAX_VOICE_BYTES, nameFor, plainType, readOwnNumber } from "./line.ts";
 
 const API = "https://api.twilio.com";
 const SANDBOX = "+14155238886";
 /** The sandbox sends one message every three seconds. */
 const SEND_GAP_MS = 3100;
 const MAX_BODY = 1500;
-const MAX_VOICE_BYTES = 8_000_000;
-/** What can come with a message, and what it is called here, as WhatsApp gives no name. */
-const FILE_NAMES: Record<string, string> = { "image/jpeg": "Photo from my phone.jpg", "image/png": "Picture from my phone.png", "image/webp": "Picture from my phone.webp", "application/pdf": "Document from my phone.pdf" };
 
 const message = z.object({
   sid: z.string(), body: z.string().nullable(), from: z.string(), direction: z.string(), num_media: z.string().nullable(),
@@ -15,22 +13,18 @@ const message = z.object({
 });
 const mediaList = z.object({ media_list: z.array(z.object({ sid: z.string(), content_type: z.string() })) });
 
-export type Incoming = { text: string; sentAt: number; voice: () => Promise<{ audio: Buffer; type: string } | null>; /** Photos and PDFs that came with it. */ files: () => Promise<{ name: string; data: Buffer }[]> };
-export type Line = { poll: () => Promise<Incoming[]>; send: (text: string, mediaUrl?: string) => Promise<void> };
 type Account = { sid: string; token: string; own: string; from?: string };
 
-/** The WhatsApp settings from .env, or null if WhatsApp isn't set up. */
+/** The Twilio settings from .env, or null if there are none. */
 export function readAccount(env: NodeJS.ProcessEnv): Account | null {
   const { TWILIO_ACCOUNT_SID: sid, TWILIO_AUTH_TOKEN: token, KITEFALL_PHONE: own, TWILIO_WHATSAPP_FROM: from } = env;
-  if (!sid && !token && !own) return null;
+  if (!sid && !token) return null;
   if (!sid || !token || !own) throw new Error("WhatsApp needs TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and KITEFALL_PHONE in .env");
-  const number = own.replace(/[\s-]/g, "");
-  if (!/^\+\d{8,15}$/.test(number)) throw new Error("Write KITEFALL_PHONE with its country code, such as +91…");
-  return { sid, token, own: number, from };
+  return { sid, token, own: readOwnNumber(own), from };
 }
 
 /** Talks to one phone number over WhatsApp. This laptop asks Twilio for new messages, so nobody can send it anything directly. */
-export function openLine({ sid, token, own, from = SANDBOX }: Account): Line {
+export function openLine({ sid, token, own, from = SANDBOX }: Account): LinkLine {
   const base = `${API}/2010-04-01/Accounts/${sid}`;
   const headers = { Authorization: `Basic ${Buffer.from(`${sid}:${token}`).toString("base64")}` };
   const phone = `whatsapp:${own}`;
@@ -51,11 +45,11 @@ export function openLine({ sid, token, own, from = SANDBOX }: Account): Line {
     if (!recording) return null;
     const audio = await load(messageSid, recording.sid);
     if (audio.length > MAX_VOICE_BYTES) throw new Error("That voice note is too long");
-    return { audio, type: recording.content_type.split(";")[0] };
+    return { audio, type: plainType(recording.content_type) };
   }
 
   async function filesOf(messageSid: string) {
-    const known = (await mediaOf(messageSid)).flatMap(({ sid: file, content_type: type }) => { const name = FILE_NAMES[type.split(";")[0]]; return name ? [{ file, name }] : []; });
+    const known = (await mediaOf(messageSid)).flatMap(({ sid: file, content_type: type }) => { const name = nameFor(type); return name ? [{ file, name }] : []; });
     return Promise.all(known.map(async ({ file, name }) => ({ name, data: await load(messageSid, file) })));
   }
 

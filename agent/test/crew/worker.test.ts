@@ -6,6 +6,8 @@ import { after, before, test } from "node:test";
 import type { Check } from "../../src/crew/checker.ts";
 import { canSandbox } from "../../src/sandbox.ts";
 import type { Lesson } from "../../src/know-how.ts";
+import type { Detail } from "../../src/details.ts";
+import type { Surface } from "../../src/surface.ts";
 import type { Way } from "../../src/ways.ts";
 import { type Reporter, doTask } from "../../src/worker.ts";
 import { script } from "./script.ts";
@@ -17,7 +19,7 @@ let folder = "";
 before(async () => { folder = await mkdtemp(join(tmpdir(), "kitefall-work-")); await writeFile(join(folder, "keep.txt"), "mine"); });
 after(() => rm(folder, { recursive: true, force: true }));
 
-function start(moves: Parameters<typeof script>[0], more: Partial<Reporter> = {}, job = "Write the total\nWrite 40 into total.txt", ways: readonly Way[] = [], earlier = "") {
+function start(moves: Parameters<typeof script>[0], more: Partial<Reporter> = {}, job = "Write the total\nWrite 40 into total.txt", ways: readonly Way[] = [], earlier = "", { surface, saved = [] }: { surface?: Surface; saved?: Detail[] } = {}) {
   const lessons: Lesson[] = [];
   const opened: string[] = [];
   const model = script(moves);
@@ -30,8 +32,8 @@ function start(moves: Parameters<typeof script>[0], more: Partial<Reporter> = {}
   };
   const result = doTask(job, {
     folder, ways, onLesson: (lesson) => { lessons.push(lesson); }, said: "write the total, and book the train", others: ["Book the train"], earlier, trusted: "", language: "English", canRunCommands: true, isHandedOver: false,
-    openSurface: async () => { throw new Error("no browser here"); }, allowedLocal: [], report, signal: new AbortController().signal, skills: [], plugins: [],
-    details: { list: () => [], set: async (list) => [...list], add: async (item) => [item] }, readPages: async () => "", savePages: async () => {}, openTabs: async (urls) => { opened.push(...urls); return true; }, think: model.think,
+    openSurface: async () => { if (!surface) throw new Error("no browser here"); return surface; }, allowedLocal: [], report, signal: new AbortController().signal, skills: [], plugins: [],
+    details: { list: () => saved, set: async (list) => [...list], add: async (item) => [item] }, readPages: async () => "", savePages: async () => {}, openTabs: async (urls) => { opened.push(...urls); return true; }, think: model.think,
   });
   return { model, steps, checks, asked, opened, lessons, result };
 }
@@ -123,4 +125,58 @@ test("both the lead and the checker know how the user likes things", { skip }, a
   await result;
   assert.match(model.asked[0].messages[1].content, /How this user likes things[^]*Round amounts to whole rupees/);
   assert.match(model.asked[2].messages[1].content, /always wants this too[^]*Round amounts to whole rupees/);
+});
+
+/** An order form that remembers what was pressed. */
+function orderForm(empty: string[] = []) {
+  const pressed: boolean[] = [];
+  const surface: Surface = {
+    read: async () => "[1] button Submit order", facts: async () => ({ tag: "button", type: "submit", label: "Submit order", form: { isSearch: false, fields: 3, empty } }),
+    press: async (_, __, isAllowed) => { pressed.push(isAllowed); return true; }, fill: async () => {}, choose: async () => {}, open: async () => {}, scroll: async () => {}, handOver: async () => {}, release: async () => {},
+  };
+  return { surface, pressed };
+}
+const submit = { name: "click", args: { element: 1 } };
+const done = { name: "finish", args: { is_done: true, summary: "Ordered", files: [] } };
+
+test("a form is never sent a second time without saying so", { skip }, async () => {
+  const { surface, pressed } = orderForm();
+  const asked: string[] = [];
+  const answers = ["yes", "no"];
+  const { result } = start([submit, submit, done], { ask: async ({ text }) => { asked.push(text); return answers.shift() ?? "no"; } }, "Order a pizza", [], "", { surface });
+  await result;
+  assert.deepEqual(pressed, [true]);
+  assert.match(asked[0], /^Submit the form with “Submit order”$/);
+  assert.match(asked[1], /AGAIN, after it was already sent once$/);
+});
+
+test("the checker hears what was sent, so it can't ask for it twice", { skip }, async () => {
+  const { surface } = orderForm();
+  const { model, result } = start([submit, write("40"), finish, verdict(true)], { ask: async () => "yes" }, "Order a pizza", [], "", { surface });
+  await result;
+  assert.match(model.asked[3].messages[1].content, /Sent already, with the user's yes, by pressing:\n- Submit order/);
+});
+
+test("a job that only sent something is not judged by files from other jobs", { skip }, async () => {
+  const { surface } = orderForm();
+  const plan = { name: "plan", args: { steps: [{ text: "Fill it in", state: "doing" }, { text: "Send it", state: "todo" }, { text: "Tell them", state: "todo" }], done_when: ["It was sent"] } };
+  const { checks, result } = start([plan, submit, done], { ask: async () => "yes" }, "Order a pizza", [], "", { surface });
+  assert.equal((await result).isDone, true);
+  assert.equal(checks.length, 0);
+});
+
+test("a saved detail that was left out is pointed out once before the form goes to the user", { skip }, async () => {
+  const { surface, pressed } = orderForm(["Customer name", "Delivery instructions"]);
+  const { model, asked, result } = start([submit, submit, done], { ask: async ({ text }) => { asked.push(text); return "yes"; } }, "Order a pizza", [], "", { surface, saved: [{ label: "Full name", value: "Asha Verma" }] });
+  await result;
+  assert.match(model.asked[1].messages.at(-1)?.content ?? "", /Not pressed yet.*“Customer name” \(Full name: Asha Verma\)/s);
+  assert.deepEqual([asked.length, pressed.length], [1, 1]);
+});
+
+test("everything worth remembering is offered in one question, without what is secret", { skip }, async () => {
+  const offered: (string | undefined)[] = [];
+  const save = { name: "save_details", args: { details: [{ label: "City", value: "Pune" }, { label: "Roll number", value: "21" }, { label: "Password", value: "x" }] } };
+  const { result } = start([save, done], { ask: async ({ text, detail }) => { offered.push(text, detail); return "yes"; } });
+  await result;
+  assert.deepEqual(offered, ["Remember your city and roll number for next time", "City: Pune\nRoll number: 21"]);
 });

@@ -50,7 +50,7 @@ export function You({ settings, act, say, look, setLook }: Props) {
         <section className="setting">
           <div>
             <h2>Daily check-in</h2>
-            <p>If something small is still left for you, Kitefall brings it up at this time, out loud and on WhatsApp if you use it. When nothing is left, it stays quiet.</p>
+            <p>If something small is still left for you, Kitefall brings it up at this time, out loud and on your phone if it is connected. When nothing is left, it stays quiet.</p>
           </div>
           <div className="buttons">
             <input className="field num" type="time" value={settings.checkInAt} onChange={({ target }) => { if (target.value) void act("/api/settings", { checkInAt: target.value }); }} aria-label="Check-in time" />

@@ -95,10 +95,10 @@ async function readJson<T>(request: IncomingMessage, schema: z.ZodType<T, unknow
 
 /** The names of the jobs found in a message: the ones that started, and the ones kept for later. */
 export type Given = { now: string[]; later: string[]; /** Jobs that were already going on and heard about a change. */ passedOn?: string[]; /** What the user wants from now on. */ noted?: string[]; /** Things Kitefall has no way to notice being opened. */ unseen?: string[]; isLift?: boolean };
-type Pair = { get: () => Tandem | null; start: (text: string, minutes: number, files: readonly string[]) => Promise<Given>; again: () => void; break: () => void; stop: () => void };
-type Lifter = { get: () => Lift | null; start: (taskId: string) => void; done: () => void; ask: () => void; answer: (text: string) => void; stop: () => void };
+export type Pair = { get: () => Tandem | null; start: (text: string, minutes: number, files: readonly string[]) => Promise<Given>; again: () => void; break: () => void; stop: () => void };
+export type Lifter = { get: () => Lift | null; start: (taskId: string) => void; done: () => void; ask: () => void; answer: (text: string) => void; stop: () => void };
 type Bell = { get: () => Ring | null; answer: (heard: Heard) => Promise<boolean>; /** False if that isn't a phone number. */ saveNumber: (number: string) => Promise<boolean> };
-type Learned = { list: () => Promise<{ ways: readonly Way[]; knowHow: KnowHow[] }>; settle: (taskId: string, isKept: boolean) => Promise<boolean>; forgetWay: (id: string) => Promise<void>; forgetKnowHow: (name: string) => Promise<void> };
+export type Learned = { list: () => Promise<{ ways: readonly Way[]; knowHow: KnowHow[] }>; settle: (taskId: string, isKept: boolean) => Promise<boolean>; forgetWay: (id: string) => Promise<void>; forgetKnowHow: (name: string) => Promise<void> };
 type Options = {
   give: (text: string, isSpoken: boolean, files: readonly string[]) => Promise<Given>; /** Keeps a file from the user, and returns where it is. */ attach: (name: string, data: Buffer) => Promise<string>; later: { list: () => Upcoming[]; remove: (id: string) => void }; page: (id: string, number: number) => Promise<Buffer | null>;
   moments: Pick<Moments, "sites" | "opened" | "meet">; port: number; tasks: Tasks; bridge: Bridge; desk: Pick<Desk, "open" | "learn" | "start">; machine: () => Promise<Health>; settings: { get: () => Settings; set: (update: Partial<Settings>) => Promise<Settings> }; mine: Details; tell: (id: string, text: string) => boolean; learned: Learned; ring: Bell; lift: Lifter; tandem: Pair; shot: (id: string) => Promise<Buffer | null>; showFile: (file: string) => Promise<boolean>; openList: (task: Task) => Promise<boolean>;

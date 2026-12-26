@@ -213,10 +213,10 @@ export function createTasks(work: Work, onChange: (tasks: readonly Task[]) => vo
       return true;
     },
     /** Does a finished task again from the start. A handed-over tab can't be used twice, so those are given again by hand. */
-    again(id: string): boolean {
+    again(id: string, from?: Source): boolean {
       const task = get(id);
       if (!task || !isOver(task) || task.tab) return false;
-      this.add([{ ...task, needs: [] }], { said: task.note.text, language: task.note.language });
+      this.add([{ ...task, needs: [] }], { said: task.note.text, language: task.note.language, ...(from ? { from } : {}) });
       return true;
     },
     /** Forgets finished tasks. Tasks that are still going stay. */

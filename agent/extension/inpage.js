@@ -2,7 +2,7 @@
 // Each function is sent to the page on its own, so none of them can use anything defined outside itself.
 // Chrome drops errors thrown inside a page, so actions return what went wrong instead, or nothing if it worked.
 
-/** @typedef {{ tag: string, type: string, label: string, form: { isSearch: boolean, fields: number } | null }} ElementFacts */
+/** @typedef {{ tag: string, type: string, label: string, form: { isSearch: boolean, fields: number, empty?: string[] } | null }} ElementFacts */
 
 /** Describes the page in words and numbers every element the agent can use. */
 export function readPageIn() {
@@ -44,11 +44,14 @@ export function factsIn(number) {
   const fields = form ? [...form.elements].filter((item) => item.matches("input:not([type=hidden],[type=submit],[type=button],[type=image],[type=reset]),select,textarea")) : [];
   const isSearch = Boolean(form && (form.matches("[role=search]") || form.querySelector("input[type=search],input[name=q],[role=searchbox]")) && fields.length <= 4 && !form.querySelector("textarea,input[type=password],input[type=email],input[type=tel]"));
   const role = element.getAttribute("role");
+  const MAX_EMPTY = 20;
+  const empty = fields.map((item) => /** @type {HTMLInputElement} */ (item)).filter((item) => /^(text|email|tel|textarea)$/.test(item.type) && !item.value.trim() && !item.disabled && item.checkVisibility())
+    .map((item) => (item.labels?.[0]?.innerText || item.getAttribute("aria-label") || item.placeholder || item.name || "").replace(/\s+/g, " ").trim().slice(0, 100)).filter(Boolean).slice(0, MAX_EMPTY);
   return {
     tag: role === "button" ? "button" : element.tagName.toLowerCase(),
     type: role === "checkbox" ? "checkbox" : (element.type ?? ""),
     label: (element.labels?.[0]?.innerText || element.getAttribute("aria-label") || element.innerText || (element.type === "submit" ? element.value : "") || element.placeholder || element.name || "").replace(/\s+/g, " ").trim().slice(0, 100),
-    form: form ? { isSearch, fields: fields.length } : null,
+    form: form ? { isSearch, fields: fields.length, empty } : null,
   };
 }
 

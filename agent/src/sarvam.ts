@@ -10,6 +10,10 @@ const TIMEOUT_MS = 60_000;
 /** Long scripts take a while to write, so a reply that is still coming in may go on for longer. */
 const LONGEST_MS = 300_000;
 const ATTEMPTS = 4;
+/** Four jobs at once can go over Sarvam's limit for a minute. That passes, so it is waited out instead of failing a job. */
+const ATTEMPTS_OVER_LIMIT = 10;
+const LONGEST_PAUSE_MS = 10_000;
+const OVER_LIMIT = 429;
 const MAX_TOKENS = 24_000;
 /** With more thinking, the same script took 31 seconds instead of 8. */
 const EFFORT = "low";
@@ -47,7 +51,12 @@ function readMove(call: { id: string; function: { name: string; arguments: strin
 }
 
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
-const isTemporary = (status: number) => status === 429 || status >= 500;
+const isTemporary = (status: number) => status === OVER_LIMIT || status >= 500;
+/** How long to wait before trying again, or null to give up. Not quite the same for everyone, or all jobs would come back at once. */
+export function pauseAfter(failed: number, isOverLimit: boolean, luck = Math.random()): number | null {
+  if (failed >= (isOverLimit ? ATTEMPTS_OVER_LIMIT : ATTEMPTS)) return null;
+  return Math.min(LONGEST_PAUSE_MS, 1000 * 2 ** failed) * (0.75 + luck / 2);
+}
 
 async function readWhole(response: Response): Promise<Streamed> {
   const { choices: [{ message }], usage } = reply.parse(await response.json());
@@ -59,9 +68,12 @@ export async function nextMove(model: string, messages: readonly Message[], tool
   const key = process.env.SARVAM_API_KEY;
   if (!key) throw new Error("SARVAM_API_KEY is not set");
   let problem = "";
-  for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
+  let isOverLimit = false;
+  for (let failed = 0; ; failed += 1) {
     signal?.throwIfAborted();
-    if (attempt > 0) await wait(1000 * 2 ** attempt);
+    const pause = failed > 0 ? pauseAfter(failed, isOverLimit) : 0;
+    if (pause === null) break;
+    if (pause > 0) await wait(pause);
     const quiet = new AbortController();
     const giveUp = () => quiet.abort(new Error("No answer in time"));
     let timer = setTimeout(giveUp, TIMEOUT_MS);
@@ -81,10 +93,12 @@ export async function nextMove(model: string, messages: readonly Message[], tool
         const { call, text, tokens } = onDraft && response.body ? await gather(response.body, (soFar) => onDraft(readDraft(soFar)), stillAlive) : await readWhole(response);
         return { move: readMove(call), text, tokens };
       }
+      isOverLimit = response.status === OVER_LIMIT;
       problem = `Sarvam returned ${response.status}: ${(await response.text()).slice(0, 300)}`;
       if (!isTemporary(response.status)) break;
     } catch (cause) {
       signal?.throwIfAborted();
+      isOverLimit = false;
       problem = `Could not reach Sarvam: ${cause instanceof Error ? cause.message : String(cause)}`;
     } finally {
       clearTimeout(timer);

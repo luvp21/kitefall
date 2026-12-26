@@ -62,7 +62,7 @@ npm run tools
 
 ### Hand it a photo, a scan or a file
 
-Attach it with the paper clip, paste it, or drop it on the message box, on the board or in the side panel. On WhatsApp, send a photo
+Attach it with the paper clip, paste it, or drop it on the message box, on the board or in the side panel. From your phone, send a photo
 or a PDF. Say what should happen with it, or send it without a word: a photo of a bill comes back with the amount, the last date and
 one step left for you.
 
@@ -130,7 +130,7 @@ day before, and once more on the last day. Tick the step and the reminders stop.
 
 Kitefall can't call your dentist or sign a letter. It gets the number, timings, papers and words ready, and leaves you one small step.
 The job says "Your turn" until you tick it, and never counts as done before that. Open steps come up once a day, at 7 pm
-unless you change it on the You page. On WhatsApp, answer *1 done*.
+unless you change it on the You page. On your phone, answer *1 done*.
 
 Save your name, address and college on the **You** page and forms fill themselves. These stay in `~/.kitefall/details.json`, readable
 only by you, and are sent to Sarvam only for a job that needs them. Contact details and full addresses are never put into a web address or a search. Passwords, cards and ID
@@ -151,7 +151,7 @@ of the fixed lines stay in English.
   own words and sends mistakes back, twice at most. If something is still not right, you are told. Small jobs skip this.
 - **Jobs hand over to each other.** "Compare laptops, add up my expenses, then write which one I can afford" runs the first two together, and the third
   gets both results. Later the same day, "now turn that into slides" still knows what "that" is.
-- **You can change your mind.** Say "keep it under 50,000" while it works, on the board or on WhatsApp, and the job hears it before its next move.
+- **You can change your mind.** Say "keep it under 50,000" while it works, on the board or from your phone, and the job hears it before its next move.
 - **It learns how you like things.** Say "from now on sign my notes with my first name" and it does. If you only correct one job, it asks at the end whether
   it should always do that. It learns this from your words alone, never from a website or a file.
 - **It learns how a job is done.** When a job with your own files passes its check, the steps, the traps and the script are kept as a skill in
@@ -180,7 +180,7 @@ Press **Work on it together**, pick 10, 25 or 50 minutes, and say your whole pil
 get the one that only you can do, cut into tiny moves.
 
 - **While you work, nothing interrupts you.** Jobs don't stop at their first question: they do everything else, then ask once at the end. Those
-  questions, and every yes, are saved for the break, on the board and on WhatsApp.
+  questions, and every yes, are saved for the break, on the board and on your phone.
 - **The break is when you decide.** After the time is up, or as soon as both sides are finished, you get five minutes to say yes or no.
 - **At the end** you see how many jobs came off your pile and how long they had been put off. What you didn't finish stays on your list.
 
@@ -225,7 +225,7 @@ Kitefall is running. A one-time job that was missed starts the next time you ope
 
 Say anything you have to do yourself: "call Mum at 8", "take my medicine every night at 9" or "turn off the
 gas in 10 minutes".
-At 7:58, two minutes early, Kitefall asks out loud, in a pop-up, on the board and on WhatsApp if you use it: call now, or message?
+At 7:58, two minutes early, Kitefall asks out loud, in a pop-up, on the board and on your phone if it is connected: call now, or message?
 
 - **Call now** shows a code. Scan it with your phone and the number is ready to dial. Kitefall asks for a number once and keeps it on this laptop.
 - **Message now** writes a short message for you to change, and opens it in WhatsApp. You press send.
@@ -255,16 +255,39 @@ programs yet, and says so.
 Turn on **Work on this page** to let Kitefall use the page in front of you, with your own login. Keep the panel open while it
 works. If a shortcut does nothing, set it at `chrome://extensions/shortcuts`.
 
-### Talk to it on WhatsApp
+### Talk to it from your phone
 
-1. Make a [Twilio](https://console.twilio.com) account, open the WhatsApp sandbox, and send its `join …` message from your phone.
-2. Add `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `KITEFALL_PHONE` (your number, such as `+91…`) to `.env`, then restart Kitefall.
-3. Install [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) if you
-   want pictures and voice replies. Without it you get text only.
+A free Telegram bot of your own, set up in about two minutes:
 
-Send work as text or a voice note. Kitefall sends back results and pictures, and asks before anything final: reply *yes* or
-*no*. Send *status* to see how it is going, or *cancel* to stop. Don't send *stop*, which leaves Twilio's sandbox. You
-have to join the sandbox again every three days.
+1. In Telegram, open [@BotFather](https://t.me/BotFather) and send `/newbot`. Give it a name, then a username that ends in `bot`.
+2. Copy the token it gives you after `TELEGRAM_BOT_TOKEN=` in `.env`, then restart Kitefall. The token is a password: never share it.
+3. Kitefall prints a link. Open it and press **Start**. From then on the bot is yours, and it ignores everybody else.
+
+Send work as text, a voice note, a photo or a file. Results come back with a picture and the files that were made, and a voice note is
+answered with one. One message follows each order and changes as the work goes on. Before anything final you get a fresh picture of the
+window and two buttons: **Yes, go ahead** or **No**. What you send while Kitefall is off is not started later. It tells you, and you can send it again.
+
+Everything the board does is in the bot's menu:
+
+| Send | What you get |
+|---|---|
+| `/jobs` | Every job, old and new. Open one to watch its window live, tell it something, stop it, carry on, do it again, get its files or delete it |
+| `/left` | Only what needs you: questions, and the steps that are yours |
+| `/later` | Reminders and repeating jobs, and a way to take them off |
+| `/together 25 my report and the bills` | Work side by side. Your phone stays quiet until the break |
+| `/stuck my essay` | Tiny first moves, one at a time, with "I'm stuck" under each |
+| `/sky` | What is off your mind, and your goal for the week |
+| `/you` | Your saved details, and what Kitefall learned |
+| `/settings` | Voice, the daily reminder, the weekly goal and your treat |
+
+Three things still need the laptop: signing in or typing a password in its Chrome, handing over a tab you have open, and typing a whole
+list into a website.
+
+Files you send can be up to 20 MB, and files that come back up to 50 MB. To move the bot to another Telegram account, delete
+`~/.kitefall/telegram.json` and restart.
+
+WhatsApp is possible too, with the `WHATSAPP_` lines and [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/),
+but Meta only lets a bot answer once it has verified your business. Without that, your messages arrive and every reply is refused.
 
 ### Files and settings
 
@@ -277,7 +300,7 @@ Files go in `~/Kitefall`. To use another folder, set `KITEFALL_FOLDER`. Run `npm
 - **Saaras** turns voice notes, lectures and other recordings into text.
 - **Sarvam 105B** puts results into words, understands your answers to reminders, and cuts a job into tiny moves.
 - **Document AI** reads photos, scans and handwriting.
-- **Bulbul** says them out loud, on the laptop or as a WhatsApp voice reply, with its own voice for each language.
+- **Bulbul** says them out loud, on the laptop or as a voice reply on your phone, with its own voice for each language.
 - **Token Factory** (`deepseekv4.1-flash-1214`) splits a message into jobs, does them one tool call at a time, and runs the helpers and the checker.
 
 ## Open source it is built on
@@ -297,6 +320,9 @@ Files go in `~/Kitefall`. To use another folder, set `KITEFALL_FOLDER`. Run `npm
   than your list, the options and the entries of the columns that could fit.
 - **Passwords, card details and ID numbers** are never typed by the agent, on websites or on paper forms, and it can't ask you for them.
   You fill them in yourself. Signatures too.
+- **The Telegram bot listens to one person.** Whoever sends the code shown on this laptop first is its owner, and nobody else gets an answer.
+  Your laptop asks Telegram for news, so nothing on it can be reached from outside. A button only ever answers the question it is under.
+- **Telegram can read bot chats.** They are not end to end encrypted, so results, pictures of the window, files and any saved detail you open there pass through its servers.
 - **Commands run in a sandbox** that sees only the work folder. It has no internet, no home folder and no keys.
 - **Chrome uses its own profile**, separate from your everyday one, and can't open pages on your laptop or home network.
 - **Your own tabs are off limits** until you hand over that page, and Chrome asks you once for each website. It
@@ -308,9 +334,8 @@ Files go in `~/Kitefall`. To use another folder, set `KITEFALL_FOLDER`. Run `npm
   Don't hand over a page you wouldn't want kept there.
 - **Your history stays here.** Tasks, their steps and the last picture of each window are kept in `~/.kitefall/history`, readable
   only by you. Delete any of them from the Tasks page.
-- **WhatsApp works for one number only.** Your laptop asks Twilio for new messages, so nobody can send it any directly. Only a
-  plain yes to the question it just asked counts as a yes.
-- **Pictures for WhatsApp** get a link nobody can guess, which stops working after five minutes. They pass through Cloudflare, and Twilio keeps a copy.
+- **WhatsApp**, if you use it, reaches one door only. The address is new each time, only messages signed by Meta get in, and only your number
+  can give work. Pictures get a link nobody can guess, which stops working after five minutes.
 - **The control page** only answers this laptop, and only its own page and this extension can give orders.
 
 Known limits: a page that sends data with a script instead of a form is only caught by its button's wording, and the check

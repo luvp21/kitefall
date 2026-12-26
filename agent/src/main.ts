@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdir, readdir, realpath } from "node:fs/promises";
+import { mkdir, readFile, readdir, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, sep } from "node:path";
 import { type Chrome, type Window, openChrome } from "./browser.ts";
@@ -9,6 +9,8 @@ import { openDetails } from "./details.ts";
 import { openKnowHow } from "./know-how.ts";
 import { createLearning } from "./learning.ts";
 import { isOnlyWays, openWays } from "./ways.ts";
+import { openTelegram } from "./telegram.ts";
+import { openWhatsApp } from "./whatsapp.ts";
 import { createBridge } from "./handed-tab.ts";
 import { keepGoing } from "./focus.ts";
 import { openHistory } from "./history.ts";
@@ -18,12 +20,13 @@ import { BUILT_IN_SKILLS, HOME as home, OWN_SKILLS } from "./paths.ts";
 import { type Language, inWords, languageOf } from "./language.ts";
 import { carryFiles, keepAttached, onlyFiles } from "./attached.ts";
 import { createPhone } from "./phone.ts";
+import type { Office } from "./phone-app/office.ts";
 import { canSandbox, readText, writeFile } from "./sandbox.ts";
-import { watchMachine } from "./machine.ts";
+import { type Health, watchMachine } from "./machine.ts";
 import { type Given, createControl } from "./server.ts";
 import { canCarryOn, tellEarlier, tellProgress } from "./crew/handoff.ts";
 import { cut, help, readStuck } from "./lift-words.ts";
-import { createLift } from "./lift.ts";
+import { type Mood, createLift } from "./lift.ts";
 import { hearAnswer, idleMs } from "./room.ts";
 import { type Moment, readMoment, watchMoments } from "./moments.ts";
 import { openPlugins } from "./plugins.ts";
@@ -36,16 +39,16 @@ import { CHROME, OPEN_FOLDER, SYSTEM, isMac } from "./system.ts";
 import { type Kite, cutLine, kitesOf, reachedGoal, watchCuts } from "./sky.ts";
 import { watchSettled } from "./settle.ts";
 import { keepOwn, shareOut } from "./share-out.ts";
-import { openShare } from "./share.ts";
 import { loadSkills } from "./skills.ts";
 import { type Earlier, splitTasks } from "./split.ts";
 import { type Source, type Task, createTasks, isOver } from "./tasks.ts";
 import { createTandem } from "./tandem.ts";
 import { openTabs, withoutKeys } from "./open-tabs.ts";
-import { openLine, readAccount } from "./twilio.ts";
 import { composeLine, composeReminder, createSpeaker, forSpeaking, speak } from "./voice.ts";
 import { doTask } from "./worker.ts";
 
+/** What a Telegram bot may send. */
+const MAX_SENT_BYTES = 50_000_000;
 const SHOT_EVERY_MS = 700;
 const LIFT_LOOKS_EVERY_MS = 1000;
 const MOMENT_LOOKS_EVERY_MS = 3000;
@@ -79,7 +82,7 @@ const ways = await openWays(join(home, "ways.json"));
 const knowHow = openKnowHow(OWN_SKILLS, { taken: await readdir(BUILT_IN_SKILLS) });
 const learning = createLearning({ ways, knowHow, tasks: () => tasks });
 const speaker = createSpeaker();
-const account = readAccount(env);
+const phoneLine = env.TELEGRAM_BOT_TOKEN ? await openTelegram(env.TELEGRAM_BOT_TOKEN.trim(), join(home, "telegram.json")) : await openWhatsApp(env);
 const plugins = await openPlugins(join(home, "plugins.json"));
 const canRunCommands = await canSandbox(folder);
 const windows = new Map<string, Window>();
@@ -139,8 +142,8 @@ const clockWords = new Intl.DateTimeFormat("en-IN", { weekday: "short", hour: "n
 
 /** Starts what can start now, and keeps the rest for its time. Returns the name of each job. */
 async function give(text: string, isSpoken: boolean, from: Source, files: readonly string[] = []): Promise<Given> {
-  const stuck = from === "laptop" && files.length === 0 ? readStuck(text) : null;
-  if (stuck) { startLift(null, stuck.goal, languageOf(text)); return { now: [], later: [], isLift: true }; }
+  const stuck = (from === "laptop" || phone?.hasPages) && files.length === 0 ? readStuck(text) : null;
+  if (stuck) { startLift(null, stuck.goal, languageOf(text), from); return { now: [], later: [], isLift: true }; }
   const wordless = onlyFiles(text, files);
   if (wordless) { tasks.add([wordless], { said: text, from, isSpoken, language: languageNow() }); return { now: [wordless.title], later: [] }; }
   const { now, later, unseen, passedOn, noted, heard, language } = await sortOut(text, from, files);
@@ -200,10 +203,12 @@ function keepForMoment(plan: Parameters<typeof routines.add>[0] & { moment: Mome
 }
 
 const lastPicture = async (id: string) => shots.get(id) ?? history.picture(id);
-const phone = account && createPhone({
-  isHolding: () => tandem.isHolding(), line: openLine(account), share: await openShare(), tasks: () => tasks, past: history.past, shot: lastPicture, listen,
+/** Someone may say yes to what they see on it, so it must not be from a moment ago. */
+const freshPicture = async (id: string) => { if (windows.has(id)) await takeShot(id); return lastPicture(id); };
+const phone = phoneLine && createPhone({
+  isHolding: () => tandem.isHolding(), isHoldingAll: () => tandemFrom === "phone" && tandem.isHolding(), office: () => office, line: phoneLine, tasks: () => tasks, past: history.past, shot: freshPicture, listen,
   give: (text, isSpoken, files) => give(text, isSpoken, "phone", files), attach: (name, data) => keepAttached(folder, name, data),
-  answerRing: answerFromPhone,
+  openFile: readMade, answerRing: answerFromPhone,
 });
 
 /** Jobs from the laptop are answered on its speakers. Voice notes from the phone are answered with one. */
@@ -224,34 +229,46 @@ const sayLine = (line: string, language: Language, what: string) => void forSpea
 /** What the user spoke last. */
 const languageNow = (): Language => tasks.list().at(-1)?.note.language ?? "English";
 
+/** Where they were started. From the phone, nothing is said into an empty room and no microphone opens. */
+let liftFrom: Source = "laptop";
+let tandemFrom: Source = "laptop";
+let lastMood: Mood | null = null;
 const logLift = (cause: unknown) => console.error("Getting started failed:", cause);
 const lift = createLift({
-  quietMs: Number(env.KITEFALL_QUIET_SECONDS ?? QUIET_SECONDS) * 1000, idleMs, cut, help,
+  quietMs: Number(env.KITEFALL_QUIET_SECONDS ?? QUIET_SECONDS) * 1000, idleMs: async () => (liftFrom === "phone" ? 0 : idleMs()), cut, help,
   async say(line) {
-    if (!settings.get().isVoiceOn) return;
+    if (liftFrom === "phone" || !settings.get().isVoiceOn) return;
     const recording = await speak(await forSpeaking(line, lift.get()?.language ?? "English"), "wav");
     await speaker.play(recording, () => settings.get().isVoiceOn && lift.get()?.line === line);
   },
   hush: speaker.hush,
   // When Kitefall is muted, the microphone stays off too.
-  hear: async (signal) => (settings.get().isVoiceOn ? hearAnswer(signal) : ""),
+  hear: async (signal) => (settings.get().isVoiceOn && liftFrom === "laptop" ? hearAnswer(signal) : ""),
   handOver: async (job) => {
     const mine = tandem.get()?.yours;
     tandem.giveAway();
-    await give(job, true, "laptop");
+    const known = new Set(tasks.list().map(({ id }) => id));
+    await give(job, liftFrom === "laptop", liftFrom);
+    if (liftFrom === "phone") phone?.follow(tasks.list().filter(({ id }) => !known.has(id)).map(({ id }) => id));
     if (mine) tasks.forget([mine.taskId]);
   },
   onDone: (id, goal) => { if (id) tasks.tickStep(id, true); else tasks.keepDone(goal.split("\n")[0]); },
-  onChange: (state) => control.showLift(state),
+  onChange(state) {
+    control.showLift(state);
+    if (liftFrom === "phone" && lastMood === "resting" && state?.mood === "speaking") phone?.showLift();
+    lastMood = state?.mood ?? null;
+  },
 });
 /** With one step that was picked, what the user said, or the most urgent step left. */
-function startLift(taskId: string | null, goal = "", spoken?: Language) {
+function startLift(taskId: string | null, goal = "", spoken?: Language, from: Source = "laptop") {
+  const tellThem = from === "phone" ? (line: string) => phone?.say(line) : control.showSaid;
+  liftFrom = from;
   const open = openSteps(tasks.list());
   const task = taskId ? open.find(({ id }) => id === taskId) : goal ? undefined : open[0];
   const what = goal || (task ? `${task.title}. ${task.result?.yourStep?.text}\n${task.result?.details ?? ""}` : "");
   const language = spoken ?? task?.note.language ?? languageNow();
-  if (what) lift.start(what, task?.id ?? null, language).catch((cause) => { logLift(cause); control.showSaid(inWords(language, "That didn’t start. Try it once more.", "Abhi shuru nahi ho paya. Ek baar phir koshish karo.")); });
-  else control.showSaid(inWords(language, "Which job is hard to start?", "Batao, kaunsa kaam shuru nahi ho raha?"));
+  if (what) lift.start(what, task?.id ?? null, language).catch((cause) => { logLift(cause); tellThem(inWords(language, "That didn’t start. Try it once more.", "Abhi shuru nahi ho paya. Ek baar phir koshish karo.")); });
+  else tellThem(inWords(language, "Which job is hard to start?", "Batao, kaunsa kaam shuru nahi ho raha?"));
 }
 /** The step was ticked by hand, so there is nothing left to start. */
 function isTickedElsewhere(list: readonly Task[]): boolean {
@@ -260,27 +277,29 @@ function isTickedElsewhere(list: readonly Task[]): boolean {
 }
 const tandem = createTandem({
   tasks: tasks.list, onChange: (state) => control.showTandem(state), onBreak: () => { phone?.review(tasks.list()); const held = heldCuts; heldCuts = []; showCuts(held); },
-  say: (line) => { if (settings.get().isVoiceOn) sayLine(line, tandem.get()?.language ?? "English", "The break"); },
+  say: (line) => { if (tandemFrom === "phone") phone?.say(line); else if (settings.get().isVoiceOn) sayLine(line, tandem.get()?.language ?? "English", "The break"); },
 });
 /** One message with the whole pile: Kitefall takes what is boring, and the user gets one job to start on. */
-async function startTandem(text: string, minutes: number, files: readonly string[]): Promise<Given> {
-  const { own, now, later, unseen, passedOn, noted, language } = await sortOut(text, "laptop", files);
+async function startTandem(text: string, minutes: number, files: readonly string[], from: Source = "laptop"): Promise<Given> {
+  const { own, now, later, unseen, passedOn, noted, language } = await sortOut(text, from, files);
   const { yours, ours } = shareOut({ own, handed: now });
   if (yours.length + ours.length === 0) return { now: [], later, unseen, passedOn, noted };
   // They start on the first one. The others wait on their list.
   const [first] = yours.map((job) => ({ taskId: tasks.leave(job), title: job.title }));
+  tandemFrom = from;
   tandem.start(minutes, first ?? null, language);
-  if (ours.length > 0) tasks.add(ours, { said: text, language });
-  if (first) startLift(first.taskId);
+  if (ours.length > 0) tasks.add(ours, { said: text, from, language });
+  if (first) startLift(first.taskId, "", undefined, from);
   return { now: [...yours, ...ours].map(({ title }) => title), later, unseen, passedOn, noted };
 }
 /** Another round, with whatever is still left for the user. */
-function goAgain() {
+function goAgain(from: Source = "laptop") {
   const { minutes, language } = tandem.get() ?? {};
   const [next] = openSteps(tasks.list());
   if (!minutes) return;
+  tandemFrom = from;
   tandem.start(minutes, next ? { taskId: next.id, title: next.title } : null, language);
-  if (next) startLift(next.id);
+  if (next) startLift(next.id, "", undefined, from);
 }
 const CHOICES = {
   person: [{ name: "call", label: "Call now" }, { name: "message", label: "Message" }, { name: "later", label: `In ${SNOOZE_MINUTES} min` }],
@@ -304,6 +323,7 @@ const ringer = createRinger({
   begin({ title, details: about, moves, language, putOffDays }) {
     // It goes on their list too, so stopping halfway doesn't lose it.
     const id = tasks.leave({ title, details: moves[0]?.text ?? about, putOffDays });
+    liftFrom = "laptop";
     lift.start(`${title}\n${about}`, id, language, moves).catch(logLift);
   },
   handOver: ({ title, details: about, language }) => tasks.add([{ title, details: about }], { said: title, language }),
@@ -338,6 +358,7 @@ async function answerFromPhone(text: string): Promise<string | null> {
   if (!ring || !heard || ringer.get()?.id !== ring.id || !await ringer.answer(heard)) return null;
   const { person, number, message } = ringer.get() ?? ring;
   const words = (english: string, hinglish: string) => inWords(ring.language, english, hinglish);
+  if (heard.kind === "call" && !number && phone?.hasPages) { await phone.askNumber(person); return ""; }
   if (heard.kind === "call") return number ? `📞 ${person}: ${number}\n${words("Tap the number to call.", "Number pe tap karke call karo.")}` : words(`I don’t have a number for ${person} yet. Add it once on the laptop.`, `${person} ka number nahi pata. Laptop pe ek baar daal do.`);
   if (heard.kind === "message") return `${words("Send this", "Ye bhej do")}:\n\n${message}${number ? `\n\nhttps://wa.me/${number.slice(1)}?text=${encodeURIComponent(message)}` : ""}`;
   if (heard.kind === "later") return words(`Okay, I’ll remind you in ${heard.minutes ?? SNOOZE_MINUTES} minutes.`, `Theek hai, ${heard.minutes ?? SNOOZE_MINUTES} minute baad yaad dilaunga.`);
@@ -382,38 +403,40 @@ function showCuts(kites: Kite[]) {
   sayLine(cutLine(kite, reached, language === "Hinglish"), language, "The cut");
 }
 const readMachine = watchMachine();
+/** What the board on the laptop and the pages on the phone share. */
+const later = { list: routines.list, remove(id: string) { const step = routines.list().find((item) => item.id === id)?.step; routines.remove(id); ringer.drop(id); if (step) tasks.stopReminding(step.taskId); } };
+const learned = { list: async () => ({ ways: ways.list(), knowHow: await knowHow.list() }), settle: learning.settle, forgetWay: ways.forget, forgetKnowHow: knowHow.forget };
+const health = async (): Promise<Health> => ({ ...await readMachine(), canRunCommands, system: SYSTEM });
+const allSettings = {
+  get: settings.get,
+  async set(update: Parameters<typeof settings.set>[0]) {
+    if (update.isVoiceOn === false) speaker.hush();
+    const now = await settings.set(update);
+    if (update.checkInAt !== undefined) checkIn.setTime(now.checkInAt);
+    return now;
+  },
+};
+const liftOrders = { get: lift.get, stop: lift.stop, done: () => void lift.done().catch(logLift), ask: () => void lift.ask().catch(logLift), answer: (text: string) => void lift.answer(text).catch(logLift) };
+const openAll = async ({ list }: Task) => { await openOurTabs((list ?? []).map(({ url }) => url)); return true; };
+async function saveNumber(text: string): Promise<boolean> {
+  const { person } = ringer.get() ?? {};
+  const number = readNumber(text);
+  if (!person || !number) return false;
+  await details.add({ label: numberLabel(person), value: number });
+  ringer.renumber();
+  return true;
+}
+const office: Office = {
+  tasks, later, settings: allSettings, mine: details, learned, tell: tellTask, openList: openAll, machine: health, saveNumber,
+  lift: { ...liftOrders, start: (id) => startLift(id, "", undefined, "phone"), startOn: (goal) => startLift(null, goal, languageOf(goal), "phone") },
+  tandem: { get: tandem.get, start: (text, minutes, files) => startTandem(text, minutes, files, "phone"), again: () => goAgain("phone"), break: tandem.takeBreak, stop: tandem.stop },
+};
 const control = await createControl({
-  give: (text, isSpoken, files) => give(text, isSpoken, "laptop", files), attach: (name, data) => keepAttached(folder, name, data), later: { list: routines.list, remove: (id) => { const step = routines.list().find((item) => item.id === id)?.step; routines.remove(id); ringer.drop(id); if (step) tasks.stopReminding(step.taskId); } }, page: history.page,
-  moments, port, tasks, bridge, desk, machine: async () => ({ ...await readMachine(), canRunCommands, system: SYSTEM }),
-  mine: details, tell: tellTask,
-  learned: { list: async () => ({ ways: ways.list(), knowHow: await knowHow.list() }), settle: learning.settle, forgetWay: ways.forget, forgetKnowHow: knowHow.forget },
-  ring: {
-    get: ringer.get, answer: (heard) => answerRing(heard, false),
-    async saveNumber(text) {
-      const { person } = ringer.get() ?? {};
-      const number = readNumber(text);
-      if (!person || !number) return false;
-      await details.add({ label: numberLabel(person), value: number });
-      ringer.renumber();
-      return true;
-    },
-  },
+  give: (text, isSpoken, files) => give(text, isSpoken, "laptop", files), attach: (name, data) => keepAttached(folder, name, data), later, page: history.page,
+  moments, port, tasks, bridge, desk, machine: health, mine: details, tell: tellTask, learned,
+  ring: { get: ringer.get, answer: (heard) => answerRing(heard, false), saveNumber },
   tandem: { get: tandem.get, start: startTandem, again: goAgain, break: tandem.takeBreak, stop: tandem.stop },
-  lift: {
-    get: lift.get, start: startLift, stop: lift.stop,
-    done: () => void lift.done().catch(logLift), ask: () => void lift.ask().catch(logLift), answer: (text) => void lift.answer(text).catch(logLift),
-  },
-  settings: {
-    get: settings.get,
-    async set(update) {
-      if (update.isVoiceOn === false) speaker.hush();
-      const now = await settings.set(update);
-      if (update.checkInAt !== undefined) checkIn.setTime(now.checkInAt);
-      return now;
-    },
-  },
-  shot: lastPicture, showFile,
-  openList: async ({ list }) => { await openOurTabs((list ?? []).map(({ url }) => url)); return true; },
+  lift: { ...liftOrders, start: startLift }, settings: allSettings, shot: lastPicture, showFile, openList: openAll,
 });
 
 async function takeShot(id: string) {
@@ -434,10 +457,21 @@ function openOutside(what: string) {
   spawn(OPEN_FOLDER, [what], { detached: true, stdio: "ignore", env: withoutKeys(env) }).on("error", (cause) => console.error(`${what} could not be opened:`, cause)).unref();
 }
 
+/** Where a file of the work folder really is. Null for anything outside it, even through a link. */
+async function findFile(file: string): Promise<string | null> {
+  const path = await realpath(join(folder, file)).catch(() => null);
+  return path?.startsWith(folder + sep) ? path : null;
+}
+async function readMade(file: string): Promise<Buffer | null> {
+  const path = await findFile(file);
+  const about = path && await stat(path);
+  return about && about.isFile() && about.size > 0 && about.size <= MAX_SENT_BYTES ? readFile(path) : null;
+}
+
 /** Opens the folder a file is in. The file itself is never opened, as an agent wrote it. */
 async function showFile(file: string): Promise<boolean> {
-  const path = await realpath(join(folder, file)).catch(() => null);
-  if (!path?.startsWith(folder + sep)) return false;
+  const path = await findFile(file);
+  if (!path) return false;
   openOutside(dirname(path));
   return true;
 }
@@ -454,7 +488,7 @@ phone?.start();
 routines.start();
 keepLastDates(tasks.list());
 for (const task of tasks.list()) if (task.wasCutOff && canCarryOn(task) && Date.now() - (task.endedAt ?? 0) < CARRIES_ON_WITHIN_MS) tasks.carryOn(task.id);
-console.log(`Kitefall is ready: http://127.0.0.1:${port}\nWork folder: ${folder}\nWhatsApp: ${phone ? "connected to your number" : "not set up"}\nSkills: ${(await loadSkills()).map(({ name }) => name).join(", ") || "none"}\nPlugins: ${plugins.names.join(", ") || "none"}`);
+console.log(`Kitefall is ready: http://127.0.0.1:${port}\nWork folder: ${folder}\nPhone: ${phoneLine?.name ?? "not set up"}\nSkills: ${(await loadSkills()).map(({ name }) => name).join(", ") || "none"}\nPlugins: ${plugins.names.join(", ") || "none"}`);
 if (!canRunCommands) console.warn(isMac ? "The macOS sandbox did not start, so commands and files won't work." : "Ubuntu is blocking the sandbox, so commands and files won't work yet. See “Allow the sandbox” in agent/README.md.");
 
 async function close() {

@@ -42,8 +42,8 @@ export const TOOLS = [
   }),
   defineTool("show_file", "Show a finished document, slides, spreadsheet, PDF, picture or chart from the work folder to the user on the board. Use it for everything you make that can be looked at.", { path: text }),
   defineTool("use_skill", "Read the instructions of one of your skills before you start that kind of work.", { name: text }),
-  defineTool("my_details", "Read what the user saved about themselves, such as their name, email, phone, college and address. Use it before you ask them for any of it.", {}),
-  defineTool("save_detail", "Offer to remember something the user just told you about themselves, so they never have to say it again. Never for passwords, cards or ID numbers.", { label: text, value: text }),
+  defineTool("my_details", "Read what the user saved about themselves, such as their name, email, phone, college and address. Use it before you ask them for any of it, and before you fill in any form, as the user rarely repeats what is saved. A name field is never left empty when their name is saved.", {}),
+  defineTool("save_details", "Offer to remember what the user just told you about themselves, so they never have to say it again. Offer everything at once, as they are asked only one time. Never for passwords, cards or ID numbers.", { details: { type: "array", items: { type: "object", properties: { label: text, value: text }, required: ["label", "value"] } } }),
   defineTool("ask_user", "Ask the user one short question. Only for something you truly need and can't find out yourself.", { question: text }),
   defineTool("hand_over", "Let the user do something in the Chrome window themselves, such as signing in or typing a password.", { what: text }),
   defineTool("finish", "End the task once it is done and checked, or can't be done.", {

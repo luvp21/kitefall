@@ -30,7 +30,7 @@ export function spokenQuestion({ person, title, details, mood, language, moment,
     ? inWords(language, `It's nearly time to call ${person}. Do you want to call now, or send a message instead?`, `${person} को call करने का time हो रहा है। अभी call करें, या message भेज दें?`)
     : inWords(language, `A reminder: ${title}. Will you do it now, or a little later?`, `याद दिला रहा हूँ: ${title}. अभी कर लोगे, या थोड़ी देर बाद?`);
 }
-/** The same for the pop-up and WhatsApp. */
+/** The same for the pop-up and the phone. */
 export function writtenQuestion({ person, title, details, mood, at, language, moment, step, moves }: Asking): string {
   if (mood === "checking") return person ? inWords(language, `Did you get to talk to ${person}?`, `${person} se baat ho gayi?`) : inWords(language, `${title}: is it done?`, `${title}: ho gaya?`);
   if (moment) {
@@ -50,13 +50,13 @@ export function writtenQuestion({ person, title, details, mood, at, language, mo
 }
 
 const UNDERSTAND = defineTool("understand", "Save what the user wants to do about the reminder.", {
-  kind: { type: "string", enum: [...KINDS, "unclear"], description: "call: call the person now. message: send a message instead. later: remind again later. going: they are starting it now. do_it: they want Kitefall to do it. done: it is already done. skip: not today, forget it. unclear: none of these, or you can't tell." },
+  kind: { type: "string", enum: [...KINDS, "unclear"], description: "call: call the person now. message: send a message instead. later: remind again later. going: they are starting it now. do_it: they want Kitefall to do it. done: it is already done. skip: not today, forget it. unclear: none of these, you can't tell, or they ask for a job of its own, whatever it is." },
   minutes: { type: "integer", description: "Only for later: after how many minutes. 10 if they didn't say." },
 });
 
 /** What a spoken or typed answer means. Null if it can't be told, so nothing is ever guessed. */
 export async function understand(ring: Ring, said: string): Promise<Heard | null> {
-  const prompt = `A reminder app asked: "${writtenQuestion(ring)}" Now it is ${clock.format(Date.now())}. The user answers in English, Hindi, Hinglish or another Indian language. ${ring.mood === "checking" ? "Yes means done. No means later." : ring.person ? "Yes alone means call." : "Yes alone means going."}`;
+  const prompt = `A reminder app asked: "${writtenQuestion(ring)}" Now it is ${clock.format(Date.now())}. The user answers in English, Hindi, Hinglish or another Indian language. ${ring.mood === "checking" ? "Yes means done. No means later." : ring.person ? "Yes alone means call." : "Yes alone means going."} People also send new jobs while a reminder is open, such as finding, opening, writing or booking something. That is no answer to the reminder, so save it as unclear.`;
   const { move } = await nextMove(TALK_MODEL, [{ role: "system", content: prompt }, { role: "user", content: said }], [UNDERSTAND], undefined, "understand");
   const { kind, minutes } = z.object({ kind: z.enum([...KINDS, "unclear"]).catch("unclear"), minutes: z.number().catch(0) }).parse(move?.args);
   if (kind === "unclear") return null;

@@ -22,6 +22,18 @@ function decoded(text: string): string {
 export const carriesDetails = (text: string, list: readonly Detail[]) =>
   list.some(({ value }) => isTelling(value) && plain(value).length > 0 && plain(decoded(text)).includes(plain(value)));
 
+const wordsIn = (label: string) => label.toLowerCase().replace(/e-mail/g, "email").split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean);
+/** A name field is the user's own unless it says whose it is, such as "Father's name" or "User name". */
+const OWN_NAME = /^(full|your|my|customer|applicant|student|contact|candidate|member|complete)?name$/;
+const isFor = (field: string, label: string) => {
+  const [asked, saved] = [wordsIn(field), wordsIn(label)];
+  if (OWN_NAME.test(saved.join(""))) return OWN_NAME.test(asked.join(""));
+  return saved.length > 0 && saved.every((word) => asked.includes(word)) && asked.length <= saved.length + 2;
+};
+/** Fields that are still empty although the user saved what goes in them. */
+export const leftOut = (empty: readonly string[], list: readonly Detail[]) =>
+  empty.flatMap((field) => { const item = list.find(({ label }) => isFor(field, label)); return item ? [{ field, ...item }] : []; });
+
 /** What the user wants to type only once, such as their name and college. Kept in one private file on this laptop. */
 export async function openDetails(file: string) {
   const text = await readFile(file, "utf8").catch((cause) => { if (cause.code === "ENOENT") return "[]"; throw cause; });

@@ -8,6 +8,8 @@ import { type Surface, noProblem, someFacts } from "./surface.ts";
 const APPROVAL_LASTS_MS = 8000;
 const ACTION_TIMEOUT_MS = 6000;
 const PAGE_TIMEOUT_MS = 25_000;
+/** Longer than any of the limits inside. A page whose own code never stops would otherwise hold a job forever. */
+const ANSWER_MS = 32_000;
 const SETTLE_MS = 600;
 const READ_TIMEOUT_MS = 12_000;
 const READ_SETTLE_MS = 800;
@@ -17,7 +19,7 @@ const readability = await readFile(new URL(import.meta.resolve("@mozilla/readabi
 type Guard = { allowedUntil: number; blocked: boolean };
 export type Window = { page: Page; surface: Surface };
 export type Chrome = { openWindow: (slot: number) => Promise<Window>; readPages: (urls: string[]) => Promise<string>; close: () => Promise<void> };
-type Options = { chromePath: string; profile: string; headless: boolean; allowedLocal: readonly string[]; screen: { width: number; height: number }; onClose: () => void };
+type Options = { chromePath: string; profile: string; headless: boolean; allowedLocal: readonly string[]; screen: { width: number; height: number }; onClose: () => void; answerMs?: number };
 
 /** Each task gets its own window, tiled so that they can all be watched at once. */
 export function tile(slot: number, { width, height }: Options["screen"]) {
@@ -42,6 +44,18 @@ async function newHiddenTab(context: BrowserContext): Promise<Page> {
   await session.send("Target.createTarget", { url: "about:blank", background: true });
   await session.detach();
   return opened;
+}
+
+/** Gives up on a page that doesn't answer. What it was doing is left behind. */
+function inTime<Result>(work: Promise<Result>, ms: number): Promise<Result> {
+  let timer: NodeJS.Timeout;
+  const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("The page stopped answering. Don't open it again: go on without it, or use another website")), ms); });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
+const SLOW_ONES = ["read", "facts", "fill", "choose", "press", "open", "scroll", "release"] as const;
+function withLimit(surface: Surface, ms: number): Surface {
+  const limited = SLOW_ONES.map((name) => [name, (...given: unknown[]) => inTime((surface[name] as (...all: unknown[]) => Promise<unknown>)(...given), ms)]);
+  return { ...surface, ...Object.fromEntries(limited) };
 }
 
 /** The article on a page, found by the same code as Firefox's reader view. */
@@ -107,7 +121,7 @@ function controlPage(page: Page, guard: Guard): Surface {
 }
 
 /** A real Chrome window with its own profile, so it never touches the user's everyday Chrome. */
-export async function openChrome({ chromePath, profile, headless, allowedLocal, screen, onClose }: Options): Promise<Chrome> {
+export async function openChrome({ chromePath, profile, headless, allowedLocal, screen, onClose, answerMs = ANSWER_MS }: Options): Promise<Chrome> {
   const context = await chromium.launchPersistentContext(profile, {
     executablePath: chromePath, headless, viewport: headless ? { width: 1200, height: 640 } : null,
     args: [...CHROME_FLAGS, "--no-first-run", "--no-default-browser-check"],
@@ -136,13 +150,13 @@ export async function openChrome({ chromePath, profile, headless, allowedLocal, 
       const guard = { allowedUntil: 0, blocked: false };
       guards.set(page, guard);
       page.on("dialog", (dialog) => void dialog.dismiss().catch(() => { /* It closed by itself. */ }));
-      return { page, surface: controlPage(page, guard) };
+      return { page, surface: withLimit(controlPage(page, guard), answerMs) };
     },
     async readPages(urls) {
       return (await Promise.all(urls.map(async (url) => {
         const page = await inTurn(() => (headless ? context.newPage() : newHiddenTab(context)));
         page.on("dialog", (dialog) => void dialog.dismiss().catch(() => { /* It closed by itself. */ }));
-        return readArticle(page, url).finally(() => page.close().catch(() => { /* It was closed already. */ }));
+        return inTime(readArticle(page, url), answerMs).catch((cause) => `## ${url}\n(It could not be read: ${cause.message})`).finally(() => void page.close().catch(() => { /* It was closed already. */ }));
       }))).join("\n\n");
     },
     close: () => context.close(),
