@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Starts Kitefall and opens its board. "kitefall update" gets the newest version.
+set -euo pipefail
+
+self="${BASH_SOURCE[0]}"
+[ ! -L "$self" ] || self="$(readlink "$self")"
+here="$(cd "$(dirname "$self")" && pwd)"
+case "${1:-start}" in
+  start) ;;
+  update) git -C "$here" pull --ff-only; exec "$here/install.sh" ;;
+  *) echo "Use: kitefall, or kitefall update" >&2; exit 2 ;;
+esac
+
+[ -f "$here/.env" ] && [ -d "$here/agent/ui" ] || { echo "Kitefall isn't set up yet. Run $here/install.sh" >&2; exit 1; }
+grep -qE '^SARVAM_API_KEY=.' "$here/.env" || [ -n "${SARVAM_API_KEY:-}" ] || { echo "Add your Sarvam key after SARVAM_API_KEY= in $here/.env" >&2; exit 1; }
+[ ! -x "$HOME/.kitefall/node/bin/node" ] || PATH="$HOME/.kitefall/node/bin:$PATH"
+
+board="http://127.0.0.1:$(node --env-file="$here/.env" -p 'process.env.KITEFALL_PORT || 4747')"
+answers() { node -e 'fetch(process.argv[1]).then((r) => r.text()).then((page) => process.exit(page.includes("Kitefall") ? 0 : 1), () => process.exit(1))' "$board"; }
+show() { if [ "$(uname -s)" = Darwin ]; then open "$board"; else xdg-open "$board" >/dev/null 2>&1; fi || echo "Open $board"; }
+
+if answers; then echo "Kitefall is running already."; show; exit 0; fi
+main=$$
+(for _ in $(seq 60); do sleep 0.5; kill -0 "$main" 2>/dev/null || exit 0; if answers; then show; exit 0; fi; done) &
+cd "$here/agent"
+exec node --env-file=../.env src/main.ts

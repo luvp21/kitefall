@@ -37,16 +37,14 @@ Something only you can do? At 7:58 it asks whether to call Mum now or message in
 
 ## Quick start
 
-You need Ubuntu or macOS, Node.js 24, Google Chrome and a [Sarvam API key](https://indus.sarvam.ai/key-management). Ubuntu also needs Bubblewrap.
+You need Ubuntu or macOS, and a [Sarvam API key](https://indus.sarvam.ai/key-management).
 
 ```bash
-cp .env.example .env          # then add your SARVAM_API_KEY
-(cd studio && npm install && npm run build)
-cd agent && npm install && npm start
+git clone https://github.com/luvp21/bada-bhai kitefall && kitefall/install.sh
 ```
 
-Open http://127.0.0.1:4747. If the page says Ubuntu is blocking the sandbox, follow
-[Allow the sandbox](agent/README.md#allow-the-sandbox-ubuntu-only).
+It lists what it will install and asks before it starts. Then type `kitefall`. The board opens at http://127.0.0.1:4747. Prefer to do it
+yourself? [Every step by hand](agent/README.md#set-up-by-hand).
 
 ## The website
 

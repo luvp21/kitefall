@@ -7,6 +7,26 @@ It is an early version for Ubuntu and macOS.
 
 ## Set up
 
+```bash
+git clone https://github.com/luvp21/bada-bhai kitefall && kitefall/install.sh
+```
+
+The installer works on Ubuntu and on a Mac with [Homebrew](https://brew.sh). It shows what is missing and asks once. Then it installs
+that, allows the sandbox, builds the app and asks for your Sarvam key, which stays hidden and goes into `.env`. Google Chrome and Node.js 24
+come from their own makers. That Node is checked and kept in `~/.kitefall/node`, away from any other you use.
+
+| Type | What happens |
+|---|---|
+| `kitefall` | Starts it and opens the board. `Ctrl` `C` stops it |
+| `kitefall update` | Gets the newest version and sets it up |
+| `./install.sh` | Safe to run again. It only installs what is missing |
+| `./install.sh --no-documents` | Leaves out the document and video tools, about 400 MB plus LibreOffice |
+
+If the terminal doesn't know `kitefall` yet, open a new one, or use `./kitefall` in this folder. To remove it all, delete this folder,
+`~/.kitefall` and `~/.local/bin/kitefall`. Your files in `~/Kitefall` are yours to keep.
+
+### Set up by hand
+
 1. Install Node.js 24 or later, and Google Chrome. On Ubuntu also install Bubblewrap (`sudo apt install bubblewrap`); a Mac has its own
    sandbox and needs nothing more.
 2. In the project root, copy `.env.example` to `.env` and add your `SARVAM_API_KEY`. `SERPAPI_API_KEY` is optional and adds
@@ -38,10 +58,10 @@ file.
 ### Add the document and video tools
 
 These let Kitefall read PDFs and Office files, make slides, reports and charts, and take notes from YouTube lectures. You need
-[uv](https://docs.astral.sh/uv), LibreOffice and ffmpeg. About 400 MB goes into `~/.kitefall/toolbox`.
+LibreOffice, Poppler and ffmpeg. About 400 MB goes into `~/.kitefall/toolbox`.
 
 ```bash
-sudo apt install libreoffice poppler-utils ffmpeg     # Ubuntu
+sudo apt install libreoffice poppler-utils ffmpeg python3-venv     # Ubuntu
 npm run tools
 ```
 

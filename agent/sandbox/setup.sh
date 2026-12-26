@@ -1,8 +1,14 @@
 #!/bin/sh
-# Puts the document and video tools in one folder, away from your own Python. Needs uv: https://docs.astral.sh/uv
+# Puts the document and video tools in one folder, away from your own Python.
 set -eu
 toolbox="$HOME/.kitefall/toolbox"
 mkdir -p "$HOME/.kitefall"
+# uv does the installing. Without one of your own, it gets a place in Kitefall's folder.
+if ! command -v uv >/dev/null; then
+  [ -x "$HOME/.kitefall/uv/bin/pip" ] || python3 -m venv "$HOME/.kitefall/uv"
+  "$HOME/.kitefall/uv/bin/pip" install --quiet uv
+  PATH="$HOME/.kitefall/uv/bin:$PATH"
+fi
 if [ "$(uname)" = Darwin ]; then
   # A Mac's own Python is too old, so uv fetches one into Kitefall's folder, where the sandbox can read it.
   export UV_PYTHON_INSTALL_DIR="$HOME/.kitefall/python"
