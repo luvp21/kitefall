@@ -74,3 +74,24 @@ test("stopping a job ends the wait at once", async () => {
   stop.abort(new Error("Stopped by the user"));
   await assert.rejects(answer, /Stopped by the user/);
 });
+
+test("a model that thinks in circles is cut off, and its backup answers", async () => {
+  const { warn } = console;
+  console.warn = () => {};
+  const asked: string[] = [];
+  let sent = 0;
+  const line = (delta: object) => new TextEncoder().encode(`data: ${JSON.stringify({ choices: [{ delta }] })}\n\n`);
+  globalThis.fetch = async (_url, init) => {
+    const { model } = JSON.parse(String(init?.body));
+    asked.push(model);
+    const decides = [line({ reasoning_content: "Hm. ".repeat(1000) }), line({ tool_calls: [{ index: 0, id: "1", function: { name: "finish", arguments: "{}" } }] }), new TextEncoder().encode("data: [DONE]\n\n")];
+    return new Response(asked.length === 1
+      ? new ReadableStream({ pull(out) { sent += 1; out.enqueue(line({ reasoning_content: "Wait, let me think again. ".repeat(40) })); } })
+      : new ReadableStream({ start(out) { decides.forEach((part) => out.enqueue(part)); out.close(); } }));
+  };
+  const { move } = await nextMove("deepseekv4.1-flash-1017", [], [], undefined, undefined, () => {}).catch(() => ({ move: null }));
+  assert.equal(move?.name, "finish");
+  assert.equal(asked.length, 2);
+  assert.ok(sent < 40, "it isn't listened to for minutes");
+  console.warn = warn;
+});

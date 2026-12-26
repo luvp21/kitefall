@@ -100,3 +100,18 @@ test("a Chrome that only reads needs no screen, so nothing of it can be seen", {
     .finally(() => { Object.assign(process.env, DISPLAY && { DISPLAY }, WAYLAND_DISPLAY && { WAYLAND_DISPLAY }); });
   try { assert.match(await unseen.readPages([`http://${host}/`]), /## Trap/); } finally { await unseen.close(); await rm(place, { recursive: true, force: true }); }
 });
+
+test("a page that draws itself late is waited for, its links are kept, and a missing page is called missing", async () => {
+  const LATE = `<title>Passports</title><body><script>setTimeout(() => { document.body.innerHTML = "<p>" + "Fees are on their own page. ".repeat(12) + "</p><a href='/fees'>Fees and payment</a><a href='https://else.example/x'>Another site</a><a href='/'>Go</a>"; }, 1500);</script>`;
+  const site = createServer((request, response) => { const isHome = request.url === "/home"; response.writeHead(isHome ? 200 : 404, { "Content-Type": "text/html" }).end(isHome ? LATE : "<h1>Sorry</h1>"); });
+  await once(site.listen(0, "127.0.0.1"), "listening");
+  const at = `http://127.0.0.1:${(site.address() as AddressInfo).port}`;
+  const own = await mkdtemp(join(tmpdir(), "kitefall-late-"));
+  const reader = await openChrome({ chromePath: CHROME, profile: own, headless: true, allowedLocal: [at.slice(7)], screen: { width: 1920, height: 1080 }, readFile: async (url) => `the file ${url}`, onClose: () => {}, answerMs: ANSWER_MS });
+  try {
+    const [late, gone] = await Promise.all([reader.readPages([`${at}/home`]), reader.readPages([`${at}/nothing`])]);
+    assert.match(late, /Fees are on their own page/);
+    assert.deepEqual(late.split("\n").filter((line) => line.startsWith("→")), [`→ Fees and payment: ${at}/fees`]);
+    assert.equal(gone, `## ${at}/nothing\n(It could not be read: the site answered 404, there is no such page)`);
+  } finally { await reader.close(); site.close(); await rm(own, { recursive: true, force: true }); }
+});

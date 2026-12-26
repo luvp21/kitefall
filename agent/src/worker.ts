@@ -35,6 +35,8 @@ import { createShutSites, tellShut } from "./shut-sites.ts";
 import type { Skill } from "./skills.ts";
 import { CHANGED, type StepKind, type Task } from "./tasks.ts";
 import { NEEDS_OWN_WINDOW, NEEDS_SANDBOX, TOOLS, instructions } from "./tools.ts";
+import { tellHopeless } from "./crew/pages-read.ts";
+import { canSearch } from "./search.ts";
 import { ASK_INSTEAD, createFolders, isBareNote, speaksOfFiles } from "./folders.ts";
 import { createSaveCopy } from "./save-copy.ts";
 import { createTidy } from "./tidy.ts";
@@ -52,13 +54,14 @@ const MAX_TOKENS = 3_000_000;
 const SETTLE_MS = 600;
 const MAX_OUTPUT = 6000;
 const SHOW_OUTPUT_EVERY_MS = 250;
-const ENOUGH_LOOKUPS = 5;
-const MAX_LOOKUPS = 9;
+/** Without a search, more rounds are mostly more guesses at the same few sites. */
+const [ENOUGH_LOOKUPS, MAX_LOOKUPS] = canSearch() ? [5, 9] : [3, 6];
 /** One look, and one more after repairs. A third rarely found anything new. */
 const MAX_CHECKS = 2;
 /** Where the agent keeps its scripts and trial pictures. */
 const OWN_PLACES = /(^|\/)\.[^/]+\//;
-const MAX_ROUNDS_OF_HELPERS = 2;
+/** What the first ones could not find without a search, the next ones can't find either. */
+const MAX_ROUNDS_OF_HELPERS = canSearch() ? 2 : 1;
 const OWN_SCRIPT = /\.scripts\/[\w.-]+/g;
 const MAX_SCRIPTS = 2;
 /** What came from websites or went to them is never learned from. A page could teach it something harmful. */
@@ -122,7 +125,7 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
     if (unknown.length > 0) return `Not read, because these links didn't come from a search or from the user: ${unknown.join(" ")}`;
     return readPages(urls);
   };
-  const library: Library = { links, allowedLocal, signal, readPages: readSafely, isCarrying, searched: new Map() };
+  const library: Library = { links, allowedLocal, signal, readPages: readSafely, isCarrying, searched: new Map(), misses: new Map() };
   let log: readonly string[] = [];
   const startedAt = Date.now();
   let waitedMs = 0;
@@ -291,6 +294,7 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
       const before = helpers;
       step("crew", `Sending ${briefs.length} helpers: ${new Intl.ListFormat("en").format(briefs.map(({ name }) => name))}`);
       const back = await sendHelpers(briefs, { library, said: request(), think, onTokens: report.used, show: (now) => { helpers = [...before, ...now]; report.crew({ helpers }); } });
+      lookups.leaveToHelpers();
       return tellLead(back);
     },
     async open_url({ url }) {
@@ -298,6 +302,7 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
       if (isCarrying(url)) return KEEP_PRIVATE;
       if (isSearchEngine(words(url))) return NOT_AN_ENGINE;
       if (isWebFile(words(url))) return "That is a file and not a page, so there is nothing to see or press in the window. read_pages tells what it says, and save_from_web keeps it in the work folder.";
+      if (!travel.knows(words(url)) && lookups.isHopeless(words(url))) return tellHopeless(words(url));
       step("web", `Opening ${siteOf(words(url))}`);
       const site = siteOf(words(url));
       if (shutSites.isShut(site)) return tellShut(site);
@@ -307,7 +312,7 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
       shutSites.opened(site);
       // In their Chrome a job only gets to websites that were approved, so this page is no surprise to them.
       if (page.isTheirs) links.trust(words(url));
-      return page.isTheirs && !hasSeenTheirs ? "Opened in a tab of the user's own Chrome, where they are signed in already. Don't sign out, and change nothing there that the job doesn't need." : "Opened.";
+      return page.isTheirs && !hasSeenTheirs ? "Opened in a tab of the user's own Chrome, where they are signed in already. Don't sign out, and change nothing there that the job doesn't need." : lookups.glance("Opened.");
     },
     click: ({ element, name }) => press("click", element, name),
     press_enter: ({ element, name }) => press("enter", element, name),

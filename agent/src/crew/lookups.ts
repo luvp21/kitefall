@@ -1,5 +1,6 @@
 import { isPublicUrl } from "../gate.ts";
 import type { Links } from "../links.ts";
+import { type Misses, createPageReader, isHopeless, withoutOffers } from "./pages-read.ts";
 import { type Tool, defineTool } from "../sarvam.ts";
 import { NOT_AN_ENGINE, isSearchEngine } from "../search-engines.ts";
 import { canSearch, search } from "../search.ts";
@@ -20,6 +21,7 @@ export const LOOKUP_TOOLS: readonly Tool[] = [
   }),
 ];
 
+const ENOUGH = "(You have read enough. Finish now with what you have, and say what you could not confirm and where the user finds it. Go on only if the job itself is still to be done on a page.)";
 const words = (value: unknown) => (typeof value === "string" ? value : "");
 const short = (value: string, length = 60) => (value.length > length ? `${value.slice(0, length - 1)}…` : value);
 export const siteOf = (url: string) => new URL(url).hostname.replace(/^www\./, "");
@@ -31,20 +33,27 @@ export type Library = {
   /** True if the text holds something the user saved about themselves. */
   isCarrying: (value: unknown) => boolean;
   searched: Map<string, Promise<string>>;
+  misses: Misses;
 };
 type Reader = { step: (kind: StepKind, text: string, detail?: string) => void; enough: number; most: number };
 
 /** One agent's own way in, with its own limit. More reading rarely changes the answer, but it always makes the user wait. */
-export function createLookups({ links, allowedLocal, signal, readPages, isCarrying, searched }: Library, { step, enough, most }: Reader) {
+export function createLookups({ links, allowedLocal, signal, readPages, isCarrying, searched, misses }: Library, { step, enough, most }: Reader) {
   let count = 0;
   let seen = "";
+  let shown = "";
+  const isGiven = (url: string) => links.isKnown(url) || shown.includes(url);
+  const readPage = createPageReader({ read: (url) => readPages([url]), misses, isGiven });
+  const hint = (told: string) => (count >= enough ? `${told}\n\n${ENOUGH}` : told);
   async function lookUp(find: () => Promise<string>): Promise<string> {
     count += 1;
     if (count > most) return "No more searching or reading. Finish with what you have, and say what you could not confirm.";
     const found = await find();
-    seen += `\n${found}`;
-    links.trust(found);
-    return count >= enough ? `${found}\n\n(You have read enough. Decide now unless something essential is missing.)` : found;
+    shown += `\n${found}`;
+    const own = withoutOffers(found);
+    seen += `\n${own}`;
+    links.trust(own);
+    return hint(found);
   }
   function searchOnce(query: string, kind: "web" | "products"): Promise<string> {
     const key = `${kind}:${query.toLowerCase().trim()}`;
@@ -60,13 +69,18 @@ export function createLookups({ links, allowedLocal, signal, readPages, isCarryi
     const ids = addresses.flatMap((url) => videoId(url) ?? []);
     const pages = addresses.filter((url) => !videoId(url));
     const videos = ids.map((id) => readDetails(id, signal).then((video) => { links.trustVideos([video]); return describe(video); }, (cause: Error) => `## ${id}\n(${cause.message})`));
-    return (await Promise.all([...videos, ...(pages.length > 0 ? [readPages(pages)] : [])])).join("\n\n");
+    return (await Promise.all([...videos, ...pages.map(readPage)])).join("\n\n");
   }
 
   return {
     count: () => count,
+    /** Looking in the browser is looking too. It is never refused, as the job may need the page itself. */
+    glance: (told: string) => { count += 1; return hint(told); },
+    /** The helpers did most of the looking. */
+    leaveToHelpers: () => { count = Math.max(count, enough - 1); },
     /** Everything this agent was shown, to check its claims against. */
     seen: () => seen,
+    isHopeless: (url: string) => isHopeless(misses, url, isGiven(url)),
     actions: {
       async search({ query, kind }) {
         if (isCarrying(query)) return KEEP_PRIVATE;

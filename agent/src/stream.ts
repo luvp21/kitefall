@@ -3,6 +3,7 @@ import { z } from "zod";
 const chunk = z.object({
   choices: z.array(z.object({ delta: z.object({
     content: z.string().nullish(),
+    reasoning_content: z.string().nullish(),
     tool_calls: z.array(z.object({ index: z.number().default(0), id: z.string().nullish(), function: z.object({ name: z.string().nullish(), arguments: z.string().nullish() }).nullish() })).nullish(),
   }).nullish() })).default([]),
   usage: z.object({ total_tokens: z.number() }).nullish(),
@@ -10,12 +11,19 @@ const chunk = z.object({
 type Call = { id: string; function: { name: string; arguments: string } };
 export type Streamed = { call: Call | undefined; text: string; tokens: number };
 
+/**
+ * Now and then the model thinks in circles and never decides, which looks alive for minutes. The longest useful thinking
+ * we saw was about 10,000 letters, so twice that is a circle, and somebody else is asked.
+ */
+export const MOST_THINKING = 20_000;
+
 /** Gathers a reply that arrives in pieces. Only the first tool call counts, as the agent makes one move at a time. */
 export async function gather(body: ReadableStream<Uint8Array>, onArguments: (soFar: string) => void, onAlive: () => void): Promise<Streamed> {
   const decoder = new TextDecoder();
   let rest = "";
   let result: Streamed = { call: undefined, text: "", tokens: 0 };
   let isFinished = false;
+  let thought = 0;
 
   function take(line: string) {
     if (!line.startsWith("data:")) return;
@@ -30,6 +38,8 @@ export async function gather(body: ReadableStream<Uint8Array>, onArguments: (soF
     }), result.call);
     result = { call, text: result.text + (delta?.content ?? ""), tokens: usage?.total_tokens ?? result.tokens };
     if (pieces.length > 0 && call) onArguments(call.function.arguments);
+    thought += (delta?.reasoning_content ?? "").length + (delta?.content ?? "").length;
+    if (!call && thought > MOST_THINKING) throw new Error("It kept thinking without an answer");
   }
 
   for await (const bytes of body) {

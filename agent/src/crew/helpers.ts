@@ -94,6 +94,8 @@ export async function sendHelpers(briefs: readonly z.infer<typeof brief>[], { li
 }
 
 const factLine = ({ text: said, source, isSeen }: Helper["facts"][number]) => `- ${said} ${isSeen ? `[${source}]` : "[NOT CONFIRMED: the helper never saw a page with this. Check it yourself or leave it out]"}`;
+const DONT_CHASE = "What is missing here was looked for already. Look up one thing more at most, and only if the job is useless without it. Otherwise finish now, and say plainly what you could not confirm and where the user finds it.";
 /** What the lead gets back. */
-export const tellLead = (helpers: readonly Helper[]) => helpers.map(({ name, state, facts, missing }) =>
-  [`## ${name}${state === "partial" ? " (ran out of time, so this is only part of it)" : state === "failed" ? " (nothing useful came back)" : ""}`, ...facts.map(factLine), missing && `Missing: ${missing}`].filter(Boolean).join("\n")).join("\n\n");
+export const tellLead = (helpers: readonly Helper[]) => [...helpers.map(({ name, state, facts, missing }) =>
+  [`## ${name}${state === "partial" ? " (ran out of time, so this is only part of it)" : state === "failed" ? " (nothing useful came back)" : ""}`, ...facts.map(factLine), missing && `Missing: ${missing}`].filter(Boolean).join("\n")),
+...(helpers.some(({ missing }) => missing) ? [DONT_CHASE] : [])].join("\n\n");

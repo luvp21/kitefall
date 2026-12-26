@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { OFFERED } from "./crew/pages-read.ts";
 import { type BrowserContext, type Page, chromium } from "playwright-core";
 import { chooseIn, clearCursorIn, factsIn, pointIn, readPageIn, robotCheckIn, scrollIn } from "../extension/inpage.js";
 import { listWindow } from "./batch/own-window.ts";
@@ -17,6 +18,13 @@ const SETTLE_MS = 600;
 const READ_TIMEOUT_MS = 12_000;
 const READ_SETTLE_MS = 800;
 const MAX_ARTICLE = 7000;
+/** Some pages draw themselves only after they have loaded. Less text than this means it is worth waiting a little. */
+const BARELY_TEXT = 200;
+const DRAW_TIMEOUT_MS = 4000;
+/** A page with little text is mostly there to lead somewhere, so its links are worth more than its words. */
+const SHORT_ARTICLE = 3000;
+const MOST_LINKS = 30;
+const FEW_LINKS = 8;
 const readability = await readFile(new URL(import.meta.resolve("@mozilla/readability/Readability.js")), "utf8");
 
 type Guard = { allowedUntil: number; blocked: boolean };
@@ -60,14 +68,25 @@ async function readArticle(page: Page, url: string, readFile: Options["readFile"
   try {
     const response = await page.goto(url, { timeout: READ_TIMEOUT_MS, waitUntil: "domcontentloaded" });
     if (isFileType(response?.headers()["content-type"])) return await readFile(url);
+    const status = response?.status() ?? 0;
+    if (status >= 400) return `## ${url}\n(It could not be read: the site answered ${status}${status === 404 ? ", there is no such page" : ""})`;
     await page.waitForTimeout(READ_SETTLE_MS);
-    const { title, text } = await page.evaluate<{ title: string; text: string }>(`(() => {
+    await page.waitForFunction(`(document.body?.innerText.trim().length ?? 0) > ${BARELY_TEXT}`, null, { timeout: DRAW_TIMEOUT_MS }).catch(() => { /* It really is that short. */ });
+    const { title, text, links } = await page.evaluate<{ title: string; text: string; links: string[] }>(`(() => {
+      const links = new Map();
+      for (const link of document.querySelectorAll("a[href]")) {
+        const name = link.innerText.replace(/\\s+/g, " ").trim();
+        if (link.hostname !== location.hostname || !/^https?:$/.test(link.protocol) || link.pathname === location.pathname || name.length < 3) continue;
+        if (!links.has(link.href)) links.set(link.href, name.slice(0, 60));
+      }
       const module = {};
       ${readability}
       const article = new Readability(document.cloneNode(true)).parse();
-      return { title: article?.title || document.title, text: article?.textContent || document.body?.innerText || "" };
+      return { title: article?.title || document.title, text: article?.textContent || document.body?.innerText || "", links: [...links].map(([href, name]) => name + ": " + href) };
     })()`);
-    return `## ${title}\n${url}\n${text.replace(/[ \t]+/g, " ").replace(/\s*\n\s*/g, "\n").trim().slice(0, MAX_ARTICLE) || "(No text)"}`;
+    const article = text.replace(/[ \t]+/g, " ").replace(/\s*\n\s*/g, "\n").trim().slice(0, MAX_ARTICLE);
+    const offered = links.slice(0, article.length < SHORT_ARTICLE ? MOST_LINKS : FEW_LINKS).map((link) => `${OFFERED}${link}`);
+    return [`## ${title}`, url, article || "(No text)", ...offered].join("\n");
   } catch (cause) {
     if (/download is starting/i.test((cause as Error).message)) return readFile(url);
     return `## ${url}\n(It could not be read: ${(cause as Error).message.split("\n")[0]})`;

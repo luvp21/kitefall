@@ -15,5 +15,5 @@ export function script(moves: ({ name: string; args?: Record<string, unknown> } 
 }
 export const makeLibrary = (readPages: Library["readPages"] = async (urls) => urls.map((url) => `## ${url}\nThe price is 499`).join("\n")): Library => ({
   links: createLinks({ said: "", allowedLocal: [], lookUpVideo: async () => { throw new Error("no videos here"); } }),
-  allowedLocal: [], signal: new AbortController().signal, readPages, isCarrying: (value) => JSON.stringify(value ?? "").includes("secret"), searched: new Map(),
+  allowedLocal: [], signal: new AbortController().signal, readPages, isCarrying: (value) => JSON.stringify(value ?? "").includes("secret"), searched: new Map(), misses: new Map(),
 });
