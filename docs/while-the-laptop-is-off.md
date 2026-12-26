@@ -18,9 +18,9 @@ When Kitefall starts, or the laptop wakes up, it gets everything that is waiting
 
 ## It works where you are signed in
 
-Turn on "Use my signed-in Chrome" in the side panel, and Chrome asks you once. Jobs then open in windows of their own in the Chrome you use every day, so websites know you already. A job that goes on from another stays in the same window, and the pages it finds open there too. While the switch is off, jobs run in a separate Chrome that belongs to Kitefall, where you aren't signed in.
+Turn on "Use my signed-in Chrome" in the side panel, and Chrome asks you once. Jobs then open as tabs in the Chrome window you already have, so websites know you. They are kept in one tab group called Kitefall, which you can fold away or close at once. A tab stays behind the others while you are using the laptop, or while the board is in front. While the switch is off, jobs run in a separate Chrome that belongs to Kitefall, where you aren't signed in.
 
-- It only works in windows it opened itself. Your other tabs are never read, and a picture is only taken while the job's own tab is in front.
+- It only works in tabs it opened itself. Your other tabs are never read, and a picture is only taken while the job's own tab is in front. If nobody has touched the laptop for a minute, the tab comes forward for that moment.
 - A job stays on the website it began on, or on the ones you named. Any other website needs your yes, once.
 - After it has seen a page of yours, it opens no unknown link out of sight, as a link could carry something away.
 - Anything final still waits for your yes. Passwords, cards and one-time codes are left to you.

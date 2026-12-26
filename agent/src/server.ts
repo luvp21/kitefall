@@ -5,7 +5,7 @@ import { MAX_FILE, MAX_FILES, attachedPath, readName, withFiles } from "./attach
 import type { Desk } from "./batch/desk.ts";
 import { CannotRepeat, shownStep } from "./batch/pattern.ts";
 import type { Everyday } from "./everyday.ts";
-import { type Bridge, EVERYDAY, type Order, extensionId, handedTab } from "./handed-tab.ts";
+import { type Bridge, EVERYDAY, type Order, extensionId, extensionVersion, handedTab } from "./handed-tab.ts";
 import { listen } from "./listen.ts";
 import type { Health } from "./machine.ts";
 import { type Details, canKeep, details } from "./details.ts";
@@ -31,7 +31,7 @@ const PAGE_RULES = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-sr
 const audioType = /^audio\/(webm|ogg|mp4|mpeg|wav)/;
 const TITLE_LENGTH = 48;
 const messageBody = z.object({ text: z.string().trim().max(8000), files: z.array(z.string().regex(attachedPath)).max(MAX_FILES).default([]), isSpoken: z.boolean().default(false), minutes: z.number().int().min(1).max(90).nullish(), tab: handedTab.nullish() }).refine(({ text, files }) => text !== "" || files.length > 0);
-const everydayBody = z.object({ isOn: z.boolean() });
+const everydayBody = z.object({ isOn: z.boolean(), version: z.string().max(20).optional() });
 const notedBody = z.object({ tabId: z.number().int(), step: shownStep.optional(), saw: z.string().max(2000).optional() });
 const panelBody = z.object({ panel: z.string().min(1).max(40) });
 const tabReply = z.object({ id: z.string(), value: z.unknown().optional(), problem: z.string().max(500).optional() });
@@ -110,6 +110,8 @@ type Options = {
 /** The control page. Only this laptop can open it, and only this page and our own extension can give orders. */
 export async function createControl({ give, attach, later, page, moments, port, tasks, bridge, everyday, desk, machine, settings, mine, tell: tellTask, learned, ring, lift, tandem, shot, showFile, openList }: Options) {
   const extension = `chrome-extension://${await extensionId()}`;
+  const newest = await extensionVersion();
+  let isRenewed = false;
   const panels = new Map<string, ServerResponse>();
   /** Chrome doesn't say who opens a live connection, so a panel first proves who it is and gets a ticket. */
   const tickets = new Map<string, string>();
@@ -152,13 +154,15 @@ export async function createControl({ give, attach, later, page, moments, port, 
       if (request.headers.origin !== extension) throw new BadRequest("Only the extension can answer for a tab");
       return { ok: bridge.reply(await readJson(request, tabReply)) };
     },
-    // Windows in the user's own Chrome. The extension asks for what to do there, and only while they have switched it on.
+    // Tabs in the user's own Chrome. The extension asks for what to do there, and only while they have switched it on.
     "/api/everyday": async (request) => {
       if (request.headers.origin !== extension) throw new BadRequest("Only the extension can work in the user's Chrome");
-      const { isOn } = await readJson(request, everydayBody);
+      const { isOn, version } = await readJson(request, everydayBody);
       moments.meet();
       if (settings.get().isInMyChrome !== isOn) await settings.set({ isInMyChrome: isOn });
       if (!isOn) { everyday.leave(); return []; }
+      // After an update of Kitefall the extension starts again with its new files, once, and never in the middle of a job.
+      if (version && version !== newest && !isRenewed && tasks.list().every(isOver)) { isRenewed = true; return [{ id: "renew", tabId: 0, site: null, name: "renew", args: [] }]; }
       const gone = new AbortController();
       const leave = () => gone.abort();
       request.socket.once("close", leave);

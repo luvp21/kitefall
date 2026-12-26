@@ -119,7 +119,7 @@ export function Panel({ windowId }: { windowId: number }) {
       <footer>
         {note && <p className="note" role="status">{note}</p>}
         <div className="hand" data-on={isAllowed}>
-          <Switch label="Use my signed-in Chrome" labelPosition="start" labelSpacing="spread" width="100%" value={isAllowed} onChange={(isOn) => void allow(isOn)} description="Jobs open in a window of their own here" />
+          <Switch label="Use my signed-in Chrome" labelPosition="start" labelSpacing="spread" width="100%" value={isAllowed} onChange={(isOn) => void allow(isOn)} description="Jobs open as tabs here, in one group" />
           {isAllowed && <p>Websites know you there. Another website, or anything final, still needs your yes.</p>}
         </div>
         <div className="hand" data-on={isHanded}>

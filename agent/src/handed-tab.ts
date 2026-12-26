@@ -40,9 +40,12 @@ export type RowPage = {
   clear: () => Promise<void>;
 };
 
+const readManifest = async () => z.object({ key: z.string(), version: z.string() }).parse(JSON.parse(await readFile(new URL("../extension/manifest.json", import.meta.url), "utf8")));
+/** The one in the folder here. Chrome goes on with an older one until it is told to look again. */
+export const extensionVersion = async () => (await readManifest()).version;
 /** Chrome derives an extension's ID from its public key, so no other extension can pass as ours. */
 export async function extensionId(): Promise<string> {
-  const { key } = z.object({ key: z.string() }).parse(JSON.parse(await readFile(new URL("../extension/manifest.json", import.meta.url), "utf8")));
+  const { key } = await readManifest();
   const digest = createHash("sha256").update(Buffer.from(key, "base64")).digest("hex").slice(0, 32);
   return [...digest].map((digit) => String.fromCharCode(97 + Number.parseInt(digit, 16))).join("");
 }

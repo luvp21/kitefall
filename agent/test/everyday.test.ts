@@ -19,18 +19,19 @@ function connect(answer: (order: Order) => unknown) {
   return { everyday, seen, start: () => void ask(), stop: () => { isOn = false; } };
 }
 
-test("a job gets a window of its own in the user's Chrome, and orders only reach that one", async () => {
+test("a job gets a tab of its own in the user's Chrome, and orders only reach that one", async () => {
   const { everyday, seen, start, stop } = connect(({ name }) => ({ new: 42, read: "URL: https://a.example/", picture: `data:image/jpeg;base64,${Buffer.from("jpg").toString("base64")}` })[name] ?? null);
   start();
-  const { surface, picture } = await everyday.openWindow({ left: 0, top: 0, width: 10, height: 10 });
+  const { surface, picture } = await everyday.openTab(true);
   assert.equal(surface.isTheirs, true);
   await surface.open("https://a.example/");
   assert.match(await surface.read(), /a\.example/);
   assert.equal(String(await picture()), "jpg");
   assert.equal(await picture(), null, "Chrome allows only a few pictures");
+  assert.equal(String(await picture(true)), "jpg", "one that somebody waits for is always taken");
   await surface.release(true);
-  assert.deepEqual(seen[0].args, [{ left: 0, top: 0, width: 10, height: 10 }, null], "no other job's window");
-  assert.deepEqual(seen.map(({ name, tabId, site }) => [name, tabId, site]), [["new", 0, null], ["open", 42, null], ["read", 42, null], ["picture", 42, null], ["close", 42, null]]);
+  assert.deepEqual(seen[0].args, [true], "the user is busy, so it stays behind");
+  assert.deepEqual(seen.map(({ name, tabId, site }) => [name, tabId, site]), [["new", 0, null], ["open", 42, null], ["read", 42, null], ["picture", 42, null], ["picture", 42, null], ["close", 42, null]]);
   await surface.list?.typeIn("https://a.example").state().catch(() => {});
   assert.equal(seen.at(-1)?.site, "https://a.example", "rows stay on the website they were shown on");
   stop();
@@ -100,14 +101,13 @@ test("the user is called once for each check, and the call goes away with it", a
   assert.deepEqual(answers, ["2 yes"]);
 });
 
-test("a job that goes on from another gets a tab next to it, and pages open beside the job that found them", async () => {
+test("pages for the user are opened in their Chrome, for the job that found them", async () => {
   const { everyday, seen, start, stop } = connect(({ name }) => (name === "new" ? 43 : null));
   start();
-  const { tabId } = await everyday.openWindow({ left: 0, top: 0, width: 10, height: 10 }, never, 42);
+  const { tabId } = await everyday.openTab(false, never);
   await everyday.openPages(["https://a.example/", "https://b.example/"], tabId);
   await everyday.openPages(["https://c.example/"], null);
   stop();
-  assert.equal(seen[0].args[1], 42);
   assert.deepEqual(seen.slice(1).map(({ name, tabId: where, args }) => [name, where, args]), [["pages", 43, [["https://a.example/", "https://b.example/"]]], ["pages", 0, [["https://c.example/"]]]]);
 });
 

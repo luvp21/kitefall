@@ -1,4 +1,4 @@
-import { listen } from "./everyday.js";
+import { isOurs, listen } from "./everyday.js";
 
 void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
 
@@ -45,11 +45,12 @@ chrome.tabs.onUpdated.addListener(async (tabId, { url }, { active }) => {
   if (!url) return;
   const before = await moveTo(tabId, url);
   // A tab that opens in the background counts once the user looks at it.
-  if (active) await look(url, before);
+  if (active && !await isOurs(tabId)) await look(url, before);
 });
 chrome.tabs.onActivated.addListener(async ({ tabId }) => {
   const { url } = await chrome.tabs.get(tabId).catch(() => ({}));
-  if (url) await look(url, "");
+  // Where a job goes is not something the user opened.
+  if (url && !await isOurs(tabId)) await look(url, "");
 });
 chrome.tabs.onRemoved.addListener((tabId) => void chrome.storage.session.remove(keyOf(tabId)));
 /** Sites that are already open don't count as opened when the user clicks around in them. */

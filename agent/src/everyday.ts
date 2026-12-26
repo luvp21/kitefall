@@ -17,9 +17,10 @@ const DATA_URL = "data:image/jpeg;base64,";
 
 type Options = { bridge: () => Pick<Bridge, "sender">; /** Starts the user's Chrome. */ launch: () => Promise<void>; holdMs?: number; gapMs?: number; patienceMs?: number; opensWithinMs?: number };
 type Noted = { tabId: number; step?: ShownStep; saw?: string };
-export type EverydayWindow = { /** The tab it began with, which is its name from then on. */ tabId: number; surface: Surface; picture: () => Promise<Buffer | null> };
+/** `tabId` is the tab it began with, which is its name from then on. */
+export type EverydayTab = { tabId: number; surface: Surface; picture: (mayComeForward?: boolean) => Promise<Buffer | null> };
 
-/** Windows in the Chrome the user already uses and is signed in to. The extension there asks for orders, so nothing has to be open to the outside. */
+/** Tabs in the Chrome the user already uses and is signed in to. The extension there asks for orders, so nothing has to be open to the outside. */
 export function createEveryday({ bridge, launch, holdMs = HOLD_MS, gapMs = GAP_MS, patienceMs = PATIENCE_MS, opensWithinMs = OPENS_WITHIN_MS }: Options) {
   let queue: readonly Order[] = [];
   let wake: (() => void) | null = null;
@@ -67,24 +68,24 @@ export function createEveryday({ bridge, launch, holdMs = HOLD_MS, gapMs = GAP_M
       await launch().catch((cause) => console.warn("The user's Chrome could not be started:", cause.message));
       return isHereWithin(opensWithinMs, signal);
     },
-    /** `beside` is the tab of an earlier job that this one goes on from. It gets a tab in the same window then. */
-    async openWindow(place: { left: number; top: number; width: number; height: number }, signal?: AbortSignal, beside: number | null = null): Promise<EverydayWindow> {
-      const tabId = z.number().int().parse(await bridge().sender({ panel: EVERYDAY, tabId: 0, site: null }, signal)("new", place, beside));
+    /** A tab in a window that is open already. It stays behind the others while the user is busy there. */
+    async openTab(isUserBusy: boolean, signal?: AbortSignal): Promise<EverydayTab> {
+      const tabId = z.number().int().parse(await bridge().sender({ panel: EVERYDAY, tabId: 0, site: null }, signal)("new", isUserBusy));
       const send = bridge().sender({ panel: EVERYDAY, tabId, site: null }, signal);
       const last = bridge().sender({ panel: EVERYDAY, tabId, site: null });
-      return { tabId, surface: { ...surfaceBy(send), isTheirs: true, open: async (url) => { await send("open", url); }, release: async (wasStopped) => { await last(wasStopped ? "close" : "clear"); }, list: listIn(tabId, send, signal) }, picture: pictureBy(last) };
+      return { tabId, surface: { ...surfaceBy(send), isTheirs: true, open: async (url) => { await send("open", url); }, release: async (wasStopped) => { await last(wasStopped ? "close" : "rest"); }, list: listIn(tabId, send, signal) }, picture: pictureBy(last) };
     },
-    /** Opens pages for the user to look at, in the window of the job that found them if it is still there. */
+    /** Opens pages for the user to look at. `tabId` is the tab of the job that found them, if it had one. */
     async openPages(urls: readonly string[], tabId: number | null) { await bridge().sender({ panel: EVERYDAY, tabId: tabId ?? 0, site: null })("pages", urls); },
   };
 
   /** Chrome allows two pictures a second, and up to four jobs share them. */
   function pictureBy(send: Send) {
     let takenAt = 0;
-    return async () => {
-      if (Date.now() - takenAt < PICTURE_EVERY_MS) return null;
+    return async (mayComeForward = false) => {
+      if (!mayComeForward && Date.now() - takenAt < PICTURE_EVERY_MS) return null;
       takenAt = Date.now();
-      const data = z.string().startsWith(DATA_URL).nullable().parse(await send("picture"));
+      const data = z.string().startsWith(DATA_URL).nullable().parse(await send("picture", mayComeForward));
       return data === null ? null : Buffer.from(data.slice(DATA_URL.length), "base64");
     };
   }

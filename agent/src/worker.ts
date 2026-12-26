@@ -281,7 +281,9 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
       if (page.isTheirs && !(await travel.mayBeOn(words(url)))) return notDone();
       await page.open(words(url)).catch((cause) => { shutSites.didNotOpen(site); throw cause; });
       shutSites.opened(site);
-      return page.isTheirs && !hasSeenTheirs ? "Opened in a window of the user's own Chrome, where they are signed in already. Don't sign out, and change nothing there that the job doesn't need." : "Opened.";
+      // In their Chrome a job only gets to websites that were approved, so this page is no surprise to them.
+      if (page.isTheirs) links.trust(words(url));
+      return page.isTheirs && !hasSeenTheirs ? "Opened in a tab of the user's own Chrome, where they are signed in already. Don't sign out, and change nothing there that the job doesn't need." : "Opened.";
     },
     click: ({ element, name }) => press("click", element, name),
     press_enter: ({ element, name }) => press("enter", element, name),
@@ -410,7 +412,8 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
         isSureOfLinks = true;
         return `Nothing was opened, because these links didn't come from a search or from the user: ${unsure.join(" ")}\nSearch for the exact pages (kind products has shop links) and call open_tabs with those. Only if the user truly needs these ones, call it again as it is, and they will be asked.`;
       }
-      const needsAnswer = isHandedOver ? list.map(({ url }) => url) : unsure;
+      // It works on some of these websites already, so a page there is nothing new.
+      const needsAnswer = isHandedOver ? list.map(({ url }) => url) : unsure.filter((url) => !travel.knows(url));
       if (needsAnswer.length > 0 && !(await isApproved(`Open ${needsAnswer.length === 1 ? "this page" : `these ${needsAnswer.length} pages`} in your browser`, needsAnswer.join("\n")))) return notDone();
       report.list(list);
       lastList = list;

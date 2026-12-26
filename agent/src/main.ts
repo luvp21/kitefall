@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { mkdir, readFile, readdir, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, sep } from "node:path";
-import { type Chrome, openChrome, tile } from "./browser.ts";
+import { type Chrome, openChrome } from "./browser.ts";
 import { createCaller } from "./call-user.ts";
 import { createCheckIn, needsUser, openSteps } from "./checkin.ts";
 import { createDesk } from "./batch/desk.ts";
@@ -54,6 +54,10 @@ import { type Reporter, doTask } from "./worker.ts";
 /** What a Telegram bot may send. */
 const MAX_SENT_BYTES = 50_000_000;
 const SHOT_EVERY_MS = 700;
+/** Someone who used the laptop this short a time ago is still doing something there. */
+const BUSY_MS = 10_000;
+/** After this long nobody is at the laptop, and a job may come to the front for a picture. */
+const AWAY_MS = 60_000;
 const LIFT_LOOKS_EVERY_MS = 1000;
 const MOMENT_LOOKS_EVERY_MS = 3000;
 const QUIET_SECONDS = 90;
@@ -75,7 +79,7 @@ const folder = await realpath(env.KITEFALL_FOLDER ?? join(homedir(), "Kitefall")
 
 let chrome: Promise<Chrome> | null = null;
 const getChrome = () => (chrome ??= openChrome({
-  chromePath: env.KITEFALL_CHROME ?? CHROME, profile: join(home, "chrome"), headless: env.KITEFALL_HEADLESS === "1", allowedLocal, screen: { width, height },
+  chromePath: env.KITEFALL_CHROME ?? CHROME, profile: join(home, "chrome"), headless: env.KITEFALL_HEADLESS === "1", allowedLocal, screen: { width, height }, isOnlyReading: settings.get().isInMyChrome,
   onClose: () => { chrome = null; },
 }).catch((cause) => { chrome = null; throw cause; }));
 
@@ -90,7 +94,7 @@ const phoneLine = env.KITEFALL_SERVER ? await openTelegram(openCentral(env.KITEF
   : env.TELEGRAM_BOT_TOKEN ? await openTelegram(env.TELEGRAM_BOT_TOKEN.trim(), join(home, "telegram.json")) : await openWhatsApp(env);
 const plugins = await openPlugins(join(home, "plugins.json"));
 const canRunCommands = await canSandbox(folder);
-const windows = new Map<string, () => Promise<Buffer | null>>();
+const windows = new Map<string, (mayComeForward?: boolean) => Promise<Buffer | null>>();
 /** The tab each job began with in the user's own Chrome. */
 const theirTabs = new Map<string, number>();
 const shots = new Map<string, Buffer>();
@@ -100,7 +104,7 @@ const everyday = createEveryday({ bridge: () => bridge, launch: () => openInChro
 /** Tabs opened by Kitefall are not a moment the user waits for. */
 async function openOurTabs(id: string, urls: readonly string[]): Promise<void> {
   moments.openingTabs();
-  // The extension knows which window the job is in, and which of the user's Chrome profiles is the right one.
+  // The extension knows where the job is, and which of the user's Chrome profiles is the right one.
   const isOpen = settings.get().isInMyChrome && everyday.isHere()
     && await everyday.openPages(urls, theirTabs.get(id) ?? null).then(() => true, (cause: Error) => { console.warn("The pages open in a window of their own:", cause.message); return false; });
   if (!isOpen) await openTabs(urls);
@@ -109,12 +113,10 @@ async function openOurTabs(id: string, urls: readonly string[]): Promise<void> {
 const openInOrder = (id: string, urls: readonly string[]) => openOurTabs(id, urls.length > 1 ? [`http://127.0.0.1:${port}/list?id=${id}`, ...urls] : urls);
 
 /** In the Chrome the user is signed in to, if they allowed that, and otherwise in Kitefall's own. */
-async function openWindowFor({ id, slot, after }: Task, report: Reporter, signal: AbortSignal) {
+async function openWindowFor({ id, slot }: Task, report: Reporter, signal: AbortSignal) {
   const isInTheirs = settings.get().isInMyChrome;
   if (isInTheirs && await everyday.reach(signal)) {
-    // It goes on in the window of the job before it, unless that one is still busy there.
-    const before = after.findLast((earlier) => theirTabs.has(earlier) && tasks.list().some((task) => task.id === earlier && isOver(task)));
-    const { tabId, surface, picture } = await everyday.openWindow(tile(slot ?? 0, { width, height }), signal, before ? theirTabs.get(before) : null);
+    const { tabId, surface, picture } = await everyday.openTab(await idleMs() < BUSY_MS, signal);
     windows.set(id, picture);
     theirTabs.set(id, tabId);
     return surface;
@@ -233,7 +235,7 @@ function keepForMoment(plan: Parameters<typeof routines.add>[0] & { moment: Mome
 
 const lastPicture = async (id: string) => shots.get(id) ?? history.picture(id);
 /** Someone may say yes to what they see on it, so it must not be from a moment ago. */
-const freshPicture = async (id: string) => { if (windows.has(id)) await takeShot(id); return lastPicture(id); };
+const freshPicture = async (id: string) => { if (windows.has(id)) await takeShot(id, await idleMs() > AWAY_MS); return lastPicture(id); };
 const phone = phoneLine && createPhone({
   isHolding: () => tandem.isHolding(), isHoldingAll: () => tandemFrom === "phone" && tandem.isHolding(), office: () => office, line: phoneLine, tasks: () => tasks, past: history.past, shot: freshPicture, listen,
   give: (text, isSpoken, files, sentAt) => give(text, isSpoken, "phone", files, sentAt), attach: (name, data) => keepAttached(folder, name, data),
@@ -470,8 +472,8 @@ const control = await createControl({
   lift: { ...liftOrders, start: startLift }, settings: allSettings, shot: lastPicture, showFile, openList: openAll,
 });
 
-async function takeShot(id: string) {
-  const picture = await windows.get(id)?.().catch(() => null);
+async function takeShot(id: string, mayComeForward = false) {
+  const picture = await windows.get(id)?.(mayComeForward).catch(() => null);
   if (picture) shots.set(id, picture);
 }
 

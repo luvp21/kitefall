@@ -163,6 +163,8 @@ test("only the extension can ask for work in the user's Chrome", async () => {
   assert.equal(everyday.isHere(), false);
   const origin = `chrome-extension://${await extensionId()}`;
   assert.deepEqual(await (await post("/api/everyday", { isOn: true }, { origin })).json(), []);
+  const old = async () => ((await (await post("/api/everyday", { isOn: true, version: "0.0.1" }, { origin })).json()) as { name: string }[]).map(({ name }) => name);
+  assert.deepEqual([await old(), await old()], [["renew"], []], "an older extension starts again once");
   assert.equal(everyday.isHere(), true);
   await post("/api/everyday", { isOn: false }, { origin });
   assert.equal(everyday.isHere(), false);
