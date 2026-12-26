@@ -10,6 +10,7 @@ import { openDetails } from "./details.ts";
 import { openKnowHow } from "./know-how.ts";
 import { createLearning } from "./learning.ts";
 import { isOnlyWays, openWays } from "./ways.ts";
+import { openCentral } from "./central.ts";
 import { openTelegram } from "./telegram.ts";
 import { openWhatsApp } from "./whatsapp.ts";
 import { createEveryday } from "./everyday.ts";
@@ -85,7 +86,8 @@ const ways = await openWays(join(home, "ways.json"));
 const knowHow = openKnowHow(OWN_SKILLS, { taken: await readdir(BUILT_IN_SKILLS) });
 const learning = createLearning({ ways, knowHow, tasks: () => tasks });
 const speaker = createSpeaker();
-const phoneLine = env.TELEGRAM_BOT_TOKEN ? await openTelegram(env.TELEGRAM_BOT_TOKEN.trim(), join(home, "telegram.json")) : await openWhatsApp(env);
+const phoneLine = env.KITEFALL_SERVER ? await openTelegram(openCentral(env.KITEFALL_SERVER, join(home, "server.json")), join(home, "telegram.json"))
+  : env.TELEGRAM_BOT_TOKEN ? await openTelegram(env.TELEGRAM_BOT_TOKEN.trim(), join(home, "telegram.json")) : await openWhatsApp(env);
 const plugins = await openPlugins(join(home, "plugins.json"));
 const canRunCommands = await canSandbox(folder);
 const windows = new Map<string, () => Promise<Buffer | null>>();
@@ -484,7 +486,7 @@ async function findFile(file: string): Promise<string | null> {
 async function readMade(file: string): Promise<Buffer | null> {
   const path = await findFile(file);
   const about = path && await stat(path);
-  return about && about.isFile() && about.size > 0 && about.size <= MAX_SENT_BYTES ? readFile(path) : null;
+  return about && about.isFile() && about.size > 0 && about.size <= (phoneLine?.maxDocumentBytes ?? MAX_SENT_BYTES) ? readFile(path) : null;
 }
 
 /** Opens the folder a file is in. The file itself is never opened, as an agent wrote it. */

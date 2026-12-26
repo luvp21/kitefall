@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { readFile, rename, writeFile } from "node:fs/promises";
 import { z } from "zod";
+import type { Central } from "./central.ts";
 import { type Board, type Extras, type Incoming, type Line, MAX_VOICE_BYTES, PAGE, type Page, nameFor, plainType } from "./line.ts";
 
 const API = "https://api.telegram.org";
@@ -10,6 +11,11 @@ const MAX_CAPTION = 1024;
 const MAX_FILE_BYTES = 20_000_000;
 /** How long Telegram holds a question for news before it says there is none. */
 const LISTENS_S = 2;
+/** The Kitefall server holds it longer, as it has many laptops to answer. */
+const SERVER_LISTENS_S = 25;
+const SERVER_FOLLOWS_MS = 2000;
+/** The server takes smaller files than Telegram does. */
+const SERVER_MAX_SENT_BYTES = 20_000_000;
 const PAUSE_MS = 200;
 const ASK_TIMEOUT_MS = 30_000;
 const UPLOAD_TIMEOUT_MS = 120_000;
@@ -75,36 +81,52 @@ async function saveOwner(file: string, saved: Owned) {
 }
 
 /**
- * Talks to one person through a Telegram bot. This laptop asks Telegram for new messages, so nothing on it can be reached from
- * outside. The owner is whoever first sends the code that is shown on this laptop. Everybody else is ignored.
+ * Talks to one person through a Telegram bot. This laptop asks for new messages, so nothing on it can be reached from outside.
+ * `through` is the token of the user's own bot, or the Kitefall server, which speaks the same language and keeps messages while
+ * the laptop is off. The owner is whoever first sends the code that is shown on this laptop. Everybody else is ignored.
  */
-export async function openTelegram(token: string, ownerFile: string, { code = randomBytes(8).toString("hex"), now = Date.now } = {}): Promise<Line> {
-  if (!/^\d+:[\w-]{30,}$/.test(token)) throw new Error("TELEGRAM_BOT_TOKEN in .env is not a bot token. Copy the whole line that @BotFather gave you.");
-  const bot = token.split(":")[0];
+export async function openTelegram(through: string | Central, ownerFile: string, { code = randomBytes(8).toString("hex"), now = Date.now } = {}): Promise<Line> {
+  const server = typeof through === "string" ? null : through;
+  const token = typeof through === "string" ? through : "";
+  if (!server && !/^\d+:[\w-]{30,}$/.test(token)) throw new Error("TELEGRAM_BOT_TOKEN in .env is not a bot token. Copy the whole line that @BotFather gave you.");
+  const [methods, fileStore] = server ? [`${server.url}/bot`, `${server.url}/file`] : [`${API}/bot${token}`, `${API}/file/bot${token}`];
+  const service = server ? "The Kitefall server" : "Telegram";
+  const bot = server ? server.url : token.split(":")[0];
   const saved = await readOwner(ownerFile, bot);
   let owner = saved?.owner ?? null;
   let isGreeted = false;
   let next = saved?.next ?? 0;
+  /** Messages that were not dealt with yet. */
+  let open: ReadonlySet<number> = new Set();
   let turn: Promise<void> = Promise.resolve();
 
   /** The address holds the token, so the error of a failed request is never passed on. */
-  async function reach(path: string, options: RequestInit): Promise<Response> {
-    try { return await fetch(API + path, options); }
-    catch (cause) { throw new Error(cause instanceof Error && cause.name === "TimeoutError" ? "Telegram took too long to answer" : "There is no connection to Telegram"); }
+  async function reach(address: string, options: RequestInit): Promise<Response> {
+    const own = server ? await server.headers() : {};
+    try { return await fetch(address, { ...options, headers: { ...options.headers, ...own } }); }
+    catch (cause) { throw new Error(cause instanceof Error && cause.name === "TimeoutError" ? `${service} took too long to answer` : `There is no connection to ${server ? "the Kitefall server" : service}`); }
   }
 
-  async function call(method: string, body: object = {}, isAgain = false): Promise<unknown> {
+  async function call(method: string, body: object = {}, isAgain = false, signal?: AbortSignal): Promise<unknown> {
     const isUpload = body instanceof FormData;
-    const response = await reach(`/bot${token}/${method}`, {
+    const limit = AbortSignal.timeout(isUpload ? UPLOAD_TIMEOUT_MS : ASK_TIMEOUT_MS + (server ? SERVER_LISTENS_S * SECOND : 0));
+    const response = await reach(`${methods}/${method}`, {
       method: "POST", ...(isUpload ? { body } : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
-      signal: AbortSignal.timeout(isUpload ? UPLOAD_TIMEOUT_MS : ASK_TIMEOUT_MS),
+      signal: signal ? AbortSignal.any([limit, signal]) : limit,
     });
     const { data } = answered.safeParse(await response.json().catch(() => null));
     if (data?.ok) return data.result;
     const wait = data?.parameters?.retry_after;
-    if (wait !== undefined && wait <= LONGEST_WAIT_S && !isAgain) { await pause(wait * SECOND); return call(method, body, true); }
-    if (response.status === 401 || response.status === 404) throw new Error("Telegram doesn't know this bot. Check TELEGRAM_BOT_TOKEN in .env");
-    throw new Error(`Telegram returned ${response.status}: ${data?.description ?? "no reason"}`);
+    if (wait !== undefined && wait <= LONGEST_WAIT_S && !isAgain) { await pause(wait * SECOND); return call(method, body, true, signal); }
+    if (server && (response.status === 401 || response.status === 403)) {
+      // It was disconnected from the phone, so the next look shows a new link.
+      if (response.status === 401) server.forget();
+      isGreeted = false;
+      owner = null;
+      throw new Error("This laptop is not connected to a phone any more");
+    }
+    if (!server && (response.status === 401 || response.status === 404)) throw new Error("Telegram doesn't know this bot. Check TELEGRAM_BOT_TOKEN in .env");
+    throw new Error(`${service} returned ${response.status}: ${data?.description ?? "no reason"}`);
   }
   /** For what is nice to have. The job goes on without it. */
   const tryCall = (method: string, body: object) => void call(method, body).catch((cause) => console.warn(`${method} did not work:`, cause.message));
@@ -112,8 +134,8 @@ export async function openTelegram(token: string, ownerFile: string, { code = ra
   async function load({ file_id: id, file_size: size = 0 }: Media, most: number): Promise<Buffer> {
     if (size > most) throw new Error("That file is too big");
     const { file_path: path } = z.object({ file_path: z.string() }).parse(await call("getFile", { file_id: id }));
-    const response = await reach(`/file/bot${token}/${path}`, { signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS) });
-    if (!response.ok) throw new Error(`Telegram returned ${response.status} for a file`);
+    const response = await reach(`${fileStore}/${path}`, { signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS) });
+    if (!response.ok) throw new Error(`${service} returned ${response.status} for a file`);
     const data = Buffer.from(await response.arrayBuffer());
     if (data.length > most) throw new Error("That file is too big");
     return data;
@@ -127,8 +149,13 @@ export async function openTelegram(token: string, ownerFile: string, { code = ra
     return document && name ? [{ name, file: document }] : [];
   }
 
-  /** Telegram forgets a message only at the next question for news, so what is dealt with is written down here. */
-  const settle = async (upTo: number) => { if (owner !== null) await saveOwner(ownerFile, { bot, owner, next: upTo }); };
+  /** Everything before this one was dealt with, so it need not come again after a restart. */
+  const done = () => Math.min(next, ...open);
+  async function settle(received: readonly Received[]) {
+    const settled = received.map(({ id }) => id);
+    open = new Set([...open].filter((id) => !settled.includes(id)));
+    if (owner !== null) await saveOwner(ownerFile, { bot, owner, next: done() });
+  }
 
   function toIncoming(received: readonly Received[]): Incoming {
     const album = received.map(({ item }) => item);
@@ -138,15 +165,16 @@ export async function openTelegram(token: string, ownerFile: string, { code = ra
     return {
       // "/status" from the menu is the same as the word.
       text: album.map(({ text, caption }) => text ?? caption ?? "").filter(Boolean).join("\n").trim().replace(/^\/(?=\p{L})/u, ""),
-      sentAt: album[0].date * SECOND, settled: () => settle(received.at(-1)!.id + 1), ...(command ? { command } : {}),
+      sentAt: album[0].date * SECOND, settled: () => settle(received), ...(command ? { command } : {}),
       voice: async () => (recording ? { audio: await load(recording, MAX_VOICE_BYTES), type: plainType(recording.mime_type ?? "audio/ogg") } : null),
       files: () => Promise.all(files.map(async ({ name, file }) => ({ name, data: await load(file, MAX_FILE_BYTES) }))),
     };
   }
 
   async function pair(item: Message) {
-    if (item.text?.trim().replace(/^\/start\s+/, "") !== code) return;
-    await saveOwner(ownerFile, { bot, owner: item.from.id, next: 0 });
+    // The server checked the code itself, and takes it out.
+    if (item.text?.trim().replace(/^\/start\s+/, "") !== (server ? "/start" : code)) return;
+    await saveOwner(ownerFile, { bot, owner: item.from.id, next });
     owner = item.from.id;
     console.log("Telegram: this chat is yours now. Nobody else can use the bot.");
     await send("*Kitefall is connected to your laptop.*\nSend a job as text, a voice note, a photo or a file. Results come back here, and nothing final happens without your yes.\n\nSend /menu for everything else.");
@@ -165,16 +193,33 @@ export async function openTelegram(token: string, ownerFile: string, { code = ra
     return [pressed];
   }
 
+  const tellLink = (username: string, secret: string) => console.log(`Telegram: to make @${username} yours, open https://t.me/${username}?start=${secret} and press Start.\n          On another phone, send @${username} this message: ${server ? "/start " : ""}${secret}`);
+  async function greetServer(central: Central) {
+    const { bot: username, person: known, code: secret } = await central.link();
+    owner = known;
+    isGreeted = true;
+    central.start();
+    if (secret) tellLink(username, secret);
+    else { tryCall("setMyCommands", { commands: COMMANDS }); console.log(`Telegram: @${username} is listening to you, also while this laptop is off.`); }
+  }
   async function greet() {
+    if (server) { await greetServer(server); return; }
     const { username } = z.object({ username: z.string() }).parse(await call("getMe"));
     isGreeted = true;
     tryCall("setMyCommands", { commands: COMMANDS });
-    console.log(owner === null ? `Telegram: to make @${username} yours, open https://t.me/${username}?start=${code} and press Start.\n          On another phone, send @${username} this message: ${code}` : `Telegram: @${username} is listening to you.`);
+    if (owner === null) tellLink(username, code);
+    else console.log(`Telegram: @${username} is listening to you.`);
   }
 
+  /** The server holds the question until there is news. After a sleep it is asked again, as the old connection is dead. */
+  async function askServer(central: Central): Promise<unknown> {
+    const renewed = central.renewed();
+    try { return await call("getUpdates", { offset: next, done: done(), timeout: SERVER_LISTENS_S, isConnected: owner !== null }, false, renewed); }
+    catch (cause) { if (renewed.aborted) return []; throw cause; }
+  }
   async function poll(): Promise<Incoming[]> {
     if (!isGreeted) await greet();
-    const news = updates.parse(await call("getUpdates", { offset: next, timeout: LISTENS_S, allowed_updates: ["message", "callback_query"] }));
+    const news = updates.parse(server ? await askServer(server) : await call("getUpdates", { offset: next, timeout: LISTENS_S, allowed_updates: ["message", "callback_query"] }));
     next = Math.max(next, ...news.map(({ update_id: id }) => id + 1));
     let albums: readonly (readonly Received[])[] = [];
     let presses: readonly Incoming[] = [];
@@ -189,6 +234,7 @@ export async function openTelegram(token: string, ownerFile: string, { code = ra
       const last = albums.at(-1);
       const isSameAlbum = item.media_group_id !== undefined && last?.[0].item.media_group_id === item.media_group_id;
       const received = { id: update.update_id, item };
+      open = new Set([...open, update.update_id]);
       albums = isSameAlbum && last ? [...albums.slice(0, -1), [...last, received]] : [...albums, [received]];
     }
     if (albums.length > 0) tryCall("sendChatAction", { chat_id: owner, action: "typing" });
@@ -238,8 +284,8 @@ export async function openTelegram(token: string, ownerFile: string, { code = ra
   const send = (text: string, extras: Extras = {}) => inTurn(() => deliver(text, extras));
 
   return {
-    name: "Telegram", pauseMs: PAUSE_MS, poll, send, board,
+    name: "Telegram", pauseMs: PAUSE_MS, poll, send, board, ...(server ? { followsEveryMs: SERVER_FOLLOWS_MS, maxDocumentBytes: SERVER_MAX_SENT_BYTES } : {}),
     sendDocument: (name, data) => inTurn(async () => { if (owner !== null) await upload("sendDocument", "document", data, name, {}); }),
-    stop() { /* Nothing stays open. */ },
+    stop: () => server?.stop(),
   };
 }

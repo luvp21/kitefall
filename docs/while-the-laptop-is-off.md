@@ -4,7 +4,9 @@ You think of something on the way, and send it to the bot like a note to yoursel
 
 ## It waits
 
-Telegram keeps a message for up to 24 hours. When Kitefall starts, or the laptop wakes up, it gets everything that is waiting and answers with one message that follows all the jobs. When all of them are over, one line says how it went.
+With a [Kitefall server](../server/README.md), the bot answers right away, even when the laptop is off. It shows a list of what is waiting, and ✕ takes something off that list. It keeps messages for 14 days. Without a server, Telegram itself keeps them for up to 24 hours, and the chat stays quiet until the laptop is on.
+
+When Kitefall starts, or the laptop wakes up, it gets everything that is waiting and answers with one message that follows all the jobs. When all of them are over, one line says how it went.
 
 - **Times count from when you wrote it.** "Tomorrow" means the day after you sent it, not the day after you opened the laptop.
 - **A reminder whose time has passed** rings at once, says what time it was for, and asks what to do.
@@ -31,4 +33,4 @@ Kitefall never tries to solve one. It fills in everything else, then calls you w
 ## What we don't know
 
 - It is tested on practice pages with a real Chrome and the real extension, and not yet on a real electricity or college website.
-- A message older than 24 hours is lost. A small server that holds messages would fix that, and could answer while the laptop is off.
+- Waking up was tested by freezing Kitefall while its connection was open, which is what closing the lid does. A real night's sleep, with the Wi-Fi coming back late, is not tested yet.

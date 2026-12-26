@@ -371,8 +371,16 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
         isDown = true;
       }
       review(tasks().list());
-      if (!isDown) void app?.look();
+      if (!isDown && !line.followsEveryMs) void app?.look();
       await new Promise((done) => setTimeout(done, isDown ? TRY_AGAIN_MS : line.pauseMs));
+    }
+  }
+
+  async function followForever(everyMs: number) {
+    while (!isStopped) {
+      await new Promise((done) => setTimeout(done, everyMs));
+      review(tasks().list());
+      await Promise.resolve(app?.look()).catch((cause) => console.error("A page on the phone was not updated:", cause.message));
     }
   }
 
@@ -401,7 +409,7 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
     },
     /** Sends a spoken summary, for people who sent a voice note. */
     sendVoice: (recording: Buffer) => say("", { file: { data: recording, type: "audio/mpeg" } }),
-    start: () => void pollForever(),
+    start() { void pollForever(); if (line.followsEveryMs) void followForever(line.followsEveryMs); },
     stop: () => { isStopped = true; line.stop(); },
   };
 }

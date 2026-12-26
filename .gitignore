@@ -26,5 +26,8 @@ dist/
 agent/ui/
 agent/extension/app/
 
+# The server's database
+server/*.db*
+
 # Python
 __pycache__/

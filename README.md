@@ -36,6 +36,8 @@ Something only you can do? At 7:58 it asks whether to call Mum now or message in
 - **`agent/`** runs on your Ubuntu laptop or Mac: it splits what you said into jobs, works in Chrome and a sandboxed folder, and keeps
   the history. Start with [its README](agent/README.md).
 - **`studio/`** is the interface: the live board, the task history and the Chrome side panel.
+- **`server/`** receives what you send from your phone, also while the laptop is off, and passes it on. [Its README](server/README.md)
+  says what it can and can't see.
 - **`site/`** is the website, built with Next.js.
 - **`web/`** and **`android/`** hold Bada Bhai, an earlier shopping advisor from the same project.
 

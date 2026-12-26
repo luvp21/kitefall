@@ -18,6 +18,8 @@ export const PAGE = "page";
 /** A chat with the user's phone, whichever app it is in. */
 export type Line = {
   name: string; /** How long to rest between two looks for new messages. */ pauseMs: number;
+  /** Set if a look for new messages can take long. Pages in the chat are then kept up to date on their own, this often. */ followsEveryMs?: number;
+  /** The largest file it can send, if that is less than usual. */ maxDocumentBytes?: number;
   poll: () => Promise<Incoming[]>; send: (text: string, extras?: Extras) => Promise<void>;
   /** Only where messages can be changed. */ board?: Board;
   /** Only where files can be sent as they are. */ sendDocument?: (name: string, data: Buffer) => Promise<void>;
