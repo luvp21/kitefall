@@ -1,0 +1,43 @@
+/* TIE is 16 and LOWEST is 72 in Line.tsx */
+.line { position: relative; container-type: inline-size; height: 292px; margin: 0; --string: 16px; }
+.thread { position: absolute; top: 0; left: 0; width: 100%; height: 88px; overflow: visible; }
+.thread path { fill: none; stroke: var(--color-thread); stroke-width: 1.5; stroke-linejoin: round; transition: d 900ms var(--ease-out); }
+/* What is right of it is the next year, and nothing hangs there. */
+.year { position: absolute; top: 0; bottom: 48px; left: 88%; padding: 40px 0 0 12px; border-left: 1px dashed var(--color-thread); color: var(--color-ink-2); font-size: var(--text-md); font-weight: 500; line-height: 24px; font-variant-numeric: tabular-nums; mask-image: linear-gradient(#000 60%, transparent); }
+.line ul { list-style: none; }
+.line li { position: absolute; top: 0; left: 0; width: 20cqw; transform: translate(calc(var(--x) * 1cqw - 50%), var(--y)); transition: transform 900ms var(--ease-out); }
+.tie { display: block; width: 1.5px; height: var(--string); margin: 0 auto; background: var(--color-thread); }
+/* A pair of scissors, as pressing one cuts it. */
+.line li button { display: block; width: 100%; padding: 0; border: 0; border-radius: var(--radius-control); background: none; text-align: center; cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 24 24' fill='none' stroke='%23171716' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg stroke='%23f3f3f1' stroke-width='4.5'%3E%3Ccircle cx='6' cy='18' r='3'/%3E%3Ccircle cx='18' cy='18' r='3'/%3E%3Cpath d='M8.12 15.88 20 4M4 4l11.88 11.88'/%3E%3C/g%3E%3Ccircle cx='6' cy='18' r='3'/%3E%3Ccircle cx='18' cy='18' r='3'/%3E%3Cpath d='M8.12 15.88 20 4M4 4l11.88 11.88'/%3E%3C/svg%3E") 16 14, pointer; }
+.cloth { display: grid; justify-items: center; align-content: start; height: var(--cloth); transform-origin: 50% calc(var(--string) * -1); animation: sway 4600ms ease-in-out infinite alternate; }
+@keyframes sway { from { rotate: -3deg; } to { rotate: 3deg; } }
+.line li button:hover .cloth svg { transform: rotate(calc(var(--turn) * -4deg)) scale(1.04); }
+.line li button:active .cloth svg { transform: scale(0.97); }
+.cloth svg { transform-origin: 50% 0; transition: transform var(--dur-short) var(--ease-out); }
+.label { display: block; padding: 0 4px; color: var(--color-ink-2); font-size: 1rem; line-height: 24px; transition: transform 900ms var(--ease-out); }
+.label i { font-style: normal; }
+.label b { display: block; white-space: nowrap; color: var(--color-ink); font-weight: 500; }
+.tell { position: absolute; right: 0; bottom: 0; display: flex; align-items: center; gap: var(--space-md); color: var(--color-ink-2); font-size: 1rem; line-height: 24px; }
+.tell button { position: relative; padding: 0; border: 0; background: none; color: var(--color-ink); font-weight: 500; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; cursor: pointer; }
+.tell button::after { content: ""; position: absolute; inset: -12px; }
+
+/* It falls past everything on the page, and a loose end is left. */
+.line li[data-cut="true"] { z-index: var(--z-raised); pointer-events: none; }
+.line li[data-cut="true"] .cloth { animation: falls 2400ms cubic-bezier(0.4, 0, 0.7, 0.6) forwards; }
+@keyframes falls { 12% { translate: 0 10px; rotate: 0deg; opacity: 1; } to { translate: calc(var(--turn) * 90px) 68vh; rotate: calc(var(--turn) * 160deg); opacity: 0; } }
+.line li[data-cut="true"] .tie { transform-origin: 50% 0; animation: loose 900ms var(--ease-out) both; }
+@keyframes loose { from { rotate: 0deg; } to { rotate: calc(var(--turn) * 14deg); } }
+.line li[data-cut="true"] .label { transform: translateY(calc(12px - var(--cloth))); }
+.line li[data-cut="true"] b { color: var(--color-ink-2); font-weight: 400; }
+
+@media (max-width: 60rem) { .label { font-size: 15px; line-height: 20px; } }
+/* On a phone they hang closer together, so they are smaller and say less. */
+@media (max-width: 44rem) {
+  .line { height: 256px; --string: 12px; }
+  .line li { width: 24cqw; }
+  .cloth { zoom: 0.78; }
+  .label i { display: none; }
+  .year { display: none; }
+  .label { padding: 0; font-size: 14px; }
+}
+@media (prefers-reduced-motion: reduce) { .thread path, .line li, .label { transition: none; } .line li[data-cut="true"] .cloth { visibility: hidden; } }

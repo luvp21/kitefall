@@ -41,7 +41,7 @@ function JobWindow({ job, progress, onAnswer }: { job: Job; progress: Progress; 
       <header><h3>{job.title}</h3><State status={status} time={clock(progress.time)} /></header>
       <div className={css.view}>
         {/* Saved frames swap several times a second, so they skip the image service. */}
-        {frame ? <img src={frame} alt="" width={1200} height={640} /> : <ol>{steps.slice(-LINES).map((step) => <li key={step.at + step.text}><StepLine step={step} /></li>)}</ol>}
+        {frame ? <img src={frame} alt="" width={1200} height={640} /> : <ol>{steps.length === 0 && <li>Getting started</li>}{steps.slice(-LINES).map((step) => <li key={step.at + step.text}><StepLine step={step} /></li>)}</ol>}
         {question && (
           <div className={css.ask} role="group" aria-label="Kitefall needs you">
             <p>{question}</p>
@@ -70,7 +70,6 @@ export function Board() {
 
   return (
     <div className={css.board} data-phase={isTyping ? "home" : "live"} ref={stage} role="group" aria-label="Replay of a real Kitefall run">
-      <i className={css.knot} data-knot />
       <div className={css.top}>
         <span className={css.brand}><Mark size={22} />Kitefall</span>
         <span className={css.controls}>

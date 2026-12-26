@@ -25,13 +25,13 @@ export function Header() {
     addEventListener("keydown", close);
     return () => removeEventListener("keydown", close);
   }, [isOpen]);
-  const links = PAGES.map(({ href, label }) => <Link key={href} href={href} aria-current={path.startsWith(href) ? "page" : undefined} onClick={() => setIsOpen(false)}>{label}</Link>);
+  const links = PAGES.filter(({ href }) => href !== "/install").map(({ href, label }) => <Link key={href} href={href} aria-current={path.startsWith(href) ? "page" : undefined} onClick={() => setIsOpen(false)}>{label}</Link>);
   return (
     <header className={css.header} data-lifted={isLifted || isOpen}>
       <div className={css.bar}>
         <Link className={css.brand} href="/" aria-label="Kitefall, home" onClick={() => setIsOpen(false)}><Mark />{SITE.name}</Link>
         <nav className={css.links} aria-label="Main">{links}<a href={SITE.repo}>GitHub</a></nav>
-        <Link className={css.cta} href="/install">Get Kitefall</Link>
+        <Link className="btn btn--primary btn--small" href="/install">Install</Link>
         <button className={css.toggle} type="button" aria-expanded={isOpen} aria-controls="menu" aria-label={isOpen ? "Close the menu" : "Open the menu"} onClick={() => setIsOpen(!isOpen)}>{isOpen ? <X size={20} strokeWidth={1.75} /> : <Menu size={20} strokeWidth={1.75} />}</button>
       </div>
       <nav className={css.sheet} id="menu" aria-label="Menu" hidden={!isOpen}>{links}<a href={SITE.repo}>GitHub</a></nav>

@@ -1,28 +1,16 @@
-.hero { position: relative; }
-.hero h1 { font-size: var(--text-display); line-height: 1; }
-.hero h1 span { display: block; }
-.hero > p:nth-of-type(1) { max-width: 34ch; margin-top: var(--space-lg); }
-.hero > p:nth-of-type(2) { margin: 32px 0 var(--space-2xl); }
+/* The line, the headline and the first of the product share the first screen. */
+.hero { margin-top: 0; padding-top: 88px; }
+.opening { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); align-items: end; gap: var(--space-2xl); margin: 24px 0 56px; }
+.opening h1 { max-width: 9em; font-size: var(--text-display); line-height: 1; }
+.opening p:global(.actions) { margin-top: var(--space-lg); }
 .split { display: grid; grid-template-columns: 1fr 1fr; align-items: end; column-gap: var(--space-2xl); }
 .split h2 { max-width: 13ch; }
-.small { max-width: 46ch; margin-top: var(--space-md); color: var(--color-ink-2); }
-.together ul { margin-top: var(--space-2xl); list-style: none; }
-.together li { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: center; gap: var(--space-2xl); padding-block: 48px; border-top: 1px solid var(--color-rule); }
-.together li:last-child { border-bottom: 1px solid var(--color-rule); }
-.together h3 { font-size: var(--text-title); line-height: 1.2; letter-spacing: -0.02em; }
-.together p { max-width: 42ch; margin-top: 12px; color: var(--color-ink-2); }
-.together img { justify-self: end; width: 100%; max-width: 760px; }
-/* This picture ends at the edge of its card, so it gets the card's corners and shadow here. */
-.together li:first-child img { width: 93%; max-width: 706px; margin-right: 3.5%; border-radius: 14px; box-shadow: var(--shadow-lift); }
 .rules dl, .chores dl { margin-top: var(--space-2xl); }
 .rules dl > div, .chores dl > div { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--space-2xl); padding-block: 32px; border-top: 1px solid var(--color-rule); }
 .rules dl > div:last-child, .chores dl > div:last-child { border-bottom: 1px solid var(--color-rule); }
 .rules dt, .chores dt { font: 500 clamp(1.5rem, 1.4vw + 1rem, 2.25rem)/1.15 var(--font-type); letter-spacing: -0.02em; }
 .rules dd, .chores dd { max-width: 46ch; font-size: var(--text-lead); line-height: 1.45; color: var(--color-ink-2); }
 .rules dl > div:nth-child(2) dt { color: var(--color-accent); }
-.dock { display: grid; grid-template-columns: 1fr 27.7%; margin-top: var(--space-2xl); border-radius: var(--radius-card); background: var(--color-surface); box-shadow: var(--shadow-shot); overflow: hidden; aspect-ratio: 1280 / 690; }
-.dock img { width: 100%; height: 100%; min-height: 0; object-fit: cover; object-position: top; }
-.dock img + img { border-left: 1px solid var(--color-rule); }
 .wide { width: 100%; margin-top: var(--space-2xl); border-radius: var(--radius-card); box-shadow: var(--shadow-shot); }
 .questions { display: grid; grid-template-columns: 5fr 7fr; gap: var(--space-2xl); margin-bottom: var(--section-gap); }
 .questions details { border-top: 1px solid var(--color-rule); }
@@ -32,14 +20,10 @@
 .questions summary::after { content: ""; flex: none; width: 10px; height: 10px; margin-right: 4px; border: solid currentColor; border-width: 0 1.75px 1.75px 0; rotate: 45deg; translate: 0 -3px; transition: rotate var(--dur-short) var(--ease-out), translate var(--dur-short) var(--ease-out); }
 .questions details[open] summary::after { rotate: 225deg; translate: 0 3px; }
 .questions details p { max-width: 58ch; padding-bottom: 28px; color: var(--color-ink-2); }
-@media (max-width: 60rem) { .split, .questions, .rules dl > div, .chores dl > div, .together li { grid-template-columns: minmax(0, 1fr); gap: var(--space-md); } .together li { gap: var(--space-lg); padding-block: 32px; } .questions { gap: 32px; } }
+@media (max-width: 60rem) { .opening, .split, .questions, .rules dl > div, .chores dl > div { grid-template-columns: minmax(0, 1fr); gap: var(--space-md); } .questions { gap: 32px; } }
 @media (max-width: 44rem) {
-  .hero > p:nth-of-type(1) { max-width: 25ch; }
-  .hero > p:nth-of-type(2) { margin-bottom: 48px; }
-  .dock { grid-template-columns: minmax(0, 1fr); aspect-ratio: auto; margin-top: var(--space-xl); }
-  .dock img:first-child { display: none; }
-  .dock img + img { height: auto; border: 0; }
-  .wide { height: 320px; margin-top: var(--space-xl); object-fit: cover; object-position: 100% 0; }
-  .fromLeft { object-position: 0 0; }
+  .hero { padding-top: 80px; }
+  .opening { gap: var(--space-lg); margin: 24px 0 48px; }
+  .wide { height: 320px; margin-top: var(--space-xl); object-fit: cover; object-position: 52% 0; }
   .rules dl, .chores dl { margin-top: var(--space-xl); }
 }

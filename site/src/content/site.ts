@@ -4,8 +4,8 @@ export const SITE = {
   name: "Kitefall",
   url: host,
   repo: "https://github.com/luvp21/bada-bhai",
-  title: "Kitefall: say it once, and your laptop does it",
-  description: "An agent for Ubuntu laptops and Macs. Say everything you have put off, and it does up to four jobs at once in Chrome and your files, asking before anything final.",
+  title: "Kitefall: get what you put off done, on your own laptop",
+  description: "Send Kitefall what you have put off, from your phone or your laptop. It does it in Chrome and your files, up to four jobs at once, and asks before anything final. For Ubuntu and macOS.",
 } as const;
 export const PAGES = [{ href: "/showcase", label: "Showcase" }, { href: "/install", label: "Install" }, { href: "/safety", label: "Safety" }] as const;
 /** The message behind the showcase run, a little shorter than it was sent. */

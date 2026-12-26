@@ -10,11 +10,11 @@ const SHAPES = {
 };
 export type Pattern = keyof typeof SHAPES;
 
-/** The app's paper kite: cloth, two sticks and a small tail. */
-export function Kite({ pattern, size }: { pattern: Pattern; size: number }) {
+/** The app's paper kite: cloth, two sticks and a small tail. Orange is yours, and grey is what Kitefall did. */
+export function Kite({ pattern, size, isOurs = false }: { pattern: Pattern; size: number; isOurs?: boolean }) {
   const clip = useId();
   return (
-    <svg width={size} height={size * 1.2} viewBox="0 0 100 120" aria-hidden="true">
+    <svg width={size} height={size * 1.2} viewBox="0 0 100 120" data-ours={isOurs || undefined} aria-hidden="true">
       <clipPath id={clip}><path d={CLOTH} /></clipPath>
       <path d="M50 96 37 118H63Z" fill={MAIN} />
       <path d={CLOTH} fill={MAIN} />

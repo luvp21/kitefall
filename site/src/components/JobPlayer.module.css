@@ -1,8 +1,9 @@
 .player { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 32px; align-items: start; margin-top: 56px; }
 .player img { border-radius: var(--radius-card); box-shadow: var(--shadow-shot); }
 .controls { display: flex; align-items: center; gap: var(--space-md); margin-top: var(--space-lg); color: var(--color-ink-2); }
-.controls button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 112px; height: 44px; border: 0; border-radius: var(--radius-control); background: var(--color-ink); color: var(--color-paper); font-weight: 500; cursor: pointer; }
+.controls button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 112px; height: 44px; border: 0; border-radius: var(--radius-control); background: var(--color-ink); box-shadow: var(--solid); color: var(--color-paper); font-weight: 500; cursor: pointer; transition: background-color var(--dur-micro), transform var(--dur-micro) var(--ease-out); }
 .controls button:hover { background: var(--color-ink-hover); }
+.controls button:active { transform: scale(0.98); box-shadow: var(--solid-in); }
 .controls input { flex: 1; min-width: 0; height: 44px; margin: 0; background: none; appearance: none; cursor: pointer; }
 .controls input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--color-ink) var(--part), var(--color-rule) var(--part)); }
 .controls input::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--color-ink) var(--part), var(--color-rule) var(--part)); }

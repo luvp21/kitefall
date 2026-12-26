@@ -8,10 +8,6 @@ const ASKS: Record<string, Ask[]> = {
     { at: 24, step: 11, text: "Submit the form with “Submit application”?" },
   ],
 };
-/** The part of the note each job came from. */
-export const PHRASES: Record<string, string> = {
-  form: "Internship ka form bhar do", laptops: "50 hazaar ke andar laptop compare karo", passport: "Passport renew ke documents", train: "Mumbai se Goa ki sabse fast train",
-};
 
 export const jobs: Job[] = (run as unknown as Omit<Job, "asks">[]).map((job) => ({ ...job, asks: ASKS[job.id] ?? [] }));
 export const findJob = (id: string) => jobs.find((job) => job.id === id);
