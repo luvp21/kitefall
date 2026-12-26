@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 const ANYWHERE = { origins: ["<all_urls>"] };
 
-/** Whether jobs may open windows in this Chrome. Chrome keeps the answer itself, and the background script works for as long as it is yes. */
+/** Whether jobs may open tabs in this Chrome. Chrome keeps the answer itself, and the background script works for as long as it is yes. */
 export function useMyChrome() {
   const [isAllowed, setIsAllowed] = useState(false);
   useEffect(() => {

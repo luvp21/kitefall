@@ -3,7 +3,7 @@ import { request } from "node:http";
 import { after, before, test } from "node:test";
 import { CannotRepeat } from "../src/batch/pattern.ts";
 import { createEveryday } from "../src/everyday.ts";
-import { createBridge, extensionId } from "../src/handed-tab.ts";
+import { createBridge, extensionId, extensionVersion } from "../src/handed-tab.ts";
 import { createControl } from "../src/server.ts";
 import { createTasks } from "../src/tasks.ts";
 
@@ -31,7 +31,7 @@ const control = await createControl({
   give: async (text, _, files) => { given.push([text, files]); tasks.add([{ title: text, details: text }], { said: text }); return { now: [text], later: [] }; }, attach: async (name, data) => { kept.push([name, data.length]); return `Attached/${name}`; }, later: { list: () => [], remove: () => {} }, page: async () => null,
   settings: { get: () => settings, set: async (update) => ({ ...settings, ...update }) }, ring: { get: () => ringing, answer: async ({ kind }) => { answered.push(kind); return true; }, saveNumber: async (number) => number.length > 9 }, tandem: { get: () => null, start: async () => ({ now: [], later: [] }), again: () => {}, break: () => {}, stop: () => {} }, lift: { get: () => null, start: () => {}, done: () => {}, ask: () => {}, answer: () => {}, stop: () => {} }, mine: { list: () => [], set: async (list) => list, add: async (item) => [item] },
   tell: (task, text) => tasks.tell(task, text), learned: { list: async () => ({ ways: [], knowHow: [] }), settle: async (task, isKept) => { settled.push([task, isKept]); return true; }, forgetWay: async (way) => { forgotten.push(way); }, forgetKnowHow: async (name) => { forgotten.push(name); } },
-  moments: { meet: () => {}, sites: () => [{ id: "plan", site: "youtube.com" }], opened: (plan) => { reachedPlans.push(plan); return true; } }, port: PORT, tasks, bridge: createBridge(() => false), everyday, desk, machine: async () => ({ cpu: 1, memoryGb: 1, totalGb: 2, cores: 2, canRunCommands: true, system: "ubuntu" as const }),
+  moments: { meet: () => {}, sites: () => [{ id: "plan", site: "youtube.com" }], opened: (plan) => { reachedPlans.push(plan); return true; } }, port: PORT, tasks, bridge: createBridge(() => false), everyday, desk, machine: async () => ({ cpu: 1, memoryGb: 1, totalGb: 2, cores: 2, canRunCommands: true, isExtensionOld: false, system: "ubuntu" as const }),
   shot: async (id) => (id === "known" ? Buffer.from("jpg") : null), showFile: async (file) => { shown.push(file); return true; }, openList: async ({ list }) => { opened.push(...(list ?? []).map(({ url }) => url)); return true; },
 });
 let id = "";
@@ -164,7 +164,11 @@ test("only the extension can ask for work in the user's Chrome", async () => {
   const origin = `chrome-extension://${await extensionId()}`;
   assert.deepEqual(await (await post("/api/everyday", { isOn: true }, { origin })).json(), []);
   const old = async () => ((await (await post("/api/everyday", { isOn: true, version: "0.0.1" }, { origin })).json()) as { name: string }[]).map(({ name }) => name);
+  assert.equal(everyday.isOld(), true, "the first extensions never said which one they are");
   assert.deepEqual([await old(), await old()], [["renew"], []], "an older extension starts again once");
+  assert.equal(everyday.isOld(), true, "and the board goes on saying so if that didn't help");
+  await post("/api/everyday", { isOn: true, version: await extensionVersion() }, { origin });
+  assert.equal(everyday.isOld(), false);
   assert.equal(everyday.isHere(), true);
   await post("/api/everyday", { isOn: false }, { origin });
   assert.equal(everyday.isHere(), false);

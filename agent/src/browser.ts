@@ -4,7 +4,7 @@ import { chooseIn, clearCursorIn, factsIn, pointIn, readPageIn, robotCheckIn, sc
 import { listWindow } from "./batch/own-window.ts";
 import { isPublicUrl } from "./gate.ts";
 import { inTime } from "./in-time.ts";
-import { CHROME_FLAGS } from "./system.ts";
+import { CHROME_FLAGS, UNSEEN_CHROME_FLAGS } from "./system.ts";
 import { type Surface, noProblem, someFacts } from "./surface.ts";
 
 const APPROVAL_LASTS_MS = 8000;
@@ -21,7 +21,7 @@ const readability = await readFile(new URL(import.meta.resolve("@mozilla/readabi
 type Guard = { allowedUntil: number; blocked: boolean };
 export type Window = { page: Page; surface: Surface };
 export type Chrome = { openWindow: (slot: number) => Promise<Window>; readPages: (urls: string[]) => Promise<string>; close: () => Promise<void> };
-type Options = { chromePath: string; profile: string; headless: boolean; allowedLocal: readonly string[]; screen: { width: number; height: number }; /** Jobs open their pages elsewhere, so this window has nothing to show. */ isOnlyReading?: boolean; onClose: () => void; answerMs?: number };
+type Options = { chromePath: string; profile: string; headless: boolean; allowedLocal: readonly string[]; screen: { width: number; height: number }; /** Only pages are read in it, so there is nothing to see. */ isUnseen?: boolean; onClose: () => void; answerMs?: number };
 
 /** Each task gets its own window, tiled so that they can all be watched at once. */
 export function tile(slot: number, { width, height }: Options["screen"]) {
@@ -118,14 +118,13 @@ function controlPage(page: Page, guard: Guard): Surface {
 }
 
 /** A real Chrome window with its own profile, so it never touches the user's everyday Chrome. */
-export async function openChrome({ chromePath, profile, headless, allowedLocal, screen, isOnlyReading = false, onClose, answerMs = ANSWER_MS }: Options): Promise<Chrome> {
+export async function openChrome({ chromePath, profile, headless, allowedLocal, screen, isUnseen = false, onClose, answerMs = ANSWER_MS }: Options): Promise<Chrome> {
   const context = await chromium.launchPersistentContext(profile, {
     executablePath: chromePath, headless, viewport: headless ? { width: 1200, height: 640 } : null,
-    args: [...CHROME_FLAGS, "--no-first-run", "--no-default-browser-check"],
+    args: [...(isUnseen ? UNSEEN_CHROME_FLAGS : CHROME_FLAGS), "--no-first-run", "--no-default-browser-check"],
   });
   context.on("close", onClose);
-  // Most shops and news sites turn away a Chrome that has no window at all.
-  if (isOnlyReading && !headless) await moveWindow(context, context.pages()[0] ?? await context.newPage(), { windowState: "minimized" }).catch((cause: Error) => console.warn("The window for reading stays in sight:", cause.message));
+  if (isUnseen && !headless && UNSEEN_CHROME_FLAGS.length === 0) await moveWindow(context, context.pages()[0] ?? await context.newPage(), { windowState: "minimized" }).catch((cause: Error) => console.warn("The window for reading stays in sight:", cause.message));
   // One at a time, so two tasks can never be handed each other's window.
   let turn: Promise<unknown> = Promise.resolve();
   const inTurn = <T>(open: () => Promise<T>): Promise<T> => { const opened = turn.then(open); turn = opened.catch(() => { /* Whoever asked hears about it. */ }); return opened; };

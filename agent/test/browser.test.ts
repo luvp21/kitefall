@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { fillIn } from "../extension/inpage.js";
 import { type Chrome, openChrome, tile } from "../src/browser.ts";
-import { CHROME } from "../src/system.ts";
+import { CHROME, isMac } from "../src/system.ts";
 
 const PAGE = `<title>Trap</title><form method="post" action="/sent"><label>Email <input name="email" type="email" value="a@b.c"></label><input type="hidden" name="x"></form>
 <button onclick="document.forms[0].submit()">Next page</button><label><input type="checkbox"> I agree</label><p hidden>secret</p>`;
@@ -89,4 +89,14 @@ test("sees a CAPTCHA that is still open, and when it is done", async () => {
   assert.equal(await check(`<label>Enter the characters shown in the image <input value="x7"></label>`), "letters", "still typing");
   assert.equal(await check(`<input name="txtCaptcha" value="x7Kp2">`), null);
   assert.equal(await check(`<input name="promo_code"><input name="city">`), null);
+});
+
+test("a Chrome that only reads needs no screen, so nothing of it can be seen", { skip: isMac }, async () => {
+  const { DISPLAY, WAYLAND_DISPLAY } = process.env;
+  delete process.env.DISPLAY;
+  delete process.env.WAYLAND_DISPLAY;
+  const place = await mkdtemp(join(tmpdir(), "kitefall-reading-"));
+  const unseen = await openChrome({ chromePath: CHROME, profile: place, headless: false, allowedLocal: [host], screen: { width: 1920, height: 1080 }, isUnseen: true, onClose: () => {}, answerMs: ANSWER_MS })
+    .finally(() => { Object.assign(process.env, DISPLAY && { DISPLAY }, WAYLAND_DISPLAY && { WAYLAND_DISPLAY }); });
+  try { assert.match(await unseen.readPages([`http://${host}/`]), /## Trap/); } finally { await unseen.close(); await rm(place, { recursive: true, force: true }); }
 });

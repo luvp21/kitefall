@@ -77,11 +77,18 @@ await mkdir(env.KITEFALL_FOLDER ?? join(homedir(), "Kitefall"), { recursive: tru
 await mkdir(home, { recursive: true, mode: 0o700 });
 const folder = await realpath(env.KITEFALL_FOLDER ?? join(homedir(), "Kitefall"));
 
-let chrome: Promise<Chrome> | null = null;
-const getChrome = () => (chrome ??= openChrome({
-  chromePath: env.KITEFALL_CHROME ?? CHROME, profile: join(home, "chrome"), headless: env.KITEFALL_HEADLESS === "1", allowedLocal, screen: { width, height }, isOnlyReading: settings.get().isInMyChrome,
-  onClose: () => { chrome = null; },
-}).catch((cause) => { chrome = null; throw cause; }));
+/** A Chrome of Kitefall's own, started when it is first needed. */
+function ownChrome(profile: string, isUnseen = false) {
+  let chrome: Promise<Chrome> | null = null;
+  const forget = () => { chrome = null; };
+  const start = () => openChrome({ chromePath: env.KITEFALL_CHROME ?? CHROME, profile: join(home, profile), headless: env.KITEFALL_HEADLESS === "1", allowedLocal, screen: { width, height }, isUnseen, onClose: forget })
+    .catch((cause) => { forget(); throw cause; });
+  return { get: () => (chrome ??= start()), close: async () => { await (await chrome)?.close().catch(() => { /* It was closed already. */ }); } };
+}
+const workChrome = ownChrome("chrome");
+/** With jobs in the user's own Chrome, a second one on the screen would only be in the way. */
+const readingChrome = ownChrome("reading", true);
+const readPages = async (urls: string[]) => (await (settings.get().isInMyChrome ? readingChrome : workChrome).get()).readPages(urls);
 
 const history = await openHistory(join(home, "history"));
 const settings = await openSettings(join(home, "settings.json"));
@@ -106,7 +113,7 @@ async function openOurTabs(id: string, urls: readonly string[]): Promise<void> {
   moments.openingTabs();
   // The extension knows where the job is, and which of the user's Chrome profiles is the right one.
   const isOpen = settings.get().isInMyChrome && everyday.isHere()
-    && await everyday.openPages(urls, theirTabs.get(id) ?? null).then(() => true, (cause: Error) => { console.warn("The pages open in a window of their own:", cause.message); return false; });
+    && await everyday.openPages(urls, theirTabs.get(id) ?? null).then(() => true, (cause: Error) => { console.warn("The pages open without the extension:", cause.message); return false; });
   if (!isOpen) await openTabs(urls);
 }
 /** The numbered list comes first, and the pages follow it in the same order. One page needs no list. */
@@ -116,13 +123,14 @@ const openInOrder = (id: string, urls: readonly string[]) => openOurTabs(id, url
 async function openWindowFor({ id, slot }: Task, report: Reporter, signal: AbortSignal) {
   const isInTheirs = settings.get().isInMyChrome;
   if (isInTheirs && await everyday.reach(signal)) {
+    if (everyday.isOld()) report.step("web", "Your Chrome still runs an older Kitefall, so this opens a window. Press Alt+B there once and it updates itself");
     const { tabId, surface, picture } = await everyday.openTab(await idleMs() < BUSY_MS, signal);
     windows.set(id, picture);
     theirTabs.set(id, tabId);
     return surface;
   }
   report.step("web", isInTheirs ? "Your own Chrome didn’t answer, so this happens in Kitefall’s" : "This happens in Kitefall’s own Chrome, where you aren’t signed in");
-  const window = await (await getChrome()).openWindow(slot ?? 0);
+  const window = await (await workChrome.get()).openWindow(slot ?? 0);
   windows.set(id, () => window.page.screenshot({ type: "jpeg", quality: 70, timeout: 3000 }));
   window.page.on("close", () => windows.delete(id));
   return window.surface;
@@ -140,7 +148,7 @@ const tasks = createTasks(
     allowedLocal, report: keepGoing(report, tandem.isHolding), signal, skills: await loadSkills(), ways: ways.list(), onLesson: (lesson) => learning.learn(task.id, lesson), details, isHandedOver: task.tab !== null,
     // A page the user handed over is worked on alone, so its text can never reach their other accounts.
     plugins: task.tab ? [] : plugins.tools,
-    readPages: async (urls) => (await getChrome()).readPages(urls), savePages: (pages) => history.savePages(task.id, pages),
+    readPages, savePages: (pages) => history.savePages(task.id, pages),
     openTabs: async (urls) => { if (tandem.isHolding()) return false; await openInOrder(task.id, urls); return true; },
     places: { home: homedir(), store: join(home, "tidied") }, keepFile: saveNew, rowsBefore: task.rows,
     openSurface: async () => (task.tab ? bridge.controlTab(task.tab, signal) : openWindowFor(task, report, signal)),
@@ -439,7 +447,7 @@ const readMachine = watchMachine();
 /** What the board on the laptop and the pages on the phone share. */
 const later = { list: routines.list, remove(id: string) { const step = routines.list().find((item) => item.id === id)?.step; routines.remove(id); ringer.drop(id); if (step) tasks.stopReminding(step.taskId); } };
 const learned = { list: async () => ({ ways: ways.list(), knowHow: await knowHow.list() }), settle: learning.settle, forgetWay: ways.forget, forgetKnowHow: knowHow.forget };
-const health = async (): Promise<Health> => ({ ...await readMachine(), canRunCommands, system: SYSTEM });
+const health = async (): Promise<Health> => ({ ...await readMachine(), canRunCommands, system: SYSTEM, isExtensionOld: everyday.isOld() });
 const allSettings = {
   get: settings.get,
   async set(update: Parameters<typeof settings.set>[0]) {
@@ -541,7 +549,7 @@ async function close() {
   // Saved before anything is stopped, so what is going on can be picked up next time.
   await history.close();
   for (const { id } of tasks.list()) tasks.stop(id);
-  await (await chrome)?.close().catch(() => { /* Chrome was closed already. */ });
+  await Promise.all([workChrome.close(), readingChrome.close()]);
   process.exit(0);
 }
 process.once("SIGINT", () => void close());

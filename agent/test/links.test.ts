@@ -30,12 +30,12 @@ test("nothing on this laptop or at home can be opened, and a repeat is dropped",
   assert.equal((await make().read([tab("https://youtu.be/VMj-3S1tku0"), tab(video.url)])).list.length, 1);
 });
 
-test("tabs open in one new window where the browser can do that", () => {
+test("tabs open in the window that is there already", () => {
   const urls = ["https://a.example/", "https://b.example/"];
-  assert.deepEqual(launchesFor(urls, "google-chrome.desktop", false), [{ program: "google-chrome", args: ["--new-window", ...urls] }]);
+  assert.deepEqual(launchesFor(urls, "google-chrome.desktop", false), [{ program: "google-chrome", args: urls }]);
   assert.deepEqual(launchesFor(urls, "firefox_firefox.desktop", false), [{ program: "firefox", args: urls }]);
   assert.deepEqual(launchesFor(urls, "", false), urls.map((url) => ({ program: "xdg-open", args: [url] })));
-  assert.equal(launchesFor(urls, "", true)[0].args.at(-1), urls[1]);
+  assert.deepEqual(launchesFor(urls, "", true)[0].args, ["-na", "Google Chrome", "--args", ...urls]);
 });
 test("the user's browser never gets Kitefall's keys", () => {
   assert.deepEqual(withoutKeys({ PATH: "/bin", SARVAM_API_KEY: "x", TWILIO_AUTH_TOKEN: "y", SERPAPI_API_KEY: "z" }), { PATH: "/bin" });

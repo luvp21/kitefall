@@ -34,7 +34,7 @@ function setUp({ work = async () => ({ isDone: true, summary: "Ready", details: 
   const show = (change: Partial<Lift>) => { lift = lift && { ...lift, ...change }; };
   const office: Office = {
     tasks, tell: (id, text) => { did.push(`tell ${text}`); return tasks.tell(id, text); }, openList: async () => true, saveNumber: async (number) => number.length >= 10,
-    machine: async () => ({ cpu: 12, memoryGb: 6, totalGb: 15, cores: 8, canRunCommands: true, system: "ubuntu" }),
+    machine: async () => ({ cpu: 12, memoryGb: 6, totalGb: 15, cores: 8, canRunCommands: true, isExtensionOld: false, system: "ubuntu" }),
     later: { list: () => later, remove: (id) => { later = later.filter((item) => item.id !== id); } },
     settings: { get: () => settings, set: async (update) => (settings = { ...settings, ...update }) },
     mine: { list: () => details, set: async (list) => (details = [...list]), add: async (item) => (details = [...details.filter(({ label }) => label !== item.label), item]) } as Office["mine"],

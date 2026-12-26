@@ -104,7 +104,7 @@ type Bell = { get: () => Ring | null; answer: (heard: Heard) => Promise<boolean>
 export type Learned = { list: () => Promise<{ ways: readonly Way[]; knowHow: KnowHow[] }>; settle: (taskId: string, isKept: boolean) => Promise<boolean>; forgetWay: (id: string) => Promise<void>; forgetKnowHow: (name: string) => Promise<void> };
 type Options = {
   give: (text: string, isSpoken: boolean, files: readonly string[]) => Promise<Given>; /** Keeps a file from the user, and returns where it is. */ attach: (name: string, data: Buffer) => Promise<string>; later: { list: () => Upcoming[]; remove: (id: string) => void }; page: (id: string, number: number) => Promise<Buffer | null>;
-  moments: Pick<Moments, "sites" | "opened" | "meet">; port: number; tasks: Tasks; bridge: Bridge; everyday: Pick<Everyday, "poll" | "leave" | "tell" | "noted">; desk: Pick<Desk, "open" | "learn" | "start">; machine: () => Promise<Health>; settings: { get: () => Settings; set: (update: Partial<Settings>) => Promise<Settings> }; mine: Details; tell: (id: string, text: string) => boolean; learned: Learned; ring: Bell; lift: Lifter; tandem: Pair; shot: (id: string) => Promise<Buffer | null>; showFile: (file: string) => Promise<boolean>; openList: (task: Task) => Promise<boolean>;
+  moments: Pick<Moments, "sites" | "opened" | "meet">; port: number; tasks: Tasks; bridge: Bridge; everyday: Pick<Everyday, "poll" | "met" | "leave" | "tell" | "noted">; desk: Pick<Desk, "open" | "learn" | "start">; machine: () => Promise<Health>; settings: { get: () => Settings; set: (update: Partial<Settings>) => Promise<Settings> }; mine: Details; tell: (id: string, text: string) => boolean; learned: Learned; ring: Bell; lift: Lifter; tandem: Pair; shot: (id: string) => Promise<Buffer | null>; showFile: (file: string) => Promise<boolean>; openList: (task: Task) => Promise<boolean>;
 };
 
 /** The control page. Only this laptop can open it, and only this page and our own extension can give orders. */
@@ -161,6 +161,7 @@ export async function createControl({ give, attach, later, page, moments, port, 
       moments.meet();
       if (settings.get().isInMyChrome !== isOn) await settings.set({ isInMyChrome: isOn });
       if (!isOn) { everyday.leave(); return []; }
+      everyday.met(version === newest);
       // After an update of Kitefall the extension starts again with its new files, once, and never in the middle of a job.
       if (version && version !== newest && !isRenewed && tasks.list().every(isOver)) { isRenewed = true; return [{ id: "renew", tabId: 0, site: null, name: "renew", args: [] }]; }
       const gone = new AbortController();

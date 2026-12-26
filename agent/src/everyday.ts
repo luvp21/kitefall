@@ -26,6 +26,7 @@ export function createEveryday({ bridge, launch, holdMs = HOLD_MS, gapMs = GAP_M
   let wake: (() => void) | null = null;
   let seenAt = -Infinity;
   let isOff = false;
+  let isNewest = true;
   const listeners = new Map<number, (noted: Noted) => void>();
   const isHere = () => wake !== null || Date.now() - seenAt < gapMs;
   const isHereWithin = async (ms: number, signal?: AbortSignal) => {
@@ -35,6 +36,9 @@ export function createEveryday({ bridge, launch, holdMs = HOLD_MS, gapMs = GAP_M
 
   return {
     isHere,
+    /** The extension says which one it is each time it asks. The first ones said nothing. */
+    met(is: boolean) { isNewest = is; },
+    isOld: () => isHere() && !isNewest,
     /** The extension asks for orders. It gets them at once, or an empty list after a while. If it is gone by then, they wait for the next time it asks. */
     async poll(gone?: AbortSignal): Promise<readonly Order[]> {
       wake?.();

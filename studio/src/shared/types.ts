@@ -41,7 +41,7 @@ export type Task = {
   putOffDays: number; due: string | null; isRoutine: boolean; stepDoneAt: number | null;
   addedAt: number; startedAt: number | null; endedAt: number | null;
 };
-export type Health = { cpu: number; memoryGb: number; totalGb: number; cores: number; canRunCommands: boolean; system: "ubuntu" | "mac" };
+export type Health = { cpu: number; memoryGb: number; totalGb: number; cores: number; canRunCommands: boolean; isExtensionOld: boolean; system: "ubuntu" | "mac" };
 export type Order = { id: string; tabId: number; site: string; name: string; args: unknown[] };
 
 export const isOver = ({ status }: Task) => status === "done" || status === "failed" || status === "stopped";

@@ -10,6 +10,8 @@ export const SYSTEM = isMac ? "mac" : "ubuntu";
 
 export const CHROME = isMac ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" : "/usr/bin/google-chrome";
 export const CHROME_FLAGS = isMac ? [] : ["--ozone-platform=x11"];
+/** The same Chrome, but it draws on no screen. A Mac has nothing like it. */
+export const UNSEEN_CHROME_FLAGS = isMac ? [] : ["--ozone-platform=headless"];
 /** Where programs live that the user installed, such as ffmpeg. Homebrew uses the first on newer Macs. */
 export const PROGRAMS = isMac ? "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" : "/usr/local/bin:/usr/bin";
 export const LANGUAGE = isMac ? "en_US.UTF-8" : "C.UTF-8";

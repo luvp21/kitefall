@@ -25,6 +25,8 @@ Turn on "Use my signed-in Chrome" in the side panel, and Chrome asks you once. J
 - After it has seen a page of yours, it opens no unknown link out of sight, as a link could carry something away.
 - Anything final still waits for your yes. Passwords, cards and one-time codes are left to you.
 - If your Chrome can't be reached, the job says so and uses Kitefall's own window.
+- Pages that are only read are opened in a separate Chrome that shows no window. It doesn't know any of your accounts.
+- After an update of Kitefall, Chrome may go on with the older extension. The board says so then, and opening the side panel once updates it.
 
 ## CAPTCHAs are yours
 

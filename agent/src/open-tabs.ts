@@ -6,12 +6,12 @@ const PAUSE_MS = 700;
 const SECRETS = /^(SARVAM|SERPAPI|TELEGRAM|TWILIO|WHATSAPP)_/;
 type Launch = { program: string; args: string[] };
 
-/** Browsers that take many addresses at once. The Chrome family puts them in a new window, in order. */
+/** Browsers that take many addresses at once. They become tabs of the window that was used last, in order. */
 const CHROMES = ["google-chrome", "brave-browser", "microsoft-edge", "chromium"];
 export function launchesFor(urls: readonly string[], browser: string, onMac = isMac): Launch[] {
-  if (onMac) return [{ program: "open", args: ["-na", "Google Chrome", "--args", "--new-window", ...urls] }];
+  if (onMac) return [{ program: "open", args: ["-na", "Google Chrome", "--args", ...urls] }];
   const name = CHROMES.find((known) => browser.startsWith(known));
-  if (name) return [{ program: name, args: ["--new-window", ...urls] }];
+  if (name) return [{ program: name, args: [...urls] }];
   if (browser.startsWith("firefox")) return [{ program: "firefox", args: [...urls] }];
   return urls.map((url) => ({ program: "xdg-open", args: [url] }));
 }

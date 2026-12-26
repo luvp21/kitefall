@@ -18,6 +18,7 @@ import { useMic } from "../shared/useMic";
 import { AddList, ShowOnceCard } from "./ShowOnce";
 import { useHandedTab } from "./useHandedTab";
 import { useMyChrome } from "./useMyChrome";
+import { useNewest } from "./useNewest";
 import { useShowOnce } from "./useShowOnce";
 import { readyWords } from "../../../agent/src/left-to";
 
@@ -66,6 +67,7 @@ export function Panel({ windowId }: { windowId: number }) {
   const { tasks, ring, isOnline } = useAgent({ panel, onOrder: (order) => void carryOut(order).catch((cause: Error) => setNote(cause.message)) });
   const { tab, isHanded, hand } = useHandedTab(windowId);
   const { isAllowed, allow } = useMyChrome();
+  useNewest(isOnline === false || tasks?.every(isOver) === true);
   const [note, setNote] = useState<string | null>(null);
   const act = (path: string, body: unknown) => void post(path, body).catch((cause: Error) => setNote(cause.message));
 
