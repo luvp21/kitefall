@@ -37,6 +37,7 @@ export function createLinks({ said, allowedLocal, lookUpVideo }: Options) {
 
   return {
     trust,
+    isKnown: (url: string) => known.has(plain(url)),
     trustVideos(found: readonly Video[]) { videos = new Map([...videos, ...found.map((video) => [video.id, video] as const)]); },
     /** The pages in order, and the addresses that need the user's yes first. */
     async read(tabs: unknown): Promise<{ list: Listed[]; unsure: string[] }> {

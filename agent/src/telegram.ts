@@ -33,6 +33,7 @@ const message = z.object({
   voice: media.optional(), audio: media.optional(), document: media.optional(), photo: z.array(media).optional(),
 });
 type Message = z.infer<typeof message>;
+type Received = { id: number; item: Message };
 const button = z.object({ text: z.string(), callback_data: z.string().optional() });
 const press = z.object({
   id: z.string(), from: person, data: z.string(),
@@ -42,7 +43,8 @@ const press = z.object({
 const updates = z.array(z.looseObject({ update_id: z.number() }));
 const answered = z.object({ ok: z.boolean(), result: z.unknown().optional(), description: z.string().optional(), parameters: z.object({ retry_after: z.number().optional() }).optional() });
 const sentMessage = z.object({ message_id: z.number() });
-const owned = z.object({ bot: z.string(), owner: z.number() });
+const owned = z.object({ bot: z.string(), owner: z.number(), /** The first message that was not dealt with yet. */ next: z.number().default(0) });
+type Owned = z.infer<typeof owned>;
 
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const escaped = (text: string) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
@@ -60,15 +62,15 @@ export function inPieces(text: string, most = MAX_TEXT): string[] {
   return [text.slice(0, end), ...inPieces(text.slice(line > 0 ? end + 1 : end), most)];
 }
 
-/** Who may give this bot work, from an earlier start. */
-async function readOwner(file: string, bot: string): Promise<number | null> {
+/** Who may give this bot work and how far their messages were read, from an earlier start. */
+async function readOwner(file: string, bot: string): Promise<Owned | null> {
   const text = await readFile(file, "utf8").catch((cause) => { if (cause.code === "ENOENT") return null; throw cause; });
   if (text === null) return null;
   const saved = owned.parse(JSON.parse(text));
-  return saved.bot === bot ? saved.owner : null;
+  return saved.bot === bot ? saved : null;
 }
-async function saveOwner(file: string, bot: string, owner: number) {
-  await writeFile(`${file}.new`, JSON.stringify({ bot, owner }), { mode: 0o600 });
+async function saveOwner(file: string, saved: Owned) {
+  await writeFile(`${file}.new`, JSON.stringify(saved), { mode: 0o600 });
   await rename(`${file}.new`, file);
 }
 
@@ -79,10 +81,10 @@ async function saveOwner(file: string, bot: string, owner: number) {
 export async function openTelegram(token: string, ownerFile: string, { code = randomBytes(8).toString("hex"), now = Date.now } = {}): Promise<Line> {
   if (!/^\d+:[\w-]{30,}$/.test(token)) throw new Error("TELEGRAM_BOT_TOKEN in .env is not a bot token. Copy the whole line that @BotFather gave you.");
   const bot = token.split(":")[0];
-  const startedAt = Math.floor(now() / SECOND);
-  let owner = await readOwner(ownerFile, bot);
+  const saved = await readOwner(ownerFile, bot);
+  let owner = saved?.owner ?? null;
   let isGreeted = false;
-  let next = 0;
+  let next = saved?.next ?? 0;
   let turn: Promise<void> = Promise.resolve();
 
   /** The address holds the token, so the error of a failed request is never passed on. */
@@ -125,14 +127,18 @@ export async function openTelegram(token: string, ownerFile: string, { code = ra
     return document && name ? [{ name, file: document }] : [];
   }
 
-  function toIncoming(album: readonly Message[]): Incoming {
+  /** Telegram forgets a message only at the next question for news, so what is dealt with is written down here. */
+  const settle = async (upTo: number) => { if (owner !== null) await saveOwner(ownerFile, { bot, owner, next: upTo }); };
+
+  function toIncoming(received: readonly Received[]): Incoming {
+    const album = received.map(({ item }) => item);
     const recording = album[0].voice ?? album[0].audio;
     const files = album.flatMap(filesOf);
     const command = /^\/(\w+)/.exec(album[0].text ?? "")?.[1].toLowerCase();
     return {
       // "/status" from the menu is the same as the word.
       text: album.map(({ text, caption }) => text ?? caption ?? "").filter(Boolean).join("\n").trim().replace(/^\/(?=\p{L})/u, ""),
-      sentAt: album[0].date * SECOND, ...(command ? { command } : {}),
+      sentAt: album[0].date * SECOND, settled: () => settle(received.at(-1)!.id + 1), ...(command ? { command } : {}),
       voice: async () => (recording ? { audio: await load(recording, MAX_VOICE_BYTES), type: plainType(recording.mime_type ?? "audio/ogg") } : null),
       files: () => Promise.all(files.map(async ({ name, file }) => ({ name, data: await load(file, MAX_FILE_BYTES) }))),
     };
@@ -140,7 +146,7 @@ export async function openTelegram(token: string, ownerFile: string, { code = ra
 
   async function pair(item: Message) {
     if (item.text?.trim().replace(/^\/start\s+/, "") !== code) return;
-    await saveOwner(ownerFile, bot, item.from.id);
+    await saveOwner(ownerFile, { bot, owner: item.from.id, next: 0 });
     owner = item.from.id;
     console.log("Telegram: this chat is yours now. Nobody else can use the bot.");
     await send("*Kitefall is connected to your laptop.*\nSend a job as text, a voice note, a photo or a file. Results come back here, and nothing final happens without your yes.\n\nSend /menu for everything else.");
@@ -170,9 +176,8 @@ export async function openTelegram(token: string, ownerFile: string, { code = ra
     if (!isGreeted) await greet();
     const news = updates.parse(await call("getUpdates", { offset: next, timeout: LISTENS_S, allowed_updates: ["message", "callback_query"] }));
     next = Math.max(next, ...news.map(({ update_id: id }) => id + 1));
-    let albums: readonly (readonly Message[])[] = [];
+    let albums: readonly (readonly Received[])[] = [];
     let presses: readonly Incoming[] = [];
-    let isLate = false;
     for (const update of news) {
       const { data: pressed } = press.safeParse(update.callback_query);
       if (pressed && owner !== null && pressed.from.id === owner) presses = [...presses, ...takePress(pressed)];
@@ -180,14 +185,12 @@ export async function openTelegram(token: string, ownerFile: string, { code = ra
       if (!item || item.chat.type !== "private") continue;
       if (owner === null) { await pair(item); continue; }
       if (item.from.id !== owner) continue;
-      if (item.date < startedAt) { isLate = true; continue; }
       if (/^\/start\b/.test(item.text ?? "")) continue;
       const last = albums.at(-1);
-      const isSameAlbum = item.media_group_id !== undefined && last?.[0].media_group_id === item.media_group_id;
-      albums = isSameAlbum && last ? [...albums.slice(0, -1), [...last, item]] : [...albums, [item]];
+      const isSameAlbum = item.media_group_id !== undefined && last?.[0].item.media_group_id === item.media_group_id;
+      const received = { id: update.update_id, item };
+      albums = isSameAlbum && last ? [...albums.slice(0, -1), [...last, received]] : [...albums, [received]];
     }
-    // Work that waited for hours may not be wanted any more, so it never starts by itself.
-    if (isLate) await send("Kitefall was off when you wrote. If you still need it, send it again.");
     if (albums.length > 0) tryCall("sendChatAction", { chat_id: owner, action: "typing" });
     return [...presses, ...albums.map(toIncoming)];
   }

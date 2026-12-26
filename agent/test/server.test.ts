@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { request } from "node:http";
 import { after, before, test } from "node:test";
 import { CannotRepeat } from "../src/batch/pattern.ts";
+import { createEveryday } from "../src/everyday.ts";
 import { createBridge, extensionId } from "../src/handed-tab.ts";
 import { createControl } from "../src/server.ts";
 import { createTasks } from "../src/tasks.ts";
@@ -14,7 +15,7 @@ const opened: string[] = [];
 const settled: [string, boolean][] = [];
 const forgotten: string[] = [];
 const page = { url: "https://example.com/", title: "Example", by: "", why: "", seconds: null, doneAt: null };
-const settings = { isVoiceOn: false, checkInAt: "", weekGoal: 0, treat: "" };
+const settings = { isInMyChrome: false, isVoiceOn: false, checkInAt: "", weekGoal: 0, treat: "" };
 const ringing = { language: "English" as const, id: "r1", title: "Mumma ko call", details: "", person: "Mumma", at: 0, mood: "asking" as const, isListening: false, number: null, message: "", round: 0, moment: null, step: null, moves: [], putOffDays: 0 };
 const tasks = createTasks(async (_, report) => { report.step("file", "Writing a.txt"); report.list([page]); return { isDone: true, summary: "ok", details: "", files: ["a.txt"] }; }, () => {});
 const LIST_ID = "7d8f7a0e-6a51-4f0f-9a53-0c1f3f1f2a10";
@@ -25,11 +26,12 @@ const desk = {
   open: async (file: string) => { if (file.includes("empty")) throw new Error("No list with at least two rows was found in there"); return { id: LIST_ID, name: "students", headers: ["Name"], rows: [["Asha"], ["Ravi"]], left: 0, sent: 0 }; },
   learn: async () => { throw new CannotRepeat("Nothing was typed yet."); }, start: () => 1,
 };
+const everyday = createEveryday({ bridge: () => createBridge(() => false), launch: async () => {}, holdMs: 30 });
 const control = await createControl({
   give: async (text, _, files) => { given.push([text, files]); tasks.add([{ title: text, details: text }], { said: text }); return { now: [text], later: [] }; }, attach: async (name, data) => { kept.push([name, data.length]); return `Attached/${name}`; }, later: { list: () => [], remove: () => {} }, page: async () => null,
   settings: { get: () => settings, set: async (update) => ({ ...settings, ...update }) }, ring: { get: () => ringing, answer: async ({ kind }) => { answered.push(kind); return true; }, saveNumber: async (number) => number.length > 9 }, tandem: { get: () => null, start: async () => ({ now: [], later: [] }), again: () => {}, break: () => {}, stop: () => {} }, lift: { get: () => null, start: () => {}, done: () => {}, ask: () => {}, answer: () => {}, stop: () => {} }, mine: { list: () => [], set: async (list) => list, add: async (item) => [item] },
   tell: (task, text) => tasks.tell(task, text), learned: { list: async () => ({ ways: [], knowHow: [] }), settle: async (task, isKept) => { settled.push([task, isKept]); return true; }, forgetWay: async (way) => { forgotten.push(way); }, forgetKnowHow: async (name) => { forgotten.push(name); } },
-  moments: { meet: () => {}, sites: () => [{ id: "plan", site: "youtube.com" }], opened: (plan) => { reachedPlans.push(plan); return true; } }, port: PORT, tasks, bridge: createBridge(() => false), desk, machine: async () => ({ cpu: 1, memoryGb: 1, totalGb: 2, cores: 2, canRunCommands: true, system: "ubuntu" as const }),
+  moments: { meet: () => {}, sites: () => [{ id: "plan", site: "youtube.com" }], opened: (plan) => { reachedPlans.push(plan); return true; } }, port: PORT, tasks, bridge: createBridge(() => false), everyday, desk, machine: async () => ({ cpu: 1, memoryGb: 1, totalGb: 2, cores: 2, canRunCommands: true, system: "ubuntu" as const }),
   shot: async (id) => (id === "known" ? Buffer.from("jpg") : null), showFile: async (file) => { shown.push(file); return true; }, openList: async ({ list }) => { opened.push(...(list ?? []).map(({ url }) => url)); return true; },
 });
 let id = "";
@@ -153,4 +155,15 @@ test("only the extension can have a list typed, and it hears in plain words what
   assert.deepEqual([refused.status, (await refused.text()).includes("Nothing was typed yet.")], [400, true]);
   assert.match(await (await post("/api/list", { file: "Attached/empty.csv" }, ours)).text(), /at least two rows/);
   assert.equal((await post("/api/list", { file: "../secret.csv" }, ours)).status, 400);
+});
+
+test("only the extension can ask for work in the user's Chrome", async () => {
+  assert.equal((await post("/api/everyday", { isOn: true })).status, 400);
+  assert.equal((await post("/api/noted", { tabId: 1, saw: "x" })).status, 400);
+  assert.equal(everyday.isHere(), false);
+  const origin = `chrome-extension://${await extensionId()}`;
+  assert.deepEqual(await (await post("/api/everyday", { isOn: true }, { origin })).json(), []);
+  assert.equal(everyday.isHere(), true);
+  await post("/api/everyday", { isOn: false }, { origin });
+  assert.equal(everyday.isHere(), false);
 });

@@ -1,3 +1,5 @@
+import { listen } from "./everyday.js";
+
 void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
 
 // The panel must open straight away, while Chrome still counts this as the user's own key press.
@@ -54,3 +56,5 @@ chrome.tabs.onRemoved.addListener((tabId) => void chrome.storage.session.remove(
 const readTabs = async () => { for (const { id, url } of await chrome.tabs.query({})) if (id && url) await moveTo(id, url); };
 chrome.runtime.onInstalled.addListener(() => void readTabs());
 chrome.runtime.onStartup.addListener(() => void readTabs());
+
+listen();

@@ -4,7 +4,8 @@ import { z } from "zod";
 import { MAX_FILE, MAX_FILES, attachedPath, readName, withFiles } from "./attached.ts";
 import type { Desk } from "./batch/desk.ts";
 import { CannotRepeat, shownStep } from "./batch/pattern.ts";
-import { type Bridge, type Order, extensionId, handedTab } from "./handed-tab.ts";
+import type { Everyday } from "./everyday.ts";
+import { type Bridge, EVERYDAY, type Order, extensionId, handedTab } from "./handed-tab.ts";
 import { listen } from "./listen.ts";
 import type { Health } from "./machine.ts";
 import { type Details, canKeep, details } from "./details.ts";
@@ -30,6 +31,8 @@ const PAGE_RULES = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-sr
 const audioType = /^audio\/(webm|ogg|mp4|mpeg|wav)/;
 const TITLE_LENGTH = 48;
 const messageBody = z.object({ text: z.string().trim().max(8000), files: z.array(z.string().regex(attachedPath)).max(MAX_FILES).default([]), isSpoken: z.boolean().default(false), minutes: z.number().int().min(1).max(90).nullish(), tab: handedTab.nullish() }).refine(({ text, files }) => text !== "" || files.length > 0);
+const everydayBody = z.object({ isOn: z.boolean() });
+const notedBody = z.object({ tabId: z.number().int(), step: shownStep.optional(), saw: z.string().max(2000).optional() });
 const panelBody = z.object({ panel: z.string().min(1).max(40) });
 const tabReply = z.object({ id: z.string(), value: z.unknown().optional(), problem: z.string().max(500).optional() });
 const listBody = z.object({ file: z.string().regex(attachedPath), name: z.string().trim().max(80).default("") });
@@ -94,18 +97,18 @@ async function readJson<T>(request: IncomingMessage, schema: z.ZodType<T, unknow
 }
 
 /** The names of the jobs found in a message: the ones that started, and the ones kept for later. */
-export type Given = { now: string[]; later: string[]; /** Jobs that were already going on and heard about a change. */ passedOn?: string[]; /** What the user wants from now on. */ noted?: string[]; /** Things Kitefall has no way to notice being opened. */ unseen?: string[]; isLift?: boolean };
+export type Given = { now: string[]; later: string[]; /** Reminders whose time had passed already, so they ring now. */ rang?: string[]; /** Jobs that were already going on and heard about a change. */ passedOn?: string[]; /** What the user wants from now on. */ noted?: string[]; /** Things Kitefall has no way to notice being opened. */ unseen?: string[]; isLift?: boolean };
 export type Pair = { get: () => Tandem | null; start: (text: string, minutes: number, files: readonly string[]) => Promise<Given>; again: () => void; break: () => void; stop: () => void };
 export type Lifter = { get: () => Lift | null; start: (taskId: string) => void; done: () => void; ask: () => void; answer: (text: string) => void; stop: () => void };
 type Bell = { get: () => Ring | null; answer: (heard: Heard) => Promise<boolean>; /** False if that isn't a phone number. */ saveNumber: (number: string) => Promise<boolean> };
 export type Learned = { list: () => Promise<{ ways: readonly Way[]; knowHow: KnowHow[] }>; settle: (taskId: string, isKept: boolean) => Promise<boolean>; forgetWay: (id: string) => Promise<void>; forgetKnowHow: (name: string) => Promise<void> };
 type Options = {
   give: (text: string, isSpoken: boolean, files: readonly string[]) => Promise<Given>; /** Keeps a file from the user, and returns where it is. */ attach: (name: string, data: Buffer) => Promise<string>; later: { list: () => Upcoming[]; remove: (id: string) => void }; page: (id: string, number: number) => Promise<Buffer | null>;
-  moments: Pick<Moments, "sites" | "opened" | "meet">; port: number; tasks: Tasks; bridge: Bridge; desk: Pick<Desk, "open" | "learn" | "start">; machine: () => Promise<Health>; settings: { get: () => Settings; set: (update: Partial<Settings>) => Promise<Settings> }; mine: Details; tell: (id: string, text: string) => boolean; learned: Learned; ring: Bell; lift: Lifter; tandem: Pair; shot: (id: string) => Promise<Buffer | null>; showFile: (file: string) => Promise<boolean>; openList: (task: Task) => Promise<boolean>;
+  moments: Pick<Moments, "sites" | "opened" | "meet">; port: number; tasks: Tasks; bridge: Bridge; everyday: Pick<Everyday, "poll" | "leave" | "tell" | "noted">; desk: Pick<Desk, "open" | "learn" | "start">; machine: () => Promise<Health>; settings: { get: () => Settings; set: (update: Partial<Settings>) => Promise<Settings> }; mine: Details; tell: (id: string, text: string) => boolean; learned: Learned; ring: Bell; lift: Lifter; tandem: Pair; shot: (id: string) => Promise<Buffer | null>; showFile: (file: string) => Promise<boolean>; openList: (task: Task) => Promise<boolean>;
 };
 
 /** The control page. Only this laptop can open it, and only this page and our own extension can give orders. */
-export async function createControl({ give, attach, later, page, moments, port, tasks, bridge, desk, machine, settings, mine, tell: tellTask, learned, ring, lift, tandem, shot, showFile, openList }: Options) {
+export async function createControl({ give, attach, later, page, moments, port, tasks, bridge, everyday, desk, machine, settings, mine, tell: tellTask, learned, ring, lift, tandem, shot, showFile, openList }: Options) {
   const extension = `chrome-extension://${await extensionId()}`;
   const panels = new Map<string, ServerResponse>();
   /** Chrome doesn't say who opens a live connection, so a panel first proves who it is and gets a ticket. */
@@ -148,6 +151,23 @@ export async function createControl({ give, attach, later, page, moments, port, 
     "/api/tab": async (request) => {
       if (request.headers.origin !== extension) throw new BadRequest("Only the extension can answer for a tab");
       return { ok: bridge.reply(await readJson(request, tabReply)) };
+    },
+    // Windows in the user's own Chrome. The extension asks for what to do there, and only while they have switched it on.
+    "/api/everyday": async (request) => {
+      if (request.headers.origin !== extension) throw new BadRequest("Only the extension can work in the user's Chrome");
+      const { isOn } = await readJson(request, everydayBody);
+      moments.meet();
+      if (settings.get().isInMyChrome !== isOn) await settings.set({ isInMyChrome: isOn });
+      if (!isOn) { everyday.leave(); return []; }
+      const gone = new AbortController();
+      const leave = () => gone.abort();
+      request.socket.once("close", leave);
+      return everyday.poll(gone.signal).finally(() => request.socket.off("close", leave));
+    },
+    "/api/noted": async (request) => {
+      if (request.headers.origin !== extension) throw new BadRequest("Only the extension can tell what was typed");
+      everyday.noted(await readJson(request, notedBody));
+      return { ok: true };
     },
     // A list, typed into the handed-over tab the way the user shows. Only the extension can show anything.
     "/api/list": async (request) => {
@@ -296,6 +316,7 @@ export async function createControl({ give, attach, later, page, moments, port, 
     start: () => new Promise<void>((ready, fail) => { server.once("error", fail); server.listen(port, "127.0.0.1", ready); }),
     /** Sends an order to one side panel. False if that panel isn't open. */
     tellPanel: (panel: string, order: Order) => {
+      if (panel === EVERYDAY) return everyday.tell(order);
       const response = panels.get(panel);
       response?.write(`event: order\ndata: ${JSON.stringify(order)}\n\n`);
       return Boolean(response);

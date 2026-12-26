@@ -29,3 +29,8 @@ test("asks straight away when nobody is focused", async () => {
   await ask({ kind: "approve", text: "Delete a.png", canSkip: true });
   assert.equal(asked.length, 2);
 });
+
+test("what settles a question by itself is passed on", async () => {
+  const report = { ask: async (_: Question, settled?: Promise<string>) => (await settled) ?? "never" } as unknown as Reporter;
+  assert.equal(await keepGoing(report, () => false).ask({ kind: "takeover", text: "Pass the check" }, Promise.resolve("yes")), "yes");
+});

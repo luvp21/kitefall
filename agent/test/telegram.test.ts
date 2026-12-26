@@ -71,11 +71,25 @@ test("groups are ignored, even with the owner in them", async () => {
   assert.deepEqual(await (await openTelegram(TOKEN, file)).poll(), []);
 });
 
-test("what was sent while Kitefall was off starts nothing, and the owner is told", async () => {
+test("what was sent while Kitefall was off is kept, with the time it was sent", async () => {
   const file = await paired("old.json");
-  const calls = pretendTelegram([[wrote({ text: "buy it", date: nowInSeconds() - 3600 }), wrote({ text: "now", date: nowInSeconds() - 3000 })]]);
-  assert.deepEqual(await (await openTelegram(TOKEN, file)).poll(), []);
-  assert.equal(calls.filter(({ method, body }) => method === "sendMessage" && /was off/.test(body.text)).length, 1);
+  const old = nowInSeconds() - 3600;
+  const calls = pretendTelegram([[wrote({ text: "pay the bill", date: old }), wrote({ text: "now" })]]);
+  const news = await (await openTelegram(TOKEN, file)).poll();
+  assert.deepEqual(news.map(({ text }) => text), ["pay the bill", "now"]);
+  assert.equal(news[0].sentAt, old * 1000);
+  assert.equal(calls.some(({ method }) => method === "sendMessage"), false);
+});
+
+test("a message that was dealt with never comes again, even if Kitefall stops right after it", async () => {
+  const file = await paired("again.json");
+  const both = [wrote({ text: "one" }), wrote({ text: "two" })];
+  pretendTelegram([both]);
+  const [first] = await (await openTelegram(TOKEN, file)).poll();
+  await first.settled?.();
+  const calls = pretendTelegram([both.slice(1)]);
+  assert.deepEqual((await (await openTelegram(TOKEN, file)).poll()).map(({ text }) => text), ["two"]);
+  assert.equal(calls.find(({ method }) => method === "getUpdates")?.body.offset, both[1].update_id);
 });
 
 test("voice notes, photos and documents are fetched, and an album is one message", async () => {

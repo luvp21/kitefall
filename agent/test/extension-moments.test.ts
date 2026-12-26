@@ -6,12 +6,13 @@ type Tab = { id: number; url: string; active: boolean };
 function fakeChrome(tabs: Tab[]) {
   const on: Record<string, (...given: never[]) => unknown> = {};
   const kept: Record<string, unknown> = {};
-  const event = (name: string) => ({ addListener: (run: (...given: never[]) => unknown) => { on[name] = run; } });
+  const event = (name: string) => ({ addListener: (run: (...given: never[]) => unknown) => { on[name] ??= run; } });
   const chrome = {
     sidePanel: { setPanelBehavior: async () => {}, open: async () => {} }, commands: { onCommand: event("command") },
     storage: { session: { get: async (key: string) => (key in kept ? { [key]: kept[key] } : {}), set: async (more: object) => { Object.assign(kept, more); }, remove: async (key: string) => { delete kept[key]; } } },
-    tabs: { query: async () => tabs, get: async (id: number) => tabs.find((tab) => tab.id === id), onUpdated: event("updated"), onActivated: event("activated"), onRemoved: event("removed") },
-    runtime: { onInstalled: event("installed"), onStartup: event("startup") },
+    tabs: { query: async () => tabs, get: async (id: number) => tabs.find((tab) => tab.id === id), onUpdated: event("updated"), onActivated: event("activated"), onRemoved: event("removed"), onCreated: event("created") },
+    runtime: { onInstalled: event("installed"), onStartup: event("startup"), onMessage: event("message") },
+    permissions: { contains: async () => false, onAdded: event("allowed"), onRemoved: event("forbidden") }, alarms: { create: async () => {}, onAlarm: event("alarm") },
   };
   const go = (id: number, url: string) => (on.updated as (...given: unknown[]) => Promise<void>)(id, { url }, { active: tabs.find((tab) => tab.id === id)?.active });
   return { chrome, kept, go, show: (id: number) => (on.activated as (...given: unknown[]) => Promise<void>)({ tabId: id }), install: () => (on.installed as () => void)() };

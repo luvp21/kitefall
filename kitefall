@@ -1,14 +1,41 @@
 #!/usr/bin/env bash
-# Starts Kitefall and opens its board. "kitefall update" gets the newest version.
+# Starts Kitefall and opens its board. "kitefall update" gets the newest version. "kitefall login on" starts it by itself from now on.
 set -euo pipefail
 
 self="${BASH_SOURCE[0]}"
 [ ! -L "$self" ] || self="$(readlink "$self")"
 here="$(cd "$(dirname "$self")" && pwd)"
+use="Use: kitefall, kitefall update, or kitefall login on (or off)"
+# What the desktop runs after the user logs in. It has no PATH of its own, so it gets the one that finds Node now.
+at_login() {
+  local linux="${XDG_CONFIG_HOME:-$HOME/.config}/autostart/kitefall.desktop" mac="$HOME/Library/LaunchAgents/app.kitefall.start.plist" file
+  if [ "$(uname -s)" = Darwin ]; then file="$mac"; else file="$linux"; fi
+  case "${1:-}" in
+    off) rm -f "$file"; echo "Kitefall won't start by itself any more."; return ;;
+    on) ;;
+    *) echo "$use" >&2; exit 2 ;;
+  esac
+  local node_folder; node_folder="$(dirname "$(command -v node || echo "$HOME/.kitefall/node/bin/node")")"
+  case "$here$node_folder" in *[\"\\\`\$%\<\>\&]*) echo "Kitefall can't start by itself from a folder with special signs in its name." >&2; exit 1 ;; esac
+  mkdir -p "$(dirname "$file")"
+  if [ "$file" = "$linux" ]; then
+    printf '%s\n' "[Desktop Entry]" "Type=Application" "Name=Kitefall" "Comment=Does what was sent while the laptop was off" \
+      "Exec=env \"PATH=$node_folder:/usr/local/bin:/usr/bin:/bin\" \"$here/kitefall\" quietly" "Terminal=false" "X-GNOME-Autostart-Delay=5" >"$file"
+  else
+    printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">' \
+      '<plist version="1.0"><dict><key>Label</key><string>app.kitefall.start</string><key>RunAtLoad</key><true/>' \
+      "<key>EnvironmentVariables</key><dict><key>PATH</key><string>$node_folder:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin</string></dict>" \
+      "<key>ProgramArguments</key><array><string>$here/kitefall</string><string>quietly</string></array></dict></plist>" >"$file"
+  fi
+  echo "From your next login, Kitefall starts by itself. To stop that: kitefall login off"
+}
+is_quiet=no
 case "${1:-start}" in
   start) ;;
+  quietly) is_quiet=yes ;;
+  login) at_login "${2:-}"; exit 0 ;;
   update) git -C "$here" pull --ff-only; exec "$here/install.sh" ;;
-  *) echo "Use: kitefall, or kitefall update" >&2; exit 2 ;;
+  *) echo "$use" >&2; exit 2 ;;
 esac
 
 [ -f "$here/.env" ] && [ -d "$here/agent/ui" ] || { echo "Kitefall isn't set up yet. Run $here/install.sh" >&2; exit 1; }
@@ -19,7 +46,12 @@ board="http://127.0.0.1:$(node --env-file="$here/.env" -p 'process.env.KITEFALL_
 answers() { node -e 'fetch(process.argv[1]).then((r) => r.text()).then((page) => process.exit(page.includes("Kitefall") ? 0 : 1), () => process.exit(1))' "$board"; }
 show() { if [ "$(uname -s)" = Darwin ]; then open "$board"; else xdg-open "$board" >/dev/null 2>&1; fi || echo "Open $board"; }
 
-if answers; then echo "Kitefall is running already."; show; exit 0; fi
+if answers; then echo "Kitefall is running already."; [ "$is_quiet" = yes ] || show; exit 0; fi
+if [ "$is_quiet" = yes ]; then
+  mkdir -p "$HOME/.kitefall"
+  cd "$here/agent"
+  exec node --env-file=../.env src/main.ts >"$HOME/.kitefall/started.log" 2>&1
+fi
 main=$$
 (for _ in $(seq 60); do sleep 0.5; kill -0 "$main" 2>/dev/null || exit 0; if answers; then show; exit 0; fi; done) &
 cd "$here/agent"

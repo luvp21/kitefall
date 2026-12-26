@@ -50,7 +50,7 @@ const ALL = ["bubblewrap", "curl", "ca-certificates", "xz-utils", "alsa-utils", 
 
 test("a new Ubuntu gets everything, in the right order, and the key stays private", async () => {
   const { app, home, install, did } = await newLaptop();
-  const { status, stdout, stderr } = install("y\ny\nsk_test-123\n");
+  const { status, stdout, stderr } = install("y\ny\nsk_test-123\ny\n");
   assert.equal(status, 0, stderr);
   const done = await did();
   assert.equal(done[1], `sudo apt-get install -y ${ALL.join(" ")}`);
@@ -63,6 +63,7 @@ test("a new Ubuntu gets everything, in the right order, and the key stays privat
   assert.equal((await stat(join(app, ".env"))).mode & 0o777, 0o600);
   assert.doesNotMatch(stdout + stderr + await readFile(join(home, ".kitefall/install.log"), "utf8"), /sk_test/);
   assert.equal(await readlink(join(home, ".local/bin/kitefall")), join(app, "kitefall"));
+  assert.match(await readFile(join(home, ".config/autostart/kitefall.desktop"), "utf8"), /^Exec=env "PATH=.*" ".*my app\/kitefall" quietly$/m);
 });
 
 test("saying no changes nothing", async () => {
@@ -74,13 +75,14 @@ test("saying no changes nothing", async () => {
 });
 
 test("a second run leaves the system and the key alone", async () => {
-  const { app, install, did } = await newLaptop({ packages: ALL, programs: ["google-chrome"] });
-  install("y\ny\nfirst\n");
+  const { app, home, install, did } = await newLaptop({ packages: ALL, programs: ["google-chrome"] });
+  install("y\ny\nfirst\nn\n");
   const before = (await did()).length;
-  const { status, stdout } = install("y\ny\n");
+  const { status, stdout } = install("y\ny\nn\n");
   assert.equal(status, 0);
   assert.deepEqual((await did()).slice(before).filter((line) => !line.startsWith("npm") && line !== "tools"), []);
   assert.doesNotMatch(stdout, /Paste it here/);
+  await assert.rejects(stat(join(home, ".config/autostart/kitefall.desktop")), "it was turned down");
   assert.match(await readFile(join(app, ".env"), "utf8"), /^SARVAM_API_KEY=first$/m);
 });
 
@@ -103,12 +105,13 @@ test("the document tools can be left out, and the key can wait", async () => {
 });
 
 test("a Mac uses Homebrew and never asks for a password", async () => {
-  const { install, did } = await newLaptop({ system: "Darwin", programs: ["brew"] });
+  const { home, install, did } = await newLaptop({ system: "Darwin", programs: ["brew"] });
   const { status, stderr } = install("", "--yes");
   assert.equal(status, 0, stderr);
   const done = await did();
   assert.equal(done[0], "brew install ffmpeg uv poppler");
   assert.ok(!done.some((line) => line.startsWith("sudo")));
+  assert.match(await readFile(join(home, "Library/LaunchAgents/app.kitefall.start.plist"), "utf8"), /<string>quietly<\/string>/);
   const { status: withoutBrew, stderr: said } = (await newLaptop({ system: "Darwin" })).install("", "--yes");
   assert.equal(withoutBrew, 1);
   assert.match(said, /needs Homebrew first/);

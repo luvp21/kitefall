@@ -15,7 +15,13 @@ export const handedTab = z.object({
   panel: z.string().min(1).max(40), tabId: z.number().int(), site: z.string().max(300).regex(/^https?:\/\/[^/]+$/),
 });
 export type HandedTab = z.infer<typeof handedTab>;
-export type Order = { id: string; tabId: number; site: string; name: string; args: unknown[] };
+/** The name under which orders reach the user's own Chrome, next to the side panels. */
+export const EVERYDAY = "everyday";
+/** `site` is null in a window Kitefall opened in the user's Chrome, as that one was not handed over for one website. */
+export type Order = { id: string; tabId: number; site: string | null; name: string; args: unknown[] };
+type Place = Omit<HandedTab, "site"> & { site: string | null };
+export type Send = (name: string, ...args: unknown[]) => Promise<unknown>;
+const robotCheck = z.enum(["page", "box", "letters"]).nullable();
 type Reply = { id: string; value?: unknown; problem?: string };
 
 const elementFacts = z.object({ tag: z.string(), type: z.string(), label: z.string(), form: z.object({ isSearch: z.boolean(), fields: z.number(), empty: z.array(z.string()).optional(), written: z.number().optional() }).nullable() }).nullable();
@@ -41,11 +47,34 @@ export async function extensionId(): Promise<string> {
   return [...digest].map((digit) => String.fromCharCode(97 + Number.parseInt(digit, 16))).join("");
 }
 
+/** What an agent can do on a page through the extension. */
+export const surfaceBy = (send: Send): Omit<Surface, "open" | "release"> => ({
+  read: async () => z.string().parse(await send("read")),
+  robotCheck: async () => robotCheck.parse(await send("robot")),
+  facts: async (number) => someFacts(elementFacts.parse(await send("facts", number))),
+  fill: async (number, text) => noProblem(problem.parse(await send("fill", number, text))),
+  choose: async (number, option) => noProblem(problem.parse(await send("choose", number, option))),
+  press: async (action, number, isAllowed) => {
+    const { wasSent, failed } = z.object({ wasSent: z.boolean(), failed: problem }).parse(await send("press", number, action, isAllowed));
+    noProblem(failed);
+    return wasSent;
+  },
+  scroll: async () => { await send("scroll"); },
+  handOver: async (isUsing) => { if (isUsing) await send("show"); },
+});
+/** The same page, for typing a list into it the way it was shown. */
+export const rowPageBy = (send: Send): Omit<RowPage, "open" | "clear"> => ({
+  find: async (target) => foundPlace.parse(await send("find", target)),
+  put: async (action, value, isQuick) => problem.parse(await send("put", action, value, isQuick)) ?? null,
+  tap: async (action, isQuick) => problem.parse(await send("tap", action, isQuick)) ?? null,
+  state: async () => pageState.parse(await send("state")),
+});
+
 /** Lets a task work on a handed-over tab by sending orders to the side panel and waiting for its replies. */
 export function createBridge(tellPanel: (panel: string, order: Order) => boolean, { panelWaitMs = PANEL_WAIT_MS, replyTimeoutMs = REPLY_TIMEOUT_MS } = {}) {
   const waiting = new Map<string, (reply: Reply) => void>();
 
-  async function deliver({ panel, tabId, site }: HandedTab, waitMs: number, signal: AbortSignal | undefined, name: string, args: unknown[]): Promise<unknown> {
+  async function deliver({ panel, tabId, site }: Place, waitMs: number, signal: AbortSignal | undefined, name: string, args: unknown[]): Promise<unknown> {
     signal?.throwIfAborted();
     const id = crypto.randomUUID();
     const reply = new Promise<Reply>((resolve) => { waiting.set(id, resolve); });
@@ -54,7 +83,7 @@ export function createBridge(tellPanel: (panel: string, order: Order) => boolean
     const giveUp = Date.now() + waitMs;
     try {
       while (!tellPanel(panel, { id, tabId, site, name, args })) {
-        if (Date.now() >= giveUp) throw new Error("The side panel is closed, so the tab can't be reached");
+        if (Date.now() >= giveUp) throw new Error(panel === EVERYDAY ? "The user's Chrome can't be reached now" : "The side panel is closed, so the tab can't be reached");
         await wait(PANEL_CHECK_MS, undefined, { signal });
       }
       const { value, problem: failed } = await Promise.race([reply, wait(replyTimeoutMs, { id, problem: "The tab did not answer" } as Reply, { signal: timer })]);
@@ -66,8 +95,8 @@ export function createBridge(tellPanel: (panel: string, order: Order) => boolean
     }
   }
 
-  const sender = (tab: HandedTab, signal?: AbortSignal) => (name: string, ...args: unknown[]) => deliver(tab, panelWaitMs, signal, name, args);
-  const openIn = (tab: HandedTab, send: ReturnType<typeof sender>) => async (url: string) => {
+  const sender = (tab: Place, signal?: AbortSignal): Send => (name, ...args) => deliver(tab, panelWaitMs, signal, name, args);
+  const openIn = (tab: HandedTab, send: Send) => async (url: string) => {
     if (new URL(url).origin !== tab.site) throw new Error(`Only ${tab.site} was handed over`);
     await send("open", url);
   };
@@ -78,36 +107,17 @@ export function createBridge(tellPanel: (panel: string, order: Order) => boolean
       resolve?.(answer);
       return Boolean(resolve);
     },
+    /** Orders for a tab, for whoever builds something of their own on it. */
+    sender,
     /** Once the signal says stop, no further order reaches the tab. */
     controlTab(tab: HandedTab, signal?: AbortSignal): Surface {
       const send = sender(tab, signal);
-      return {
-        read: async () => z.string().parse(await send("read")),
-        facts: async (number) => someFacts(elementFacts.parse(await send("facts", number))),
-        fill: async (number, text) => noProblem(problem.parse(await send("fill", number, text))),
-        choose: async (number, option) => noProblem(problem.parse(await send("choose", number, option))),
-        press: async (action, number, isAllowed) => {
-          const { wasSent, failed } = z.object({ wasSent: z.boolean(), failed: problem }).parse(await send("press", number, action, isAllowed));
-          noProblem(failed);
-          return wasSent;
-        },
-        open: openIn(tab, send),
-        scroll: async () => { await send("scroll"); },
-        handOver: async (isUsing) => { if (isUsing) await send("show"); },
-        release: async () => { await deliver(tab, 0, undefined, "clear", []); },
-      };
+      return { ...surfaceBy(send), open: openIn(tab, send), release: async () => { await deliver(tab, 0, undefined, "clear", []); } };
     },
     /** The same tab, for typing a list into it the way the user showed. */
     typeInTab(tab: HandedTab, signal?: AbortSignal): RowPage {
       const send = sender(tab, signal);
-      return {
-        find: async (target) => foundPlace.parse(await send("find", target)),
-        put: async (action, value, isQuick) => problem.parse(await send("put", action, value, isQuick)) ?? null,
-        tap: async (action, isQuick) => problem.parse(await send("tap", action, isQuick)) ?? null,
-        state: async () => pageState.parse(await send("state")),
-        open: openIn(tab, send),
-        clear: async () => { await deliver(tab, 0, undefined, "clear", []); },
-      };
+      return { ...rowPageBy(send), open: openIn(tab, send), clear: async () => { await deliver(tab, 0, undefined, "clear", []); } };
     },
   };
 }

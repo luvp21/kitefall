@@ -1,7 +1,7 @@
-// Carries out the agent's orders in the one tab the user handed over.
+// Carries out the agent's orders in a tab the user handed over, or in a window Kitefall opened in their Chrome.
 import { PRIVATE_WORDS } from "./private.js";
 import { findIn, stateIn, stopWatchingIn, watchIn } from "./watch.js";
-import { chooseIn, clearCursorIn, factsIn, fillIn, holdFormsIn, pointIn, pressIn, readPageIn, scrollIn, wasHeldIn } from "./inpage.js";
+import { chooseIn, clearCursorIn, factsIn, fillIn, holdFormsIn, pointIn, pressIn, readPageIn, robotCheckIn, scrollIn, wasHeldIn } from "./inpage.js";
 
 const SETTLE_MS = 700;
 const TAP_MS = 150;
@@ -15,17 +15,20 @@ async function loaded(tabId) {
   while ((await chrome.tabs.get(tabId)).status !== "complete" && Date.now() < giveUp) await wait(150);
 }
 
+/** `site` is the only website of a handed-over tab. It is null in a window Kitefall opened itself, which may go anywhere. */
 export async function obey({ tabId, site, name, args }) {
   await loaded(tabId);
   const { url = "", windowId } = await chrome.tabs.get(tabId);
-  const isOnSite = URL.canParse(url) && new URL(url).origin === site;
-  if (!isOnSite) throw new Error(`The tab is no longer on ${site}, the only site that was handed over`);
+  const isWebsite = URL.canParse(url) && /^https?:$/.test(new URL(url).protocol);
+  if (site !== null && !(isWebsite && new URL(url).origin === site)) throw new Error(`The tab is no longer on ${site}, the only site that was handed over`);
+  if (site === null && !isWebsite && name !== "open" && name !== "show") throw new Error("No website is open yet");
 
   const inPage = async (func, given = [], world = "ISOLATED") => (await chrome.scripting.executeScript({ target: { tabId }, func, args: given, world }))[0].result;
   const onElement = async (func, [number, ...rest]) => (await inPage(pointIn, [number])) ?? inPage(func, [number, ...rest]);
 
   const orders = {
     read: () => inPage(readPageIn),
+    robot: () => inPage(robotCheckIn),
     async facts(number) {
       const facts = await inPage(factsIn, [number]);
       checked.set(`${tabId}:${number}`, facts?.label ?? "");
@@ -66,7 +69,7 @@ export async function obey({ tabId, site, name, args }) {
     scroll: () => inPage(scrollIn),
     clear: () => inPage(clearCursorIn),
     async open(address) {
-      if (new URL(address).origin !== site) throw new Error("That is another website");
+      if (site !== null && new URL(address).origin !== site) throw new Error("That is another website");
       await chrome.tabs.update(tabId, { url: address });
       await wait(SETTLE_MS);
       await loaded(tabId);

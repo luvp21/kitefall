@@ -2,7 +2,8 @@ import { spawn } from "node:child_process";
 import { mkdir, readFile, readdir, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, sep } from "node:path";
-import { type Chrome, type Window, openChrome } from "./browser.ts";
+import { type Chrome, openChrome, tile } from "./browser.ts";
+import { createCaller } from "./call-user.ts";
 import { createCheckIn, needsUser, openSteps } from "./checkin.ts";
 import { createDesk } from "./batch/desk.ts";
 import { openDetails } from "./details.ts";
@@ -11,6 +12,7 @@ import { createLearning } from "./learning.ts";
 import { isOnlyWays, openWays } from "./ways.ts";
 import { openTelegram } from "./telegram.ts";
 import { openWhatsApp } from "./whatsapp.ts";
+import { createEveryday } from "./everyday.ts";
 import { createBridge } from "./handed-tab.ts";
 import { keepGoing } from "./focus.ts";
 import { openHistory } from "./history.ts";
@@ -33,7 +35,7 @@ import { openPlugins } from "./plugins.ts";
 import { popUp } from "./popup.ts";
 import { type Ring, SNOOZE_MINUTES, createRinger } from "./ring.ts";
 import { type Heard, KINDS, findNumber, numberLabel, readNumber, spokenQuestion, understand, writeMessage, writtenQuestion } from "./ring-words.ts";
-import { openRoutines, readGivenWhen } from "./routines.ts";
+import { openRoutines } from "./routines.ts";
 import { openSettings } from "./settings.ts";
 import { CHROME, OPEN_FOLDER, SYSTEM, isMac } from "./system.ts";
 import { type Kite, cutLine, kitesOf, reachedGoal, watchCuts } from "./sky.ts";
@@ -43,9 +45,10 @@ import { loadSkills } from "./skills.ts";
 import { type Earlier, splitTasks } from "./split.ts";
 import { type Source, type Task, createTasks, isOver } from "./tasks.ts";
 import { createTandem } from "./tandem.ts";
-import { openTabs, withoutKeys } from "./open-tabs.ts";
+import { openInChrome, openTabs, withoutKeys } from "./open-tabs.ts";
 import { composeLine, composeReminder, createSpeaker, forSpeaking, speak } from "./voice.ts";
-import { doTask } from "./worker.ts";
+import { hasWaited, noteWait, timeFor } from "./waited.ts";
+import { type Reporter, doTask } from "./worker.ts";
 
 /** What a Telegram bot may send. */
 const MAX_SENT_BYTES = 50_000_000;
@@ -85,18 +88,26 @@ const speaker = createSpeaker();
 const phoneLine = env.TELEGRAM_BOT_TOKEN ? await openTelegram(env.TELEGRAM_BOT_TOKEN.trim(), join(home, "telegram.json")) : await openWhatsApp(env);
 const plugins = await openPlugins(join(home, "plugins.json"));
 const canRunCommands = await canSandbox(folder);
-const windows = new Map<string, Window>();
+const windows = new Map<string, () => Promise<Buffer | null>>();
 const shots = new Map<string, Buffer>();
 const bridge = createBridge((panel, order) => control.tellPanel(panel, order));
+const everyday = createEveryday({ bridge: () => bridge, launch: () => openInChrome(`http://127.0.0.1:${port}/`) });
 
 /** Tabs opened by Kitefall are not a moment the user waits for. */
 const openOurTabs = (urls: readonly string[]) => { moments.openingTabs(); return openTabs(urls); };
 /** The numbered list comes first, and the pages follow it in the same order. One page needs no list. */
 const openInOrder = (id: string, urls: readonly string[]) => openOurTabs(urls.length > 1 ? [`http://127.0.0.1:${port}/list?id=${id}`, ...urls] : urls);
 
-async function openWindowFor({ id, slot }: Task) {
+/** In the Chrome the user is signed in to, if they allowed that, and otherwise in Kitefall's own. */
+async function openWindowFor({ id, slot }: Task, report: Reporter, signal: AbortSignal) {
+  if (settings.get().isInMyChrome && await everyday.reach(signal)) {
+    const { surface, picture } = await everyday.openWindow(tile(slot ?? 0, { width, height }), signal);
+    windows.set(id, picture);
+    return surface;
+  }
+  if (settings.get().isInMyChrome) report.step("web", "Your own Chrome didn’t answer, so this happens in Kitefall’s");
   const window = await (await getChrome()).openWindow(slot ?? 0);
-  windows.set(id, window);
+  windows.set(id, () => window.page.screenshot({ type: "jpeg", quality: 70, timeout: 3000 }));
   window.page.on("close", () => windows.delete(id));
   return window.surface;
 }
@@ -116,11 +127,12 @@ const tasks = createTasks(
     readPages: async (urls) => (await getChrome()).readPages(urls), savePages: (pages) => history.savePages(task.id, pages),
     openTabs: async (urls) => { if (tandem.isHolding()) return false; await openInOrder(task.id, urls); return true; },
     places: { home: homedir(), store: join(home, "tidied") }, keepFile: saveNew, rowsBefore: task.rows,
-    openSurface: async () => (task.tab ? bridge.controlTab(task.tab, signal) : openWindowFor(task)),
+    openSurface: async () => (task.tab ? bridge.controlTab(task.tab, signal) : openWindowFor(task, report, signal)),
   })).finally(() => keepLastPicture(task.id)),
-  (list) => { history.save(list); control.showTasks(list); phone?.review(list); tellIfSettled(list); tellIfCut(list); keepLastDates(list); if (isTickedElsewhere(list)) lift.stop(); },
+  (list) => { history.save(list); control.showTasks(list); phone?.review(list); callUser(list); tellIfSettled(list); tellIfCut(list); keepLastDates(list); if (isTickedElsewhere(list)) lift.stop(); },
   history.past,
 );
+const callUser = createCaller({ popUp, answer: tasks.answer });
 /** Gives a file of ours a free name in the work folder. */
 async function saveNew(path: string, content: string): Promise<string | null> {
   const stem = path.replace(/\.\w+$/, "");
@@ -142,18 +154,18 @@ const moments = watchMoments({ list: routines.list, idleMs, onMoment: ({ id }) =
 const clockWords = new Intl.DateTimeFormat("en-IN", { weekday: "short", hour: "numeric", minute: "2-digit" });
 
 /** Starts what can start now, and keeps the rest for its time. Returns the name of each job. */
-async function give(text: string, isSpoken: boolean, from: Source, files: readonly string[] = []): Promise<Given> {
-  const stuck = (from === "laptop" || phone?.hasPages) && files.length === 0 ? readStuck(text) : null;
+async function give(text: string, isSpoken: boolean, from: Source, files: readonly string[] = [], sentAt = Date.now()): Promise<Given> {
+  const stuck = !hasWaited({ sentAt }) && (from === "laptop" || phone?.hasPages) && files.length === 0 ? readStuck(text) : null;
   if (stuck) { startLift(null, stuck.goal, languageOf(text), from); return { now: [], later: [], isLift: true }; }
   const wordless = onlyFiles(text, files);
   if (wordless) { tasks.add([wordless], { said: text, from, isSpoken, language: languageNow() }); return { now: [wordless.title], later: [] }; }
-  const { now, later, unseen, passedOn, noted, heard, language } = await sortOut(text, from, files);
+  const { now, later, rang, unseen, passedOn, noted, heard, language } = await sortOut(text, from, files, sentAt);
   if (now.length > 0) {
     const ids = tasks.add(now, { said: text, from, isSpoken, language });
     // Only "make it shorter" corrects something. A wish in new work is just part of that work.
     learning.offer(heard, ids[now.findIndex(({ after }) => after.length > 0)]);
   }
-  return { now: now.map(({ title }) => title), later, unseen, passedOn, noted };
+  return { now: now.map(({ title }) => title), later, rang, unseen, passedOn, noted };
 }
 
 /** Something said straight to one job. */
@@ -167,10 +179,10 @@ function tellTask(id: string, text: string): boolean {
 const recentJobs = () => tasks.list().filter((task) => !isOver(task) || (task.status === "done" && task.startedAt !== null && Date.now() - (task.endedAt ?? 0) < REMEMBERED_MS)).slice(-MAX_RECENT);
 
 /** Finds the jobs in a message, and keeps the ones for another time. What changes a job that is going on is passed on to it. */
-async function sortOut(text: string, from: Source, files: readonly string[] = []) {
+async function sortOut(text: string, from: Source, files: readonly string[] = [], sentAt = Date.now()) {
   const recent = recentJobs();
   const [{ language, jobs }, heard] = await Promise.all([
-    splitTasks(text, recent.map((task): Earlier => ({ title: task.title, isGoingOn: !isOver(task), summary: task.result?.summary ?? "" }))), learning.hear(text, recent.map(({ title }) => title)),
+    splitTasks(text, recent.map((task): Earlier => ({ title: task.title, isGoingOn: !isOver(task), summary: task.result?.summary ?? "" })), sentAt), learning.hear(text, recent.map(({ title }) => title)),
   ]);
   const noted = await learning.keepStanding(heard);
   // "From now on keep it to one page" still changes what is going on, but it is no new job.
@@ -179,19 +191,21 @@ async function sortOut(text: string, from: Source, files: readonly string[] = []
   learning.offer(heard, told[0]?.id);
   const passedOn = told.map(({ title }) => title);
   const fresh = found.filter(({ about, isChange }) => about === null || !isChange || isOver(tasks.list().find(({ id }) => id === recent[about].id) ?? recent[about]));
-  const { own, handed } = keepOwn(text, fresh.map(({ about, ...job }) => ({ ...job, after: about === null ? [] : [recent[about].id] })));
-  const waits = (job: (typeof handed)[number]) => Boolean(readGivenWhen(job) ?? readMoment(job.opens, job.site));
+  const { own, handed } = keepOwn(text, fresh.map(({ about, ...job }) => ({ ...job, details: noteWait(job, sentAt), after: about === null ? [] : [recent[about].id] })));
+  const waits = (job: (typeof handed)[number]) => Boolean(timeFor(job, sentAt) ?? readMoment(job.opens, job.site));
   const now = handed.filter((job) => !waits(job));
-  const timed = handed.filter(waits).map((job) => { const time = readGivenWhen(job); return { ...job, time, moment: time ? null : readMoment(job.opens, job.site) }; });
+  const timed = handed.filter(waits).map((job) => { const time = timeFor(job, sentAt); return { ...job, time, moment: time ? null : readMoment(job.opens, job.site) }; });
   for (const { title, details, time, reminder, putOffDays } of timed) if (time) routines.add({ title, details, putOffDays, said: text, from, reminder, language, ...time });
-  const later = timed.flatMap(({ title, details, time, moment, reminder, isEachTime, putOffDays }) => {
+  const isLate = ({ time }: (typeof timed)[number]) => Boolean(time?.isOnce && Date.parse(time.when) <= Date.now());
+  const rang = timed.filter(isLate).map(({ title }) => title);
+  const later = timed.filter((job) => !isLate(job)).flatMap(({ title, details, time, moment, reminder, isEachTime, putOffDays }) => {
     if (moment && moment !== "unseen") return [keepForMoment({ title, details, putOffDays, moment, reminder, isOnce: !isEachTime, said: text, from, language, when: "" })];
     if (!time) return [];
     const next = routines.list().find((item) => item.title === title && item.when === time.when)?.next;
     return [`${title} (${next ? clockWords.format(next) : "later"}${time.isOnce ? "" : ", repeats"})`];
   });
   const unseen = timed.flatMap(({ opens, moment }) => (moment === "unseen" ? [opens.trim()] : []));
-  return { own, now, later, unseen, passedOn, noted, heard, language };
+  return { own, now, later, rang, unseen, passedOn, noted, heard, language };
 }
 
 /** Keeps something until its moment comes, and works out the first small steps right away. Returns how it is told to the user. */
@@ -208,7 +222,7 @@ const lastPicture = async (id: string) => shots.get(id) ?? history.picture(id);
 const freshPicture = async (id: string) => { if (windows.has(id)) await takeShot(id); return lastPicture(id); };
 const phone = phoneLine && createPhone({
   isHolding: () => tandem.isHolding(), isHoldingAll: () => tandemFrom === "phone" && tandem.isHolding(), office: () => office, line: phoneLine, tasks: () => tasks, past: history.past, shot: freshPicture, listen,
-  give: (text, isSpoken, files) => give(text, isSpoken, "phone", files), attach: (name, data) => keepAttached(folder, name, data),
+  give: (text, isSpoken, files, sentAt) => give(text, isSpoken, "phone", files, sentAt), attach: (name, data) => keepAttached(folder, name, data),
   openFile: readMade, answerRing: answerFromPhone,
 });
 
@@ -436,14 +450,14 @@ const office: Office = {
 };
 const control = await createControl({
   give: (text, isSpoken, files) => give(text, isSpoken, "laptop", files), attach: (name, data) => keepAttached(folder, name, data), later, page: history.page,
-  moments, port, tasks, bridge, desk, machine: health, mine: details, tell: tellTask, learned,
+  moments, port, tasks, bridge, everyday, desk, machine: health, mine: details, tell: tellTask, learned,
   ring: { get: ringer.get, answer: (heard) => answerRing(heard, false), saveNumber },
   tandem: { get: tandem.get, start: startTandem, again: goAgain, break: tandem.takeBreak, stop: tandem.stop },
   lift: { ...liftOrders, start: startLift }, settings: allSettings, shot: lastPicture, showFile, openList: openAll,
 });
 
 async function takeShot(id: string) {
-  const picture = await windows.get(id)?.page.screenshot({ type: "jpeg", quality: 70, timeout: 3000 }).catch(() => null);
+  const picture = await windows.get(id)?.().catch(() => null);
   if (picture) shots.set(id, picture);
 }
 
@@ -453,6 +467,8 @@ async function keepLastPicture(id: string) {
   const picture = shots.get(id);
   if (picture) await history.savePicture(id, picture).catch((cause) => console.error("The last picture could not be saved:", cause));
   shots.delete(id);
+  // From here on that window is the user's again.
+  windows.delete(id);
 }
 
 /** Opens a folder, or a page in the user's own browser. */

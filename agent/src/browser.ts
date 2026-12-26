@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { type BrowserContext, type Page, chromium } from "playwright-core";
-import { chooseIn, clearCursorIn, factsIn, pointIn, readPageIn, scrollIn } from "../extension/inpage.js";
+import { chooseIn, clearCursorIn, factsIn, pointIn, readPageIn, robotCheckIn, scrollIn } from "../extension/inpage.js";
 import { listWindow } from "./batch/own-window.ts";
 import { isPublicUrl } from "./gate.ts";
 import { inTime } from "./in-time.ts";
@@ -48,7 +48,7 @@ async function newHiddenTab(context: BrowserContext): Promise<Page> {
   return opened;
 }
 
-const SLOW_ONES = ["read", "facts", "fill", "choose", "press", "open", "scroll", "release"] as const;
+const SLOW_ONES = ["read", "robotCheck", "facts", "fill", "choose", "press", "open", "scroll", "release"] as const;
 function withLimit(surface: Surface, ms: number): Surface {
   const limited = SLOW_ONES.map((name) => [name, (...given: unknown[]) => inTime((surface[name] as (...all: unknown[]) => Promise<unknown>)(...given), ms)]);
   return { ...surface, ...Object.fromEntries(limited) };
@@ -85,6 +85,7 @@ function controlPage(page: Page, guard: Guard): Surface {
       await page.waitForLoadState("domcontentloaded", { timeout: ACTION_TIMEOUT_MS }).catch(() => { /* A slow page is still readable. */ });
       return page.evaluate(readPageIn);
     },
+    robotCheck: () => page.evaluate(robotCheckIn),
     facts: async (number) => someFacts(await page.evaluate(factsIn, number)),
     async fill(number, text) {
       noProblem(await page.evaluate(pointIn, number));

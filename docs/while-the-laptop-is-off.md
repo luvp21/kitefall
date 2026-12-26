@@ -1,0 +1,34 @@
+# What you send while the laptop is off
+
+You think of something on the way, and send it to the bot like a note to yourself. This is what happens to it.
+
+## It waits
+
+Telegram keeps a message for up to 24 hours. When Kitefall starts, or the laptop wakes up, it gets everything that is waiting and answers with one message that follows all the jobs. When all of them are over, one line says how it went.
+
+- **Times count from when you wrote it.** "Tomorrow" means the day after you sent it, not the day after you opened the laptop.
+- **A reminder whose time has passed** rings at once, says what time it was for, and asks what to do.
+- **A last date that has passed** means it asks if you still want it before it does anything.
+- **An old "yes" or "status"** is ignored. A yes only ever answers the question that is open.
+- A message that was dealt with is written down, so a restart doesn't do it twice.
+
+`kitefall login on` starts Kitefall by itself when you log in. `kitefall login off` ends that.
+
+## It works where you are signed in
+
+Turn on "Use my signed-in Chrome" in the side panel, and Chrome asks you once. Jobs then open in windows of their own in the Chrome you use every day, so websites know you already.
+
+- It only works in windows it opened itself. Your other tabs are never read, and a picture is only taken while the job's own tab is in front.
+- A job stays on the website it began on, or on the ones you named. Any other website needs your yes, once.
+- After it has seen a page of yours, it opens no unknown link out of sight, as a link could carry something away.
+- Anything final still waits for your yes. Passwords, cards and one-time codes are left to you.
+- If your Chrome can't be reached, the job says so and uses Kitefall's own window.
+
+## CAPTCHAs are yours
+
+Kitefall never tries to solve one. It fills in everything else, then calls you with a pop-up on the laptop, and on the phone for jobs you sent from there. Once you have done it, the job goes on by itself.
+
+## What we don't know
+
+- It is tested on practice pages with a real Chrome and the real extension, and not yet on a real electricity or college website.
+- A message older than 24 hours is lost. A small server that holds messages would fix that, and could answer while the laptop is off.

@@ -41,3 +41,5 @@ export async function openTabs(urls: readonly string[]): Promise<void> {
     await start(launch);
   }
 }
+/** Opens a page in the user's everyday Chrome, which may not be the browser that opens links. */
+export const openInChrome = (url: string) => start(launchesFor([url], process.env.KITEFALL_BROWSER ?? CHROMES[0])[0]);

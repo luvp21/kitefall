@@ -7,13 +7,13 @@ export function keepGoing(report: Reporter, isHolding: () => boolean): Reporter 
   let hasCarriedOn = false;
   return {
     ...report,
-    ask: async (question) => {
+    ask: async (question, settled) => {
       if (isHolding() && question.canSkip) return "no";
       if (isHolding() && question.kind === "question" && !hasCarriedOn) {
         hasCarriedOn = true;
         return CARRY_ON;
       }
-      return report.ask(question);
+      return report.ask(question, settled);
     },
   };
 }

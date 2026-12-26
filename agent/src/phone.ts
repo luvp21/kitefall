@@ -13,6 +13,7 @@ import type { Given } from "./server.ts";
 import { writtenCut } from "./sky.ts";
 import { type Task, type Tasks, isOver } from "./tasks.ts";
 import type { Question } from "./worker.ts";
+import { closingWords, hasWaited } from "./waited.ts";
 import { longWords } from "./youtube.ts";
 
 /** After a look for messages that failed. */
@@ -83,6 +84,8 @@ const howToReply = ({ mood, person, language }: Ring) => {
 /** "2 done" ticks off the second thing on the last reminder. */
 const TICKED = /^(\d{1,2})?\s*(ho gaya|hogaya|kar diya|done|finished|हो गया|कर दिया)$/u;
 type Asked = { id: string; question: Question; about: string; at: number | null };
+/** What one message led to: the jobs that started, and what there is to say about it. */
+type Taken = { started: readonly string[]; parts: readonly string[] };
 type Options = {
   /** True while the user is focused at the laptop. */
   isHolding: () => boolean;
@@ -92,7 +95,7 @@ type Options = {
   office?: () => Office;
   line: Line; tasks: () => Tasks; past: readonly Task[];
   shot: (id: string) => Promise<Buffer | null>; listen: (audio: Buffer, type: string) => Promise<string>;
-  give: (text: string, isSpoken: boolean, files: readonly string[]) => Promise<Given>;
+  give: (text: string, isSpoken: boolean, files: readonly string[], sentAt: number) => Promise<Given>;
   /** Keeps a photo or PDF in the work folder, and returns where it is. */
   attach: (name: string, data: Buffer) => Promise<string>;
   /** Reads a file a job made. Null if it is not in the work folder, or too big to send. */
@@ -111,6 +114,8 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
   let reminded: readonly string[] = [];
   let rang: { at: number; about: string } | null = null;
   let isStopped = false;
+  /** The jobs that waited for the laptop, until it was said how they went. */
+  let waited: readonly string[] = [];
   /** What they last wrote or said here. English until they use something else. */
   let spoken: Language = "English";
   const words = (english: string, hinglish: string) => inWords(spoken, english, hinglish);
@@ -177,6 +182,7 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
       told = new Set([...told, task.id]);
       if (isTheirsToHear(task) && task.status !== "stopped") results = results.then(() => sendResult(task)).catch((cause) => console.error("A result could not be sent to the phone:", cause));
     }
+    tellIfOver(all);
     void askNext(list);
   }
 
@@ -237,28 +243,14 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
   async function handle(incoming: Incoming) {
     if (incoming.about) { await takePress(incoming); return; }
     if (incoming.command && await app?.command(incoming.command, incoming.text.replace(/^\w+\s*/, "").trim())) return;
-    const voice = await incoming.voice();
-    const files: string[] = [];
-    // One after the other, so two photos in one message don't fight over a name.
-    try {
-      for (const { name, data } of voice ? [] : await incoming.files()) files.push(await attach(name, data));
-    } catch (cause: any) {
-      console.error(`A file from ${line.name} could not be kept:`, cause.message);
-      await say(words(`I couldn’t take that file. ${cause.message}.`, `Ye file nahi le paya. ${cause.message}.`));
-      return;
-    }
-    const text = withFiles(voice ? await listen(voice.audio, voice.type) : incoming.text, files);
-    if (!text) { await say(words("I couldn’t make that out. Write it, or send a voice note or a photo.", "Kuch samajh nahi aaya. Likh do, ya voice note ya photo bhejo.")); return; }
-    if (files.length === 0 || incoming.text) noteLanguage(incoming.text || text);
+    const message = await read(incoming);
+    if (!message) return;
+    const { text, files, isSpoken } = message;
     const waitsSince = app?.waitsSince() ?? 0;
     const isForPage = waitsSince > (rang?.at ?? 0);
     if (app && waitsSince && isForPage && !incoming.command) { await app.take(text, files); return; }
     if (STATUS.has(plain(text))) { await sendStatus(); return; }
-    if (CANCEL.has(plain(text))) {
-      const stopped = tasks().list().filter(({ id, note }) => note.from === "phone" && tasks().stop(id));
-      await say(stopped.length > 0 ? `${words("Stopped", "Rok diya")}: ${stopped.map(({ title }) => title).join(", ")}` : words("There is nothing going on to stop.", "Rokne ke liye kuch chal nahi raha."));
-      return;
-    }
+    if (CANCEL.has(plain(text))) { await stopAll(); return; }
     // With a job's question and a reminder both open, the one that came last is the one being answered.
     if (rang && rang.at > (asked?.at ?? 0) && incoming.sentAt >= Math.floor(rang.at / SECOND) * SECOND) {
       const reply = await answerRing(text);
@@ -268,30 +260,110 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
     if (await takeTick(text)) return;
     if (files.length === 0 && await takeLooseAnswer(text, incoming.sentAt)) return;
     if (readAnswer(text)) { await say(words("There is no open question right now.", "Abhi koi sawaal khula nahi hai.")); return; }
+    const { started, parts, isShown } = await takeWork(text, isSpoken, files, incoming.sentAt);
+    if (!isShown) await tellTaken({ started, parts });
+  }
+
+  /** Starts what is in a message, and says in words what became of it. */
+  async function takeWork(text: string, isSpoken: boolean, files: readonly string[], sentAt: number): Promise<Taken & { isShown?: boolean }> {
     const known = new Set(tasks().list().map(({ id }) => id));
-    const { now, later, passedOn = [], noted = [], unseen = [], isLift = false } = await give(text, Boolean(voice), files);
-    const heard = voice ? `🎙️ “${text}”\n\n` : "";
+    const { now, later, rang: late = [], passedOn = [], noted = [], unseen = [], isLift = false } = await give(text, isSpoken, files, sentAt);
+    const heard = isSpoken ? [`🎙️ “${text}”`] : [];
     // The first move comes as a page.
-    if (isLift) { if (heard) await say(heard.trim()); await app?.show("lift"); return; }
-    const started = app ? tasks().list().filter(({ id, note }) => !known.has(id) && note.from === "phone").map(({ id }) => id) : [];
+    if (isLift) { if (heard.length > 0) await say(heard[0]); await app?.show("lift"); return { started: [], parts: [], isShown: true }; }
+    const started = tasks().list().filter(({ id, note }) => !known.has(id) && note.from === "phone").map(({ id }) => id);
     // Jobs that started get a message that follows them, so only the rest is said here.
-    const titles = started.length > 0 ? later : [...now, ...later];
+    const isFollowed = app !== null && started.length > 0;
+    const titles = isFollowed ? later : [...now, ...later];
     const parts = [
       noted.length > 0 && `${words("From now on", "Aage se yaad rahega")}: ${noted.join(", ")}`,
       passedOn.length > 0 && `${words("Passed on to", "Bata diya")}: ${passedOn.join(", ")}`,
-      titles.length > 0 && `${started.length > 0 || now.length === 0 ? words("Kept for later", "Baad ke liye rakh liya") : words("Okay, the laptop is on it", "Theek hai, laptop sambhal lega")}:\n${titles.map((title) => `• ${title}`).join("\n")}`,
+      titles.length > 0 && `${isFollowed || now.length === 0 ? words("Kept for later", "Baad ke liye rakh liya") : words("Okay, the laptop is on it", "Theek hai, laptop sambhal lega")}:\n${titles.map((title) => `• ${title}`).join("\n")}`,
+      late.length > 0 && `${words("Its time has passed, so I’m asking you now", "Iska time nikal gaya, isliye abhi pooch raha hoon")}: ${late.join(", ")}`,
       unseen.length > 0 && words(`I can’t notice when you open ${unseen.join(" or ")}. Give me a time or a website instead.`, `${unseen.join(" ya ")} kab khulta hai, ye pata nahi chalta. Time ya website bata do.`),
-    ].filter(Boolean);
-    if (app && started.length > 0) { await app.order(started, [heard.trim(), ...parts].filter(Boolean).map((part) => `${part}\n\n`).join("")); return; }
-    await say(heard + (parts.join("\n\n") || words("I found no job in that. What should I do?", "Isme koi kaam nahi mila. Batao kya karna hai?")));
+    ].filter((part) => part !== false);
+    if (parts.length === 0 && !isFollowed) return { started, parts: [...heard, words("I found no job in that. What should I do?", "Isme koi kaam nahi mila. Batao kya karna hai?")] };
+    return { started, parts: [...heard, ...parts] };
+  }
+  async function tellTaken({ started, parts }: Taken) {
+    if (app && started.length > 0) await app.order(started, parts.map((part) => `${part}\n\n`).join(""));
+    else if (parts.length > 0) await say(parts.join("\n\n"));
+  }
+
+  /** Voice notes and files become words, with the files kept in the work folder. Null if something was wrong, which was said. */
+  async function read(incoming: Incoming): Promise<{ text: string; files: string[]; isSpoken: boolean } | null> {
+    const voice = await incoming.voice();
+    const files: string[] = [];
+    // One after the other, so two photos in one message don't fight over a name.
+    try {
+      for (const { name, data } of voice ? [] : await incoming.files()) files.push(await attach(name, data));
+    } catch (cause: any) {
+      console.error(`A file from ${line.name} could not be kept:`, cause.message);
+      await say(words(`I couldn’t take that file. ${cause.message}.`, `Ye file nahi le paya. ${cause.message}.`));
+      return null;
+    }
+    const text = withFiles(voice ? await listen(voice.audio, voice.type) : incoming.text, files);
+    if (!text) { await say(words("I couldn’t make that out. Write it, or send a voice note or a photo.", "Kuch samajh nahi aaya. Likh do, ya voice note ya photo bhejo.")); return null; }
+    if (files.length === 0 || incoming.text) noteLanguage(incoming.text || text);
+    return { text, files, isSpoken: voice !== null };
+  }
+
+  /** Everything that was sent while the laptop was off. An old yes, "status" or menu means nothing any more. */
+  async function handleWaited(all: readonly Incoming[]) {
+    const work = all.filter(({ text, command }) => !command && !STATUS.has(plain(text)) && !readAnswer(text));
+    if (work.length > 0) {
+      for (const { text } of work) if (text) noteLanguage(text);
+      await say(work.length === 1
+        ? words("The laptop is back, and I have your message. Starting now.", "Laptop khul gaya, tumhara message mil gaya. Abhi shuru karta hoon.")
+        : words(`The laptop is back. You sent ${work.length} messages while it was off. Starting now.`, `Laptop khul gaya. Band tha tab tumne ${work.length} message bheje the. Abhi shuru karta hoon.`));
+    }
+    let taken: Taken = { started: [], parts: [] };
+    for (const incoming of all) {
+      if (work.includes(incoming)) {
+        try {
+          const message = await read(incoming);
+          if (message && CANCEL.has(plain(message.text))) await stopAll();
+          else if (message) {
+            const { started, parts } = await takeWork(message.text, message.isSpoken, message.files, incoming.sentAt);
+            taken = { started: [...taken.started, ...started], parts: [...taken.parts, ...parts] };
+          }
+        } catch (cause) { await tellFailed(cause); }
+      }
+      await settle(incoming);
+    }
+    waited = taken.started;
+    await tellTaken(taken);
+    tellIfOver(tasks().list());
+  }
+  /** Once everything that waited is over, one line says how it went. */
+  function tellIfOver(all: readonly Task[]) {
+    const mine = all.filter(({ id }) => waited.includes(id));
+    if (mine.length < 2 || !mine.every(isOver)) return;
+    waited = [];
+    const line = closingWords(mine, spoken);
+    results = results.then(() => say(line));
+  }
+
+  const settle = (incoming: Incoming) => Promise.resolve(incoming.settled?.()).catch((cause) => console.error("A message could not be marked as read:", cause.message));
+  async function tellFailed(cause: unknown) {
+    console.error(`A message from ${line.name} failed:`, cause);
+    await say(words("Something went wrong. Please send it once more.", "Kuch gadbad ho gayi. Ek baar phir bhej do."));
+  }
+  async function stopAll() {
+    const stopped = tasks().list().filter(({ id, note }) => note.from === "phone" && tasks().stop(id));
+    await say(stopped.length > 0 ? `${words("Stopped", "Rok diya")}: ${stopped.map(({ title }) => title).join(", ")}` : words("There is nothing going on to stop.", "Rokne ke liye kuch chal nahi raha."));
   }
 
   async function pollForever() {
     let isDown = false;
     while (!isStopped) {
       try {
-        for (const incoming of await line.poll()) {
-          await handle(incoming).catch(async (cause) => { console.error(`A message from ${line.name} failed:`, cause); await say(words("Something went wrong. Please send it once more.", "Kuch gadbad ho gayi. Ek baar phir bhejo.")); });
+        const news = await line.poll();
+        const late = news.filter((incoming) => hasWaited(incoming));
+        if (late.length > 0) await handleWaited(late);
+        for (const incoming of news.filter((item) => !late.includes(item))) {
+          await handle(incoming).catch(tellFailed);
+          await settle(incoming);
         }
         isDown = false;
       } catch (cause: any) {

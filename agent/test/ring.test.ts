@@ -192,3 +192,11 @@ test("ticking the step while it is being asked about closes it once, and the nex
   assert.equal(ringer.get(), null);
   assert.equal(log.filter((line) => line.startsWith("settle")).length, 1);
 });
+
+test("a reminder that comes late says what it was for, not that it is almost time", () => {
+  const ring = { ...mumma, language: "English" as const, person: "Mumma", mood: "asking" as const, at: Date.parse("2026-12-26T20:00:00") };
+  const hourLater = ring.at + 60 * MINUTE;
+  assert.match(writtenQuestion(ring, ring.at - MINUTE), /^It’s almost 8:00/);
+  assert.match(writtenQuestion(ring, hourLater), /^This was for 8:00.*Call Mumma now/);
+  assert.match(spokenQuestion(ring, hourLater), /^You wanted to call Mumma at 8:00/);
+});

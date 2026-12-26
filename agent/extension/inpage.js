@@ -36,6 +36,26 @@ export function readPageIn() {
   return `URL: ${location.href}\nTitle: ${document.title}\n\nThings you can use:\n${lines.join("\n")}\n\nText from here on${start ? " (scrolled)" : ""}:\n${text.slice(start, start + MAX_TEXT)}`;
 }
 
+/** A check only a person can do that is still open: a whole page of it, a box to tick, or letters to type. Kitefall never tries to solve one. @returns {"page" | "box" | "letters" | null} */
+export function robotCheckIn() {
+  const FEWEST_LETTERS = 4;
+  const isShown = (/** @type {Element | null | undefined} */ element, width = 40, height = 14) => {
+    const box = element?.getBoundingClientRect();
+    return Boolean(element && box && box.width >= width && box.height >= height && element.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
+  };
+  if (/^(just a moment|attention required|verify(ing)? you are human)/i.test(document.title) && document.querySelector("#challenge-form,#challenge-running,#challenge-stage,script[src*='challenge-platform'],[name=cf-turnstile-response]")) return "page";
+  const answer = /** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll("[name=g-recaptcha-response],[name=h-captcha-response],[name=cf-turnstile-response]"));
+  const isPassed = answer.length > 0 && [...answer].every(({ value }) => value !== "");
+  const frames = /** @type {HTMLIFrameElement[]} */ ([...document.querySelectorAll("iframe[src*='/recaptcha/'],iframe[src*='hcaptcha.com'],iframe[src*='challenges.cloudflare.com']")]);
+  const hasBox = frames.some((frame) => !frame.src.includes("size=invisible") && isShown(frame, 200, 50)) || isShown(document.querySelector(".cf-turnstile"), 200, 50);
+  if (hasBox && !isPassed) return "box";
+  for (const field of /** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll("input:not([type=hidden],[type=submit],[type=button],[type=checkbox],[type=radio])"))) {
+    const names = [field.name, field.id, field.placeholder, field.getAttribute("aria-label"), field.labels?.[0]?.innerText].join(" ");
+    if (/captcha|(characters|letters|text|code|digits)\b.{0,20}\b(image|picture|shown|above|below)\b/i.test(names) && field.value.trim().length < FEWEST_LETTERS && isShown(field)) return "letters";
+  }
+  return null;
+}
+
 /** @param {number} number @returns {ElementFacts | null} */
 export function factsIn(number) {
   const element = /** @type {HTMLInputElement | null} */ (document.querySelector(`[data-kitefall="${Number(number)}"]`));

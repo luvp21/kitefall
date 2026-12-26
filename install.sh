@@ -177,6 +177,7 @@ allow_sandbox
 build
 add_command
 add_key
+if agrees "Start Kitefall by itself when you log in, so jobs you sent while the laptop was off get done?"; then PATH="$(dirname "$node"):$PATH" "$BASH" "$here/kitefall" login on; fi
 
 say "Kitefall is ready."
 grep -qE '^SARVAM_API_KEY=.' "$here/.env" || echo "  Add your Sarvam key to $here/.env first."

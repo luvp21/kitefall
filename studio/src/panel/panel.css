@@ -27,6 +27,7 @@ kbd { display: inline-block; padding: 0 4px; border-radius: 5px; background: var
 .panel > footer { display: grid; gap: 8px; flex: none; padding: 8px 12px 12px; }
 .note { padding: 8px 12px; border-radius: 10px; background: var(--ink); color: var(--page); }
 .hand { padding: 12px 16px; border-radius: 12px; box-shadow: var(--edge); transition: background-color var(--soft); }
+.hand + .hand { margin-top: 8px; }
 .hand[data-on="true"] { background: var(--surface); }
 .hand p { margin-top: 8px; color: var(--ink-2); font-size: 14px; line-height: 20px; }
 .hand .wide { width: 100%; margin-top: 12px; }

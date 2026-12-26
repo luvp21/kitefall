@@ -23,7 +23,7 @@ function setUp({ work = async () => ({ isDone: true, summary: "Ready", details: 
   const said: string[] = [];
   const did: string[] = [];
   const sent: string[] = [];
-  let settings = { isVoiceOn: true, checkInAt: "19:00", weekGoal: 0, treat: "" };
+  let settings = { isInMyChrome: false, isVoiceOn: true, checkInAt: "19:00", weekGoal: 0, treat: "" };
   let details = [{ label: "College", value: "Riverside College" }];
   let later: any[] = [{ id: "plan", title: "Call Mumma", next: Date.now() + 1000, isOnce: true, moment: null, reminder: null }];
   let lift: Lift | null = null;

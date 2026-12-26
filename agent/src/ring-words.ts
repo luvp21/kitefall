@@ -12,9 +12,11 @@ export type Heard = { kind: (typeof KINDS)[number]; minutes?: number };
 
 const clock = new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit" });
 type Asking = Pick<Ring, "person" | "title" | "details" | "mood" | "at" | "language" | "moment" | "step" | "moves">;
+/** The laptop was off at its time, or they asked for it to come back later. */
+const LATE_MS = 5 * 60_000;
 const asClause = (sentence: string) => sentence.trim().replace(/[.!।]+$/u, "");
 /** What is said out loud. Bulbul reads Hindi words best in Devanagari. */
-export function spokenQuestion({ person, title, details, mood, language, moment, step, moves }: Omit<Asking, "at">): string {
+export function spokenQuestion({ person, title, details, mood, language, moment, step, moves, at = Infinity }: Omit<Asking, "at"> & { at?: number }, now = Date.now()): string {
   if (mood === "checking") return person ? inWords(language, `Did you get to talk to ${person}?`, `${person} से बात हो गई?`) : inWords(language, `${title}. Is it done?`, `${title}. हो गया?`);
   if (moment) {
     const [happened, hua] = moment.kind === "site" ? [`${moment.name} is open.`, `${moment.name} खुल गया।`] : ["Welcome back.", "Welcome back!"];
@@ -26,12 +28,13 @@ export function spokenQuestion({ person, title, details, mood, language, moment,
     const [day, din] = isLastDay(step.lastDate) ? ["Today", "आज"] : ["Tomorrow", "कल"];
     return inWords(language, `${day} is the last day for this: ${asClause(details)}. Will you do it now, or a little later?`, `${din} आखिरी दिन है: ${asClause(details)}. अभी कर लोगे, या थोड़ी देर बाद?`);
   }
+  if (person && now - at > LATE_MS) return inWords(language, `You wanted to call ${person} at ${clock.format(at)}. Do you want to call now, or send a message instead?`, `${person} को ${clock.format(at)} पर call करना था। अभी call करें, या message भेज दें?`);
   return person
     ? inWords(language, `It's nearly time to call ${person}. Do you want to call now, or send a message instead?`, `${person} को call करने का time हो रहा है। अभी call करें, या message भेज दें?`)
     : inWords(language, `A reminder: ${title}. Will you do it now, or a little later?`, `याद दिला रहा हूँ: ${title}. अभी कर लोगे, या थोड़ी देर बाद?`);
 }
 /** The same for the pop-up and the phone. */
-export function writtenQuestion({ person, title, details, mood, at, language, moment, step, moves }: Asking): string {
+export function writtenQuestion({ person, title, details, mood, at, language, moment, step, moves }: Asking, now = Date.now()): string {
   if (mood === "checking") return person ? inWords(language, `Did you get to talk to ${person}?`, `${person} se baat ho gayi?`) : inWords(language, `${title}: is it done?`, `${title}: ho gaya?`);
   if (moment) {
     const [happened, hua] = moment.kind === "site" ? [`${moment.name} is open.`, `${moment.name} khul gaya.`] : ["Welcome back.", "Welcome back!"];
@@ -44,6 +47,7 @@ export function writtenQuestion({ person, title, details, mood, at, language, mo
     return inWords(language, `${day} is the last day for this: ${asClause(details)}. Do it now, or a little later?`, `${din} aakhri din hai: ${asClause(details)}. Abhi kar loge ya thodi der baad?`);
   }
   const time = clock.format(at);
+  if (person && now - at > LATE_MS) return inWords(language, `This was for ${time}. Call ${person} now, or send a message instead?`, `Ye ${time} ke liye tha. ${person} ko abhi call karein ya message bhej dein?`);
   return person
     ? inWords(language, `It’s almost ${time}. Call ${person} now, or send a message instead?`, `${time} ho rahe hain. ${person} ko abhi call karein ya message bhej dein?`)
     : inWords(language, `${title} (${time}). Do it now, or a little later?`, `${title} (${time}). Abhi kar loge ya thodi der baad?`);

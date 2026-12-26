@@ -75,3 +75,18 @@ test("a page whose own code never ends doesn't hold a job", async () => {
   await new Promise((done) => setTimeout(done, 300));
   await assert.rejects(surface.read(), /stopped answering/);
 });
+
+test("sees a CAPTCHA that is still open, and when it is done", async () => {
+  const { page, surface } = await chrome.openWindow(0);
+  await surface.open(`http://${host}/`);
+  const check = async (html: string) => { await page.evaluate((inner) => { document.body.innerHTML = inner; }, html); return surface.robotCheck(); };
+  const frame = (more = "", style = "width:304px;height:78px") => `<iframe style="${style}" src="about:blank?/recaptcha/api2/anchor${more}"></iframe>`;
+  assert.equal(await check(PAGE), null);
+  assert.equal(await check(`${frame()}<textarea name="g-recaptcha-response" hidden></textarea>`), "box");
+  assert.equal(await check(`${frame()}<textarea name="g-recaptcha-response" hidden>passed</textarea>`), null);
+  assert.equal(await check(frame("&size=invisible")), null, "a badge in the corner stops nobody");
+  assert.equal(await check(`<img alt=""><input name="txtCaptcha">`), "letters");
+  assert.equal(await check(`<label>Enter the characters shown in the image <input value="x7"></label>`), "letters", "still typing");
+  assert.equal(await check(`<input name="txtCaptcha" value="x7Kp2">`), null);
+  assert.equal(await check(`<input name="promo_code"><input name="city">`), null);
+});

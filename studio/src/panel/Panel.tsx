@@ -17,6 +17,7 @@ import { type Given, type Order, type Task, isActive, isOver, linesOf, shownStat
 import { useMic } from "../shared/useMic";
 import { AddList, ShowOnceCard } from "./ShowOnce";
 import { useHandedTab } from "./useHandedTab";
+import { useMyChrome } from "./useMyChrome";
 import { useShowOnce } from "./useShowOnce";
 import { readyWords } from "../../../agent/src/left-to";
 
@@ -64,6 +65,7 @@ export function Panel({ windowId }: { windowId: number }) {
   const panel = `window-${windowId}`;
   const { tasks, ring, isOnline } = useAgent({ panel, onOrder: (order) => void carryOut(order).catch((cause: Error) => setNote(cause.message)) });
   const { tab, isHanded, hand } = useHandedTab(windowId);
+  const { isAllowed, allow } = useMyChrome();
   const [note, setNote] = useState<string | null>(null);
   const act = (path: string, body: unknown) => void post(path, body).catch((cause: Error) => setNote(cause.message));
 
@@ -116,6 +118,10 @@ export function Panel({ windowId }: { windowId: number }) {
       </main>
       <footer>
         {note && <p className="note" role="status">{note}</p>}
+        <div className="hand" data-on={isAllowed}>
+          <Switch label="Use my signed-in Chrome" labelPosition="start" labelSpacing="spread" width="100%" value={isAllowed} onChange={(isOn) => void allow(isOn)} description="Jobs open in a window of their own here" />
+          {isAllowed && <p>Websites know you there. Another website, or anything final, still needs your yes.</p>}
+        </div>
         <div className="hand" data-on={isHanded}>
           <Switch label="Work on this page" labelPosition="start" labelSpacing="spread" width="100%" value={isHanded} onChange={(isOn) => void hand(isOn)} isDisabled={!tab} description={tab ? new URL(tab.site).hostname : "Open a website to hand it over"} />
           {isHanded && <p>Kitefall can use this site as you, and sends its text to Sarvam. Keep this panel open.</p>}

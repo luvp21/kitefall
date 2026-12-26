@@ -9,7 +9,8 @@ const fields = {
   weekGoal: z.number().int().min(0).max(50),
   treat: z.string().trim().max(60),
 };
-const settings = z.object({ isVoiceOn: fields.isVoiceOn.default(true), checkInAt: fields.checkInAt.default("19:00"), weekGoal: fields.weekGoal.default(0), treat: fields.treat.default("") });
+/** `isInMyChrome` is only ever switched in the extension, as Chrome has to allow it first. */
+const settings = z.object({ isInMyChrome: z.boolean().default(false), isVoiceOn: fields.isVoiceOn.default(true), checkInAt: fields.checkInAt.default("19:00"), weekGoal: fields.weekGoal.default(0), treat: fields.treat.default("") });
 /** Without the usual values, or a change to one setting would put all the others back to them. */
 export const settingsUpdate = z.object(fields).partial();
 export type Settings = z.infer<typeof settings>;

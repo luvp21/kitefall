@@ -24,7 +24,9 @@ import { type Put, readBack, tellLost, withPut } from "./read-back.ts";
 import { readDocument } from "./read-document.ts";
 import type { Move, nextMove } from "./sarvam.ts";
 import { inPlainPlaces, readText, run, workPath, writeFile } from "./sandbox.ts";
+import { tellCheck, whenPassed } from "./person-check.ts";
 import type { Surface } from "./surface.ts";
+import { createTravel } from "./travel.ts";
 import { createShutSites, tellShut } from "./shut-sites.ts";
 import type { Skill } from "./skills.ts";
 import type { StepKind, Task } from "./tasks.ts";
@@ -68,7 +70,8 @@ export type Reporter = {
   /** What the user said about this job since the last time it was asked. */
   hear: () => readonly string[];
   /** Resolves with the user's answer. For approvals, "yes" is the only yes. */
-  ask: (question: Question) => Promise<string>;
+  /** `settled` answers it too, for what can be seen to be over. */
+  ask: (question: Question, settled?: Promise<string>) => Promise<string>;
 };
 export type Result = { isDone: boolean; summary: string; details: string; files: string[]; yourStep?: { text: string; minutes: number; lastDate: string | null; /** What is left, for the label. */ kind?: LeftKind } | null };
 type Context = { folder: string; /** How the user likes things done. */ ways: readonly Way[]; /** Told once, about a job that was done with the user's own files and passed its check. */ onLesson?: (lesson: Lesson) => void; /** The user's own message. */ said: string; /** Stands in for the model in tests. */ think?: typeof nextMove; /** Other jobs from the same message. Somebody else does those. */ others: readonly string[]; /** What earlier jobs pass on, or how far this one had come. */ earlier: string; /** Links the user already has from earlier jobs. */ trusted: string; language: Language; canRunCommands: boolean; isHandedOver: boolean; openSurface: () => Promise<Surface>; allowedLocal: readonly string[]; report: Reporter; signal: AbortSignal; skills: readonly Skill[]; plugins: readonly PluginTool[]; details: Details; readPages: (urls: string[]) => Promise<string>; savePages: (pages: Buffer[]) => Promise<void>; /** False if the user is busy, so nothing was opened. */ openTabs: (urls: string[]) => Promise<boolean>; /** The user's home, and where the way back from tidying is kept. */ places: { home: string; store: string }; /** Keeps a file under a free name in the work folder. */ keepFile: Save; /** How far a list was typed before Kitefall was closed. */ rowsBefore: Rows | null };
@@ -99,14 +102,21 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
   const lookUpVideo = async (id: string) => { const video = await readDetails(id, signal); links.trustVideos([video]); return video; };
   // Only the user's own words count here. The task may repeat a link from an earlier result, and that could come from any website.
   const links = createLinks({ said: `${said || task}\n${trusted}`, allowedLocal, lookUpVideo });
-  const library: Library = { links, allowedLocal, signal, readPages, isCarrying, searched: new Map() };
+  /** Pages in the user's own Chrome are for their eyes. After one of those, no new address may be opened out of sight, as it could carry something away. */
+  let hasSeenTheirs = false;
+  const readSafely: Context["readPages"] = async (urls) => {
+    const unknown = hasSeenTheirs ? urls.filter((url) => !links.isKnown(url) && !travel.knows(url)) : [];
+    if (unknown.length > 0) return `Not read, because these links didn't come from a search or from the user: ${unknown.join(" ")}`;
+    return readPages(urls);
+  };
+  const library: Library = { links, allowedLocal, signal, readPages: readSafely, isCarrying, searched: new Map() };
   let log: readonly string[] = [];
   const startedAt = Date.now();
   let waitedMs = 0;
   /** Waiting for the user is not time the work took. */
-  const ask: Reporter["ask"] = async (question) => {
+  const ask: Reporter["ask"] = async (question, settled) => {
     const askedAt = Date.now();
-    try { return await report.ask(question); } finally { waitedMs += Date.now() - askedAt; }
+    try { return await report.ask(question, settled); } finally { waitedMs += Date.now() - askedAt; }
   };
   let did: readonly Did[] = [];
   let written: readonly string[] = [];
@@ -157,6 +167,9 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
     if (!isYes) refused = [...refused, what];
     return isYes;
   };
+  const travel = createTravel({ said: said || task, allowedLocal, ask: isApproved });
+  /** The last page in the user's Chrome that the job may be on. */
+  let lastTheirs = "";
   const list = createOwnList({ folder, language, report: { step, ask, rows: report.rows }, signal, save: keepFile, getWindow: async () => (await getSurface()).list, before: rowsBefore });
   const listFirst = createListFirst(task, { isAble: !isHandedOver && canRunCommands, isOpen: list.isOpen, isTyped: list.isTyped });
   let ownReads = 0;
@@ -180,6 +193,8 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
     const timesSent = sent.filter((earlier) => earlier === name).length;
     const withCount = (what: string) => (timesSent > 0 ? `${what} AGAIN, after it was already sent ${timesSent === 1 ? "once" : `${timesSent} times`}` : what);
     const inList = list.size() > 0 ? `, for the first of ${list.size()} rows` : "";
+    const check = reason ? await page.robotCheck().catch(() => null) : null;
+    if (check) return `Not pressed yet.${tellCheck(check)}`;
     if (reason && !(await isApproved(withCount(reason) + inList))) return REFUSED;
     step("press", action === "click" ? `Pressing “${name}”` : "Pressing Enter");
     hasFilledCart ||= fillsCart(facts.label);
@@ -256,9 +271,11 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
       step("web", `Opening ${siteOf(words(url))}`);
       const site = siteOf(words(url));
       if (shutSites.isShut(site)) return tellShut(site);
-      await (await getSurface()).open(words(url)).catch((cause) => { shutSites.didNotOpen(site); throw cause; });
+      const page = await getSurface();
+      if (page.isTheirs && !(await travel.mayBeOn(words(url)))) return REFUSED;
+      await page.open(words(url)).catch((cause) => { shutSites.didNotOpen(site); throw cause; });
       shutSites.opened(site);
-      return "Opened.";
+      return page.isTheirs && !hasSeenTheirs ? "Opened in a window of the user's own Chrome, where they are signed in already. Don't sign out, and change nothing there that the job doesn't need." : "Opened.";
     },
     click: ({ element, name }) => press("click", element, name),
     press_enter: ({ element, name }) => press("enter", element, name),
@@ -439,7 +456,8 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
     async hand_over({ what }) {
       const page = await getSurface();
       await page.handOver(true);
-      const answer = await ask({ kind: "takeover", text: words(what) });
+      const over = new AbortController();
+      const answer = await ask({ kind: "takeover", text: words(what) }, whenPassed(page, AbortSignal.any([signal, over.signal]))).finally(() => over.abort());
       await page.handOver(false);
       // Whatever they changed themselves is right.
       puts = [];
@@ -464,12 +482,28 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
     if (!usesPage || !surface) return outcome;
     await setTimeout(SETTLE_MS);
     // Every page stays in the conversation. When older pages were dropped, it kept going back to look again.
-    const page = await surface.read().catch(() => "(It could not be read. Try again.)");
+    const page = await readHere(surface);
     // What was sent or left behind on another page is not there to be read back.
     const address = page.split("\n", 1)[0];
     if (address !== putsOn && putsOn) puts = [];
     putsOn = address;
     return `${outcome}\nThe page now:\n${page}`;
+  }
+
+  /** The page as it is now, with a word about a CAPTCHA on it. In the user's Chrome it never tells of a website the job may not be on. */
+  async function readHere(page: Surface): Promise<string> {
+    const read = async () => { const text = await page.read().catch(() => null); return { text: text ?? "(It could not be read. Try again.)", address: text === null ? "" : text.split("\n", 1)[0].replace("URL: ", "") }; };
+    const now = await read();
+    const check = tellCheck(await page.robotCheck().catch(() => null));
+    if (!page.isTheirs || !now.address) return now.text + check;
+    if (await travel.mayBeOn(now.address)) {
+      hasSeenTheirs = true;
+      lastTheirs = now.address;
+      return now.text + check;
+    }
+    if (!lastTheirs) return "(This job may not be on that website. Finish, or go on without it.)";
+    await page.open(lastTheirs).catch(() => { /* What is there now is told below. */ });
+    return `(That led to a website this job may not be on, so it went back.)\n${travel.knows((await read()).address) ? (await read()).text : ""}`;
   }
 
   /** A tab the user handed over is part of the task, so the agent sees it before anything else. */

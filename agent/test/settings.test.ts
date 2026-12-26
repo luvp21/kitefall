@@ -13,7 +13,7 @@ test("changing one setting leaves the others alone", async () => {
     await settings.set(settingsUpdate.parse({ weekGoal: 5, checkInAt: "" }));
     await settings.set(settingsUpdate.parse({ treat: " Biryani " }));
     await settings.set(settingsUpdate.parse({ isVoiceOn: false }));
-    const saved = { isVoiceOn: false, checkInAt: "", weekGoal: 5, treat: "Biryani" };
+    const saved = { isInMyChrome: false, isVoiceOn: false, checkInAt: "", weekGoal: 5, treat: "Biryani" };
     assert.deepEqual(settings.get(), saved);
     assert.deepEqual((await openSettings(file)).get(), saved);
   } finally {

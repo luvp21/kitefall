@@ -78,15 +78,17 @@ export function createTasks(work: Work, onChange: (tasks: readonly Task[]) => vo
     crew: (part) => change(id, part),
     used: (tokens) => change(id, { tokens: (get(id)?.tokens ?? 0) + tokens }),
     hear: () => { const said = inbox.get(id) ?? []; inbox.delete(id); return said; },
-    ask: (question) => new Promise((resolve, reject) => {
+    ask: (question, settled) => new Promise((resolve, reject) => {
       const giveUp = () => { answers.delete(id); reject(signal.reason); };
       signal.addEventListener("abort", giveUp, { once: true });
-      answers.set(id, (answer) => {
+      const take = (answer: string) => {
         signal.removeEventListener("abort", giveUp);
         answers.delete(id);
         change(id, { status: "working", question: null });
         resolve(answer);
-      });
+      };
+      answers.set(id, take);
+      void settled?.then((answer) => { if (answers.get(id) === take) take(answer); });
       change(id, { status: "waiting", question });
     }),
   });
