@@ -23,3 +23,7 @@ export const isReady = ({ status, stepDoneAt, result }: Finished) => status === 
 /** Says what is ready and what isn't, so a letter nobody sent is never called done. */
 export const readyWords = ({ result }: Pick<Finished, "result">): Words => WORDS[result?.yourStep?.kind ?? "other"];
 export const readKind = (value: unknown): LeftKind | null => LEFT_KINDS.find((kind) => kind === value) ?? null;
+
+/** The step in one line, with how long it takes. Nobody guessed that for what the user simply does themselves, so then it is 0 and not said. */
+export const stepLine = (step: { text: string; minutes: number } | null | undefined, most = Infinity) =>
+  (step ? `${step.text.length > most ? `${step.text.slice(0, most - 1).trimEnd()}…` : step.text}${step.minutes > 0 ? ` (${step.minutes} min)` : ""}` : "");

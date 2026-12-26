@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, realpath, rm, stat, symlink, writeFile } from
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { createFolders } from "../src/folders.ts";
+import { createFolders, isBareNote } from "../src/folders.ts";
 import { deletesFiles } from "../src/gate.ts";
 import { canSandbox, run } from "../src/sandbox.ts";
 
@@ -78,6 +78,11 @@ test("a folder is found by its name alone, and never guessed between two", async
   assert.match(await folders.open("trip", false), /more than one: (Pictures|Videos)\/Trip, (Pictures|Videos)\/Trip/);
   assert.match(await folders.open("Taxes", false), /no folder with that name/);
   assert.equal((await stat(join(home, ".ssh/id_ed25519"))).isFile(), true);
+});
+
+test("a bare note is no reason to look around in folders, but one about files is", () => {
+  for (const said of ["bijli bill", "happy bday rohit tomorrow", "assignment sub friday dbms"]) assert.equal(isBareNote(said), true, said);
+  for (const said of ["clean my downloads", "photos sort karo", "मेरी फोटो भेज दो", "Write an email to my landlord that the kitchen tap is leaking"]) assert.equal(isBareNote(said), false, said);
 });
 
 test("deleting through Python or Node is noticed too", () => {

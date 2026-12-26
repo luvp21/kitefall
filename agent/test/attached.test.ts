@@ -3,7 +3,7 @@ import { mkdtemp, readFile, readdir, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { attachedPath, carryFiles, keepAttached, onlyFiles, readName, shareFiles, withFiles } from "../src/attached.ts";
+import { asAnswer, isOnlyAnswer, attachedPath, carryFiles, keepAttached, onlyFiles, readName, shareFiles, withFiles } from "../src/attached.ts";
 import { canSandbox } from "../src/sandbox.ts";
 
 // Asked before the first test is there. A wait between tests can let the cleanup run too early.
@@ -55,4 +55,9 @@ test("a file goes to the job that names it, and to every job if none does", () =
   const jobs = [{ details: "Enter the marks from Attached/register.jpg" }, { details: "Clean up Downloads" }];
   assert.deepEqual(shareFiles(jobs, ["Attached/register.jpg"]), jobs);
   assert.ok(shareFiles(jobs, ["Attached/bill.pdf"]).every(({ details }) => details.includes("Attached/bill.pdf")));
+});
+
+test("a photo alone is an answer, and nothing is learned from it", () => {
+  assert.equal(asAnswer(["Attached/bill.jpg"]), "Here it is.\nAttached, in the work folder: Attached/bill.jpg");
+  assert.deepEqual([asAnswer(["Attached/bill.jpg"]), "Here it is. My number is 12"].map(isOnlyAnswer), [true, false]);
 });

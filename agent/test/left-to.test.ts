@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { LEFT_KINDS, isReady, readKind, readyWords } from "../src/left-to.ts";
+import { LEFT_KINDS, isReady, readKind, readyWords, stepLine } from "../src/left-to.ts";
 import { orderPage } from "../src/phone-app/job-pages.ts";
 import type { Task } from "../src/tasks.ts";
 
@@ -25,4 +25,11 @@ test("jobs from before the label, and words the model made up, fall back to a pl
   assert.equal(readKind("nothing"), null);
   assert.equal(readyWords(job("Old", { result: { isDone: true, summary: "", details: "", files: [], yourStep: { text: "x", minutes: 1, lastDate: null } } })).long, "Your turn");
   assert.ok(LEFT_KINDS.every((kind) => readyWords(letter({ result: { isDone: true, summary: "", details: "", files: [], yourStep: { text: "x", minutes: 1, lastDate: null, kind } } })).short.length <= 16), "short enough for the table");
+});
+
+test("minutes nobody guessed are not made up", () => {
+  assert.equal(stepLine({ text: "Send it", minutes: 2 }), "Send it (2 min)");
+  assert.equal(stepLine({ text: "gym", minutes: 0 }), "gym");
+  assert.equal(stepLine({ text: "abcdef", minutes: 0 }, 4), "abc…");
+  assert.equal(stepLine(null), "");
 });

@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useAttached } from "../shared/useAttached";
 import { Composer } from "../shared/Composer";
 import { State } from "../shared/parts";
-import { noteAfter, post } from "../shared/agent";
+import { isTaken, noteAfter, post } from "../shared/agent";
 import { type Given, type Later, type Lift, type Tandem, type Task, isLeftToUser, isOver } from "../shared/types";
 import { useMic } from "../shared/useMic";
 import type { Arrival } from "../../../agent/src/arrival";
@@ -78,9 +78,9 @@ export function Live({ tasks, later, arrival, phone, said, lift, tandem, say, ac
     try {
       const given = await post<Given>("/api/tasks", { text, minutes, files: attached.files.flatMap(({ path }) => path ?? []) });
       setMinutes(null);
-      if (given.added + given.later.length + given.passedOn.length > 0) attached.clear();
+      if (isTaken(given)) attached.clear();
       say(noteAfter(text, given));
-      return given.isLift || given.added + given.later.length + given.passedOn.length > 0;
+      return isTaken(given);
     } catch (cause) {
       say((cause as Error).message);
       return false;

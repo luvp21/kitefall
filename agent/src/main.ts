@@ -23,12 +23,12 @@ import { planLastDates } from "./last-dates.ts";
 import { listen } from "./listen.ts";
 import { BUILT_IN_SKILLS, HOME as home, OWN_SKILLS } from "./paths.ts";
 import { type Language, inWords, languageOf } from "./language.ts";
-import { keepAttached, onlyFiles, shareFiles } from "./attached.ts";
+import { asAnswer, isOnlyAnswer, keepAttached, onlyFiles, shareFiles } from "./attached.ts";
 import { createPhone } from "./phone.ts";
 import type { Office } from "./phone-app/office.ts";
 import { canSandbox, readText, writeFile } from "./sandbox.ts";
 import { type Health, watchMachine } from "./machine.ts";
-import { type Given, createControl } from "./server.ts";
+import { type Given, type Kept, createControl } from "./server.ts";
 import { canCarryOn, leadingTo, tellEarlier, tellProgress } from "./crew/handoff.ts";
 import { cut, help, readStuck } from "./lift-words.ts";
 import { type Mood, createLift } from "./lift.ts";
@@ -43,8 +43,10 @@ import { openSettings } from "./settings.ts";
 import { CHROME, OPEN_FOLDER, SYSTEM, isMac } from "./system.ts";
 import { type Kite, cutLine, kitesOf, reachedGoal, watchCuts, writtenCut } from "./sky.ts";
 import { createTellings, hasMovedOn, watchSettled } from "./settle.ts";
-import { keepOwn, shareOut } from "./share-out.ts";
+import { keepOwn, shareOut, takeErrands } from "./share-out.ts";
 import { loadSkills } from "./skills.ts";
+import { speaksOfFiles } from "./folders.ts";
+import { cutTo } from "./phone-app/words.ts";
 import { type Earlier, splitTasks } from "./split.ts";
 import { type Source, type Task, createTasks, isOver } from "./tasks.ts";
 import { createTandem } from "./tandem.ts";
@@ -68,6 +70,7 @@ const QUIET_SECONDS = 90;
 /** "Now turn that into slides" may come much later the same day. */
 const REMEMBERED_MS = 12 * 60 * 60_000;
 const MAX_RECENT = 8;
+const MOST_TITLE = 80;
 const MAX_COPIES = 50;
 /** Work that was cut off longer ago than this is left alone, as the user may have done it by now. */
 const CARRIES_ON_WITHIN_MS = 6 * 60 * 60_000;
@@ -110,7 +113,8 @@ function answerOthers(facts: readonly Detail[]): string[] {
 }
 /** What they answer is kept. The board shows that as a step of the job, and the phone has to be told. */
 async function keepAnswer(from: Source, question: string, answer: string): Promise<Detail[]> {
-  const facts = await learning.hearAnswer(question, answer);
+  // Nothing is learned from a file, only from what they say.
+  const facts = isOnlyAnswer(answer) ? [] : await learning.hearAnswer(question, answer);
   const helped = answerOthers(facts);
   if (from === "phone" && facts.length > 0) phone?.remembered(facts.map(written), helped);
   return facts;
@@ -203,20 +207,29 @@ async function give(text: string, isSpoken: boolean, from: Source, files: readon
   if (stuck) { startLift(null, stuck.goal, languageOf(text), from); return { now: [], later: [], isLift: true }; }
   const looks = await firstLook(folder, files);
   const wordless = onlyFiles(text, files);
-  if (wordless) {
+  // "Could you send a photo of it?" is answered by the photo alone. If two jobs asked for one, its text decides.
+  const askedFor = wordless && !hasWaited({ sentAt }) ? tasks.list().filter(({ question }) => question?.kind === "question" && speaksOfFiles(question.text)) : [];
+  if (askedFor.length === 1 && tasks.answer(askedFor[0].id, carryLooks(asAnswer(files), looks))) return { now: [], later: [], passedOn: [askedFor[0].title] };
+  if (wordless && askedFor.length === 0) {
     // It is one job whatever is in there. Only its name comes from the file.
     const [named] = looks.length === 0 ? [] : await splitTasks(text, [], sentAt, tellLooks(looks)).then(({ jobs }) => jobs, () => []);
     const title = named?.title ?? wordless.title;
     tasks.add([{ title, details: carryLooks(wordless.details, looks), due: named?.due }], { said: text, from, isSpoken, language: languageNow() });
     return { now: [title], later: [] };
   }
-  const { now, later, rang, unseen, passedOn, noted, facts, heard, language } = await sortOut(text, from, files, sentAt, looks, own);
-  if (now.length > 0) {
-    const ids = tasks.add(now, { said: text, from, isSpoken, language });
+  const { own: theirs, now, later, rang, unseen, passedOn, noted, facts, heard, language, isChatter } = await sortOut(text, from, files, sentAt, looks, own);
+  const { errands, rest } = takeErrands(now);
+  if (rest.length > 0) {
+    const ids = tasks.add(rest, { said: text, from, isSpoken, language });
     // Only "make it shorter" corrects something. A wish in new work is just part of that work.
-    learning.offer(heard, ids[now.findIndex(({ after }) => after.length > 0)]);
+    learning.offer(heard, ids[rest.findIndex(({ after }) => after.length > 0)]);
   }
-  return { now: now.map(({ title }) => title), later, rang, unseen, passedOn, noted, facts };
+  const keep = (job: Parameters<typeof tasks.leave>[0]): Kept => ({ id: tasks.leave(job), title: job.title, due: job.due });
+  const kept = [...theirs, ...errands].map(keep);
+  // A note is never lost, also when nobody could tell what it means.
+  const isNothing = !isChatter && [now, theirs, later, rang, unseen, passedOn, noted, facts].every(({ length }) => length === 0);
+  const unclear = isNothing && text.trim() ? [keep({ title: cutTo(text.trim(), MOST_TITLE), details: text.trim() })] : [];
+  return { now: rest.map(({ title }) => title), later, rang, unseen, passedOn, noted, facts, kept, unclear, isChatter };
 }
 
 /** Something said straight to one job. */
@@ -232,7 +245,7 @@ const recentJobs = () => tasks.list().filter((task) => !isOver(task) || (task.st
 /** Finds the jobs in a message, and keeps the ones for another time. What changes a job that is going on is passed on to it. */
 async function sortOut(text: string, from: Source, files: readonly string[] = [], sentAt = Date.now(), looks: readonly Look[] = [], ownWords = text) {
   const recent = recentJobs();
-  const [{ language, jobs }, heard, about] = await Promise.all([
+  const [{ language, jobs, isChatter }, heard, about] = await Promise.all([
     splitTasks(text, recent.map((task): Earlier => ({ title: task.title, isGoingOn: !isOver(task), summary: task.result?.summary ?? "", waitsFor: task.question?.text ?? null })), sentAt, tellLooks(looks)), ownWords ? learning.hear(ownWords, recent.map(({ title }) => title)) : [], ownWords ? learning.hearFacts(ownWords) : NOTHING_TOLD,
   ]);
   const noted = await learning.keepStanding(heard);
@@ -258,7 +271,7 @@ async function sortOut(text: string, from: Source, files: readonly string[] = []
     return [`${title} (${next ? clockWords.format(next) : "later"}${time.isOnce ? "" : ", repeats"})`];
   });
   const unseen = timed.flatMap(({ opens, moment }) => (moment === "unseen" ? [opens.trim()] : []));
-  return { own, now, later, rang, unseen, passedOn, noted, facts: facts.map(written), heard, language };
+  return { own, now, later, rang, unseen, passedOn, noted, facts: facts.map(written), heard, language, isChatter };
 }
 
 /** Keeps something until its moment comes, and works out the first small steps right away. Returns how it is told to the user. */

@@ -13,7 +13,7 @@ export type Moment = { kind: "site"; name: string; site: string } | { kind: "bac
 export type Ring = { id: string; title: string; details: string; /** Set when it is the last step of a finished job. */ step: { lastDate: string } | null; person: string; at: number; mood: "asking" | "calling" | "writing" | "message" | "checking"; isListening: boolean; number: string | null; message: string; moment: Moment | null; moves: { text: string; minutes: number }[] };
 /** How the user likes things, in their words, and what Kitefall worked out how to do. */
 export type Learned = { ways: { id: string; text: string; words: string; at: number }[]; knowHow: { name: string; description: string; uses: number; firstSeconds: number; lastSeconds: number }[] };
-export type Given = { added: number; later: string[]; passedOn: string[]; noted: string[]; facts: string[]; unseen: string[]; isLift: boolean };
+export type Given = { added: number; later: string[]; passedOn: string[]; noted: string[]; facts: string[]; unseen: string[]; /** On the user's own list, as only they can do it. */ kept: string[]; /** The same, because nobody could tell what it means. */ unclear: string[]; isLift: boolean };
 /** The user and Kitefall working side by side. Questions wait for the break. */
 export type Tandem = { phase: "focus" | "break" | "over"; minutes: number; startedAt: number; endsAt: number; yours: { taskId: string; title: string } | null };
 /** Work that was only ever the user's own. Kitefall just keeps it on the list. */

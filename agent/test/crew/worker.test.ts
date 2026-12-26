@@ -20,7 +20,7 @@ let folder = "";
 before(async () => { folder = await mkdtemp(join(tmpdir(), "kitefall-work-")); await writeFile(join(folder, "keep.txt"), "mine"); });
 after(() => rm(folder, { recursive: true, force: true }));
 
-function start(moves: Parameters<typeof script>[0], more: Partial<Reporter> = {}, job = "Write the total\nWrite 40 into total.txt", ways: readonly Way[] = [], earlier = "", { surface, saved = [], onAnswer }: { surface?: Surface; saved?: Detail[]; onAnswer?: (question: string, answer: string) => Promise<Detail[]> } = {}, home = folder) {
+function start(moves: Parameters<typeof script>[0], more: Partial<Reporter> = {}, job = "Write the total\nWrite 40 into total.txt", ways: readonly Way[] = [], earlier = "", { surface, saved = [], onAnswer, said = "write the total, and book the train" }: { surface?: Surface; said?: string; saved?: Detail[]; onAnswer?: (question: string, answer: string) => Promise<Detail[]> } = {}, home = folder) {
   const lessons: Lesson[] = [];
   const opened: string[] = [];
   const model = script(moves);
@@ -32,7 +32,7 @@ function start(moves: Parameters<typeof script>[0], more: Partial<Reporter> = {}
     crew: ({ check }) => { if (check) checks.push(check); }, ask: async ({ text }) => { asked.push(text); return "no"; }, ...more,
   };
   const result = doTask(job, {
-    folder, ways, onAnswer, onLesson: (lesson) => { lessons.push(lesson); }, said: "write the total, and book the train", others: ["Book the train"], earlier, trusted: "", language: "English", canRunCommands: true, isHandedOver: false,
+    folder, ways, onAnswer, onLesson: (lesson) => { lessons.push(lesson); }, said, others: ["Book the train"], earlier, trusted: "", language: "English", canRunCommands: true, isHandedOver: false,
     openSurface: async () => { if (!surface) throw new Error("no browser here"); return surface; }, allowedLocal: [], report, signal: new AbortController().signal, skills: [], plugins: [],
     places: { home, store: join(home, ".store") }, keepFile: async (path) => path, rowsBefore: null, details: { list: () => saved.filter(({ value }) => value), skipped: () => saved.filter(({ value }) => !value), all: () => saved, set: async (list) => [...list], add: async (item) => [item] }, readPages: async () => "", keepWebFile: async (url) => `Downloaded/${url.split("/").at(-1)}`, savePages: async () => {}, openTabs: async (urls) => { opened.push(...urls); return true; }, think: model.think,
   });
@@ -209,6 +209,22 @@ test("what the user answers is passed on to be remembered, and what they said be
   assert.ok(!first.includes("00000 12345"), "a phone number goes only to a job that asks for it");
 });
 
+test("for a bare note it asks in words before it wants into a folder", { skip }, async () => {
+  const wantsIn = { name: "open_folder", args: { folder: "Downloads", to: "look" } };
+  const looksIn = { name: "look_in_folder", args: { folder: "Downloads" } };
+  const home = await mkdtemp(join(tmpdir(), "kitefall-note-"));
+  await mkdir(join(home, "Downloads"));
+  const asks = { name: "ask_user", args: { question: "Which company is the bill from?" } };
+  for (const [answer, isOpened] of [["Madhya Power", false], ["it is in my downloads", true]] as const) {
+    const asked: string[] = [];
+    const { model, result } = start([looksIn, wantsIn, asks, wantsIn, done], { ask: async ({ kind, text }) => { asked.push(text); return kind === "question" ? answer : "no"; } }, "bijli bill", [], "", { said: "bijli bill" }, home);
+    await result;
+    assert.equal(asked[0], "Which company is the bill from?");
+    for (const turn of [1, 2]) assert.match(model.asked[turn].messages.at(-1)?.content ?? "", /^Not opened, and the user was not asked/);
+    assert.equal(asked.some((text) => /Downloads/.test(text)), isOpened, answer);
+  }
+});
+
 test("what they didn't want to say before isn't asked again", { skip }, async () => {
   const { model, asked, result } = start([{ name: "ask_user", args: { question: "What is your roll number?" } }, done], {}, "Write to my HOD", [], "", { saved: [{ label: "Roll number", value: "", at: 1 }] });
   await result;
@@ -320,11 +336,11 @@ test("a folder outside the work folder opens after a yes, and stays shut after a
   await writeFile(join(home, "College/marks.txt"), "Ravi 40");
   const moves = [{ name: "open_folder", args: { folder: "college", to: "look" } }, { name: "run_command", args: { command: "cat /folders/College/marks.txt", purpose: "Reading the marks" } }, { name: "finish", args: { is_done: true, summary: "Ravi has 40", files: [] } }];
   const yes: string[] = [];
-  const opened = start(moves, { ask: async ({ text }) => { yes.push(text); return "yes"; } }, undefined, undefined, undefined, undefined, home);
+  const opened = start(moves, { ask: async ({ text }) => { yes.push(text); return "yes"; } }, undefined, undefined, undefined, { said: "read my marks file" }, home);
   await opened.result;
   assert.deepEqual(yes, ["Read files in College"]);
   assert.match(opened.model.last(), /Ravi 40/);
-  const shut = start(moves, {}, undefined, undefined, undefined, undefined, home);
+  const shut = start(moves, {}, undefined, undefined, undefined, { said: "read my marks file" }, home);
   await shut.result;
   assert.deepEqual(shut.asked, ["Read files in College"]);
   assert.doesNotMatch(shut.model.last(), /Ravi 40/);

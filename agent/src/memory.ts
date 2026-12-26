@@ -37,6 +37,7 @@ Many messages are only work, and then the list is empty. Never save:
 - passwords, codes, card, bank account, UPI or government ID numbers. A roll number, or the customer number at a company, is good to know, also when it comes with a job
 - health, religion, caste, politics, money trouble or love, unless they ask you to remember it
 - how they want work written or done, as someone else keeps that
+- a reminder or a job they ask for, with its time.
 - anything you only guess. It has to be in their words. "the dentist" or "papa" alone, with nothing said about them, is no fact${question ? `\nKitefall had asked them: “${question}” The message is their answer, so the question says what the answer is about. An answer that only decides something about this one job is no fact.` : ""}${known.length > 0 ? `\n\nKnown already. If the message changes one of these, use exactly the same label. If it only repeats it, leave it out:\n${known.map((item) => `- ${item.label}${isContact(item) ? "" : `: ${item.value}`}`).join("\n")}` : ""}`;
 
 const essence = (value: string) => value.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();

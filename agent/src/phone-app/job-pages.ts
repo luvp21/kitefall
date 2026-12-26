@@ -1,4 +1,4 @@
-import { isReady, readyWords } from "../left-to.ts";
+import { isReady, readyWords, stepLine } from "../left-to.ts";
 import { needsUser, openSteps } from "../checkin.ts";
 import type { Button, Page } from "../line.ts";
 import { type Task, isOver } from "../tasks.ts";
@@ -36,6 +36,10 @@ export function orderPage(tasks: readonly Task[]): Page {
   return { text: `*${title}*\n\n${tasks.map((task) => `${signOf(task)} *${task.title}*\n${doing(task)}`).join("\n\n")}`, rows: tasks.slice(0, PER_PAGE).map((task) => [openButton(task)]) };
 }
 
+/** What was put on the user's own list, each with a button to tick it off. */
+export const keptPage = (list: readonly { id: string; title: string }[], text: string): Page =>
+  ({ text, rows: list.slice(0, PER_PAGE).map(({ id, title }) => [{ label: `✓ ${cutTo(title, BUTTON_LENGTH)}`, say: `ticked:${id}` }]) });
+
 /** Every job, the newest first. */
 export function jobsPage(all: readonly Task[], from: number): Page {
   const going = all.filter((task) => !isOver(task));
@@ -56,7 +60,7 @@ export function jobsPage(all: readonly Task[], from: number): Page {
 export function leftPage(all: readonly Task[]): Page {
   const waiting = needsUser(all);
   if (waiting.length === 0) return { text: "*Nothing needs you*\nWhatever is left, the laptop is doing.", rows: [[MENU]] };
-  const lines = waiting.map(({ title, question, result, due }) => `${question ? "✋" : "👉"} *${title}*${due ? ` (last date ${due})` : ""}\n${question ? cutTo(question.text, 200) : `${cutTo(result?.yourStep?.text ?? "", 300)} (${result?.yourStep?.minutes} min)`}`);
+  const lines = waiting.map(({ title, question, result, due }) => `${question ? "✋" : "👉"} *${title}*${due ? ` (last date ${due})` : ""}\n${question ? cutTo(question.text, 200) : stepLine(result?.yourStep, 300)}`);
   const rows = waiting.slice(0, PER_PAGE).map((task) => (task.question ? [openButton(task)] : [openButton(task), { label: "✓ Done", say: `ticked:${task.id}` }]));
   return { text: `*Only these need you*\n\n${lines.join("\n\n")}`, rows: [...rows, [MENU]] };
 }
@@ -97,7 +101,7 @@ export function jobPage(task: Task, hasPicture: boolean): Page {
     question && `✋ ${cutTo(question.kind === "approve" ? `${question.text}?` : question.text, MOST_QUESTION)}${question.detail ? `\n\n${cutTo(question.detail, MOST_QUESTION)}` : ""}`,
     result?.summary,
     result?.details && cutTo(result.details, MOST_DETAILS),
-    result?.yourStep && `👉 *Your ${result.yourStep.minutes} min:* ${result.yourStep.text}${task.stepDoneAt === null ? "" : " ✓"}`,
+    result?.yourStep && `👉 *${result.yourStep.minutes > 0 ? `Your ${result.yourStep.minutes} min` : "Yours"}:* ${result.yourStep.text}${task.stepDoneAt === null ? "" : " ✓"}`,
     offer && `You said “${offer.text}”. Should I always do it so?`,
     rows && `${rows.rows.filter(({ state }) => state === "in" || state === "yours").length} of ${countOf(rows.rows.length, "row")} typed in`,
     !isOver(task) && plan && `*The plan*\n${plan.steps.map((step) => `${PLAN_SIGNS[step.state]} ${step.text}`).join("\n")}`,

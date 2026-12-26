@@ -8,8 +8,8 @@ anything final.
 *A real run, sped up. Four messages were sent while Kitefall was off. 52 seconds after it came on, 2 were done and 2 were down to a small
 step. The bill, the marks and both websites were made up for the test.*
 
-Think of something on the way home and you'd text it to yourself, where it stays. Send it to Kitefall on Telegram instead. It waits while
-the laptop is closed, and starts when you open it.
+Think of something on the way home and you'd text it to yourself, where it stays. Send it to Kitefall on Telegram instead. Two words are enough:
+"bijli bill". It waits while the laptop is closed, and starts when you open it.
 
 | You say | It does |
 |---|---|

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { keepOwn, shareOut } from "../src/share-out.ts";
+import { keepOwn, shareOut, takeErrands } from "../src/share-out.ts";
 
 type Doer = "agent" | "user" | "unsaid";
 const job = (title: string, doer: Doer, kind: "laptop" | "person" = "laptop") => ({ title, doer, kind, reminder: null });
@@ -30,4 +30,9 @@ test("with nothing said, only what needs a person is the user's", () => {
 test("a reminder for the user's own work is kept, not dropped", () => {
   const nudge = { title: "Gym", doer: "user" as const, kind: "person" as const, reminder: { person: "", isExact: false } };
   assert.deepEqual(keepOwn("main 8 baje gym jaunga, yaad dilana", [nudge]), { own: [], handed: [nudge] });
+});
+test("what only the user can do is kept for them, unless it belongs to other work", () => {
+  const errand = (title: string, more = {}) => ({ title, isErrand: true, after: [] as string[], needs: [] as number[], ...more });
+  const { errands, rest } = takeErrands([errand("Gym"), errand("Bijli bill", { isErrand: false }), errand("Visit the bank", { needs: [1] }), errand("Call them back", { after: ["a"] })]);
+  assert.deepEqual([errands, rest].map((side) => side.map(({ title }) => title)), [["Gym"], ["Bijli bill", "Visit the bank", "Call them back"]]);
 });

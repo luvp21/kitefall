@@ -35,7 +35,7 @@ import { createShutSites, tellShut } from "./shut-sites.ts";
 import type { Skill } from "./skills.ts";
 import { CHANGED, type StepKind, type Task } from "./tasks.ts";
 import { NEEDS_OWN_WINDOW, NEEDS_SANDBOX, TOOLS, instructions } from "./tools.ts";
-import { createFolders } from "./folders.ts";
+import { ASK_INSTEAD, createFolders, isBareNote, speaksOfFiles } from "./folders.ts";
 import { createSaveCopy } from "./save-copy.ts";
 import { createTidy } from "./tidy.ts";
 import { type LeftKind, readKind } from "./left-to.ts";
@@ -170,6 +170,9 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
   let surface: Surface | null = null;
   /** Empty fields it was told about, so it can still leave one empty on purpose. */
   let remindedOf: ReadonlySet<string> = new Set();
+  let isSentToFiles = false;
+  /** A bare note is no reason to look into a folder, until the user says that something is there. */
+  const isGuessing = () => !isSentToFiles && isBareNote(said || task);
   /** What went out with the user's yes. None of it can be taken back, and nobody should send it twice without noticing. */
   let sent: readonly string[] = [];
   /** A second agent opens the shop as a stranger and finds an empty cart. */
@@ -335,7 +338,7 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
     },
     open_list: ({ path, skip }) => list.begin(words(path), Math.max(0, Math.trunc(Number(skip)) || 0)),
     type_the_rest: () => list.typeRest(),
-    look_in_folder: tidy.look,
+    look_in_folder: async (args) => (isGuessing() ? ASK_INSTEAD : tidy.look(args)),
     sort_folder: tidy.sort,
     put_back: tidy.putBack,
     async save_from_web({ url }) {
@@ -347,6 +350,7 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
       return `Saved in the work folder as ${await keepWebFile(address, signal)}. If the user should have it, name it in files when you finish.`;
     },
     async open_folder({ folder: wanted, to }) {
+      if (isGuessing()) return ASK_INSTEAD;
       const told = await folders.open(words(wanted), to === "change");
       hasOpenedFolder ||= folders.list().length > 0;
       return told;
@@ -493,6 +497,7 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
         return `Not asked, because they didn't know or didn't want to say this before: ${refused.map(({ label }) => label).join(", ")}. Do without it. If you still need something else, ask only for that.`;
       }
       const answer = await ask({ kind: "question", text: words(question) });
+      isSentToFiles ||= speaksOfFiles(answer);
       known = [...known, `Asked “${words(question)}”, they answered: ${answer}`];
       // Remembering goes on by itself, so the job doesn't wait for it.
       void onAnswer?.(words(question), answer).then((kept) => { if (kept.length > 0) step("file", `Remembered for next time: ${kept.map(({ label }) => label).join(", ")}`); }, (cause: Error) => console.warn("An answer was not remembered:", cause.message));

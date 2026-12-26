@@ -5,6 +5,7 @@ import type { Helper } from "./crew/helpers.ts";
 import type { Plan } from "./crew/plan.ts";
 import type { HandedTab } from "./handed-tab.ts";
 import { type Language, inWords, languageOf } from "./language.ts";
+import { readLastDate } from "./last-dates.ts";
 import type { Listed } from "./links.ts";
 import type { Heard } from "./ways.ts";
 import type { Question, Reporter, Result } from "./worker.ts";
@@ -12,7 +13,6 @@ import type { Question, Reporter, Result } from "./worker.ts";
 const MAX_AT_ONCE = 4;
 const KEPT_STEPS = 80;
 /** A guess for a job Kitefall hasn't looked at. */
-const LEFT_MINUTES = 25;
 
 export const stepKinds = ["search", "web", "press", "type", "command", "file", "skill", "plugin", "crew", "you"] as const;
 export type StepKind = (typeof stepKinds)[number];
@@ -157,13 +157,13 @@ export function createTasks(work: Work, onChange: (tasks: readonly Task[]) => vo
       startNext();
       return added.map(({ id }) => id);
     },
-    /** Keeps a job that only the user can do. Kitefall never starts it, but it stays on their list until it is ticked. */
+    /** Keeps a job that only the user can do. Kitefall never starts it, but it stays on their list until it is ticked. With a last date it comes back in time. */
     leave({ title, details, putOffDays = 0, due = null }: { title: string; details: string; putOffDays?: number; due?: string | null }): string {
       const id = crypto.randomUUID();
       const at = Date.now();
       tasks = [...tasks, {
         ...FRESH, id, title, details, note: { id: crypto.randomUUID(), text: details, from: "laptop", isSpoken: false, language: languageOf(details) }, tab: null, status: "done", putOffDays, due, isRoutine: false,
-        result: { isDone: true, summary: "", details: "", files: [], yourStep: { text: details, minutes: LEFT_MINUTES, lastDate: null } }, addedAt: at, endedAt: at,
+        result: { isDone: true, summary: "", details: "", files: [], yourStep: { text: details, minutes: 0, lastDate: readLastDate(due) } }, addedAt: at, endedAt: at,
       }];
       onChange(tasks);
       return id;

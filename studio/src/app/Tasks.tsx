@@ -80,7 +80,7 @@ export function Tasks({ tasks, later, place, act }: { tasks: Task[]; later: Late
             { key: "title", header: "Task", width: proportional(5), renderCell: (task: Task) => <button className="title" type="button" onClick={() => open(task.id)}>{task.title}</button> },
             { key: "result", header: "Result", width: proportional(8), renderCell: (task: Task) => <span className="muted">{task.result?.summary || (isLeftToUser(task) ? task.result?.yourStep?.text : "Stopped before it was done")}</span> },
             { key: "status", header: "Status", width: pixel(160), renderCell: (task: Task) => <State status={shownStatus(task)} ready={readyWords(task).short} /> },
-            { key: "took", header: "Took", width: pixel(72), align: "end", renderCell: (task: Task) => <span className="num muted">{clock(timeTaken(task))}</span> },
+            { key: "took", header: "Took", width: pixel(72), align: "end", renderCell: (task: Task) => <span className="num muted">{task.startedAt ? clock(timeTaken(task)) : ""}</span> },
             { key: "when", header: "When", width: pixel(168), align: "end", renderCell: (task: Task) => <span className="num muted">{when(task.addedAt)}</span> },
           ]}
         />

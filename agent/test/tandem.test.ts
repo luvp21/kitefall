@@ -55,6 +55,10 @@ test("a job left to the user stays on their list until it is ticked", () => {
   const tasks = createTasks(async () => { throw new Error("Kitefall must not start it"); }, () => {});
   const id = tasks.leave({ title: "Physics revise karna", details: "chapter 4", putOffDays: 14 });
   assert.deepEqual(openSteps(tasks.list()).map((item) => [item.id, item.putOffDays, item.startedAt]), [[id, 14, null]]);
+  const soon = new Date(Date.now() + 3 * 86_400_000).toLocaleDateString("en-CA");
+  const dated = tasks.leave({ title: "Submit DBMS", details: "dbms friday", due: soon });
+  assert.equal(tasks.list().find((item) => item.id === dated)?.result?.yourStep?.lastDate, soon, "so it comes back in time");
+  tasks.tickStep(dated, true);
   tasks.tickStep(id, true);
   assert.equal(openSteps(tasks.list()).length, 0);
 });

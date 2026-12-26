@@ -6,6 +6,8 @@ const MAX_TASKS = 6;
 const MAX_DAYS = 3650;
 const MAX_WAIT = 7 * 24 * 60;
 const WORDS_OF_A_JOB = 5;
+/** A reminder for a day without a time rings in the morning. */
+const MORNING = "09:00";
 const LANGUAGE = { type: "string", enum: LANGUAGES, description: "The language the message is in, also when it is written in English letters. Hinglish for Hindi." };
 const ABOUT = {
   about: { type: "integer", description: "The number of the earlier job this belongs to, if the message changes it, adds to it or builds on it. Otherwise 0." },
@@ -35,12 +37,14 @@ const toolFor = (hasEarlier: boolean) => defineTool("save_tasks", "Save each sep
         person: { type: "string", description: "Only if the reminder is just to call, text or talk to one human: who, as the user calls them, such as Mumma or Rohit. Empty for sending a resume, file, form or email, and for a company or an office." },
         doer: { type: "string", enum: ["agent", "user", "unsaid"], description: "Who the user says does it. user only for 'main karunga', 'main ... kar leta hoon', 'khud', 'I'll' or 'myself'. agent for an order: 'bhar do', 'banao', 'nikaalo', 'tum karo', 'you find'. unsaid if they only name the work: 'karna hai', 'mujhe ... karna hai', 'pending hai', 'I need to'." },
         kind: { type: "string", enum: ["laptop", "person"], description: "laptop for reading pages, notes, code, letters, forms, emails, resumes, research, videos and files. person for a phone call, a visit, exercise, cleaning, practice, studying or revising for a test, and talking to someone." },
+        is_errand: { type: "boolean", description: "Only for kind person: true if they simply have to do it and there is nothing useful to look up or write for it first: calling family or a friend, gym, groceries, giving a book back, a haircut, paying a friend back, studying from their own notes. False if something has to be found out, filled in or written, such as a recharge or a bill on a website, the number of an office, opening hours, which papers to bring or what to say to a bank, and whenever they ask for help with it." },
         needs: { type: "array", items: { type: "integer" }, description: "The numbers of other jobs in this message, counted from 1, that must be finished first because this one uses the results of two or more of them. Usually empty." },
         ...(hasEarlier ? ABOUT : {}),
       },
-      required: ["title", "details", "put_off_days", "due", "repeat", "time", "in_minutes", "date", "weekday", "opens", "site", "each_time", "is_reminder", "person", "doer", "kind", "needs", ...(hasEarlier ? Object.keys(ABOUT) : [])],
+      required: ["title", "details", "put_off_days", "due", "repeat", "time", "in_minutes", "date", "weekday", "opens", "site", "each_time", "is_reminder", "person", "doer", "kind", "is_errand", "needs", ...(hasEarlier ? Object.keys(ABOUT) : [])],
     },
   },
+  is_chatter: { type: "boolean", description: "True only if the whole message is a greeting, thanks, an okay, a joke or good wishes to the reader, so there is nothing in it to do or to come back to." },
 });
 export type Earlier = { title: string; isGoingOn: boolean; summary: string; /** What it asked the user, if it waits for an answer. */ waitsFor?: string | null };
 const MAX_SUMMARY = 200;
@@ -53,6 +57,8 @@ const prompt = (earlier: readonly Earlier[], sentAt: number) => `Now it is ${new
 The user hands over pending work to an agent, often as one messy voice note in Hindi, Hinglish or English.
 Split it into separate jobs. Steps of one job stay together as one, and all work on one project or file is one job. A step that needs what another step finds or makes belongs to the same job: "5 best videos dhundo, order mein kholo aur pehle wale ke notes banao" is one job. "X seekhna hai, uske videos dhundo" is one job too, as the first part is only the reason. Different pending work in one sentence stays separate. Never save the same job twice. Copy shared facts, such as the user's own details, into every job that needs them.
 Work only the user can do in person, such as a call, a visit or a payment, is a job too: the agent prepares it for them. Getting ready for it is that same one job, never two: "I keep putting off calling the bank, write down what to say" is one job with the title "Call the bank", kind person and doer agent, as the agent writes the words. If they only name the call or the visit, its doer is user. Add nothing they didn't say, but write the name of a famous person, company or product correctly if it was misheard or misspelt. A question that can be answered or looked up is a job too: "What is 18% GST on 2,450?" If there is no job in it, save an empty list.
+Many messages are notes people send to themselves so they don't forget, of one to four words. Such a note is a job: "dentist" is the visit to the dentist, "milk eggs bread" is buying them, "bijli bill" is paying it. A bill, a fee, a recharge, a ticket, a subscription, an application or anything else that is settled online is kind laptop and no errand, as the agent gets it ready up to the last click. A note without a time or a day is no reminder, and "assignment sub friday" names its last date, so that goes into due. Say in the title what is most likely meant, put exactly their words in details, and add no guess. Only if you truly can't tell what is meant, such as "wifi" or a bare name, save nothing. A link alone is something they want to look at later, so it is a job for the laptop: open that link, say in a few lines what it is about, and what is worth knowing or doing. Copy the link into details.
+"happy bday Rohit tomorrow" is a reminder, once, tomorrow, with person Rohit, as they want to wish them on that day. A day without a clock time gets no time.
 Three jobs where the last one uses the results of both others, such as "compare laptops, add up my expenses, then write one page saying which laptop I can afford", stay three jobs, and the last one lists the other two in needs.
 Save every job in the message, also what the user keeps for themselves, and say in doer who does it. "main lab report likhunga, tum notes banao aur ticket dhundo" is three jobs: the lab report (user), the notes (agent) and the ticket (agent). "you" and "tum" always mean the agent.
 A line that starts with "Attached, in the work folder:" names files from the user. Copy the whole name of a file, with Attached/, into the details of every job that needs it, and of no other. Reading a file is never a job of its own, only what should be done with it is: "see what this bill says and pay it" is one job. If the text of a file is given, name the job after what the file really is, such as "Pay the electricity bill", and never "the photo" or a guess: "bharna" is to pay a bill, but to fill in a form. Its last date is the due date of the job, and its amount belongs in details.
@@ -60,12 +66,16 @@ Work with a deadline is a job that starts now: "kal tak chahiye" has repeat now.
 "aaj raat 11 baje deals dhundh ke rakhna" is once, today at 23:00: a job with a time is never now. But "5 baje ki train dhundo" is now, with no time, as 5 o'clock belongs to the train and not to the job.
 "8 baje Mumma ko call karna hai" is a reminder, once, today at 20:00 if that is still ahead, with person Mumma. "10 minute baad yaad dilana" is a reminder, once, with in_minutes 10. The title of a reminder names only what the user has to do, in the language of the message, such as "Finish the assignment" or "Gas band karna", without "remind", "ask", "yaad dilana" or the time. In details, keep what it is about, but not the time or moment it waits for.
 "When I next open YouTube, remind me about the assignment" is one reminder with opens YouTube, site youtube.com and repeat now. But "open YouTube and find a song" and "I opened YouTube and wasted an hour" have nothing in opens, as they wait for nothing.${aboutEarlier(earlier)}`;
-const saved = z.object({ language: z.enum(LANGUAGES).catch("English"), tasks: z.array(z.object({ title: z.string().trim().min(1).max(120), details: z.string().trim().min(1).max(4000), repeat: z.enum(["now", "once", "daily", "weekdays", "weekly"]).catch("now"), time: z.string().catch(""), in_minutes: z.number().int().min(0).max(MAX_WAIT).catch(0), date: z.string().catch(""), weekday: z.string().catch(""), opens: z.string().catch(""), site: z.string().catch(""), each_time: z.boolean().catch(false),
-  is_reminder: z.boolean().catch(false), person: z.string().trim().max(60).catch(""), doer: z.enum(["agent", "user", "unsaid"]).catch("unsaid"), kind: z.enum(["laptop", "person"]).catch("laptop"),
+const saved = z.object({ language: z.enum(LANGUAGES).catch("English"), is_chatter: z.boolean().catch(false), tasks: z.array(z.object({ title: z.string().trim().min(1).max(120), details: z.string().trim().min(1).max(4000), repeat: z.enum(["now", "once", "daily", "weekdays", "weekly"]).catch("now"), time: z.string().catch(""), in_minutes: z.number().int().min(0).max(MAX_WAIT).catch(0), date: z.string().catch(""), weekday: z.string().catch(""), opens: z.string().catch(""), site: z.string().catch(""), each_time: z.boolean().catch(false),
+  is_reminder: z.boolean().catch(false), person: z.string().trim().max(60).catch(""), doer: z.enum(["agent", "user", "unsaid"]).catch("unsaid"), kind: z.enum(["laptop", "person"]).catch("laptop"), is_errand: z.boolean().catch(false),
   put_off_days: z.number().int().min(0).max(MAX_DAYS).catch(0), due: z.iso.date().nullable().catch(null),
   needs: z.array(z.number().int()).catch([]), about: z.number().int().catch(0), is_change: z.boolean().catch(false), needs_end: z.boolean().catch(false) })) });
 
 type Job = z.infer<typeof saved>["tasks"][number];
+
+/** Whether the user can only do it themselves. A reminder is that by its nature, so one without a time or moment goes on their list. */
+const isForUser = ({ kind, doer, repeat, time, opens }: Pick<Job, "kind" | "doer" | "repeat" | "time" | "opens">, isErrand: boolean, isReminder: boolean) =>
+  (isErrand && kind === "person" && doer !== "agent") || (isReminder && repeat === "now" && !time.trim() && !opens.trim());
 
 /** Letters, vowel signs and numbers only, so capitals, spaces and punctuation don't hide a repeat. */
 const essence = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
@@ -85,12 +95,12 @@ async function readTasks(said: string, earlier: readonly Earlier[], sentAt: numb
 export async function splitTasks(said: string, earlier: readonly Earlier[] = [], sentAt = Date.now(), attached = "") {
   const first = await readTasks(said, earlier, sentAt, attached);
   // Now and then the model finds nothing in a full sentence of work, so that one gets a second look.
-  const { language, tasks } = first.tasks.length === 0 && said.trim().split(/\s+/).length >= WORDS_OF_A_JOB ? await readTasks(`Find the work in this message, and save each job:\n${said}`, earlier, sentAt, attached) : first;
+  const { language, tasks, is_chatter: isChatter } = first.tasks.length === 0 && said.trim().split(/\s+/).length >= WORDS_OF_A_JOB ? await readTasks(`Find the work in this message, and save each job:\n${said}`, earlier, sentAt, attached) : first;
   const numbered = tasks.map((job, index) => ({ ...job, key: index + 1 }));
-  const jobs = withoutRepeats(numbered).slice(0, MAX_TASKS).map(({ put_off_days: putOffDays, is_reminder: isReminder, in_minutes: inMinutes, each_time: isEachTime, is_change: isChange, needs_end: needsEnd, about, person, needs, ...job }) => ({
-    ...job, putOffDays, inMinutes, isEachTime, reminder: isReminder ? { person, isExact: inMinutes > 0 } : null,
+  const jobs = withoutRepeats(numbered).slice(0, MAX_TASKS).map(({ put_off_days: putOffDays, is_reminder: isReminder, in_minutes: inMinutes, each_time: isEachTime, is_change: isChange, needs_end: needsEnd, is_errand: isErrand, about, person, needs, ...job }) => ({
+    ...job, time: isReminder && !job.time.trim() && job.repeat !== "now" && inMinutes === 0 ? MORNING : job.time, isErrand: isForUser(job, isErrand, isReminder && inMinutes === 0), putOffDays, inMinutes, isEachTime, reminder: isReminder ? { person, isExact: inMinutes > 0 } : null,
     // Only an earlier one, so two jobs can never wait for each other.
     needs: needs.filter((key) => key > 0 && key < job.key), needsEnd: needsEnd || needs.length > 0, about: earlier[about - 1] ? about - 1 : null, isChange: isChange && Boolean(earlier[about - 1]?.isGoingOn),
   }));
-  return { language: languageOf(said, language), jobs };
+  return { language: languageOf(said, language), jobs, isChatter: isChatter && jobs.length === 0 };
 }

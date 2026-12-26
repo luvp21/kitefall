@@ -44,6 +44,9 @@ export function onlyFiles(text: string, files: readonly string[]): { title: stri
   const [name] = files.map((file) => file.slice(FOLDER.length + 1).replace(/\.[^.]+$/, ""));
   return { title: `See what “${name}” needs`, details: text };
 }
+/** Files without a word, as the answer to a job that asked for them. */
+export const asAnswer = (files: readonly string[]) => `Here it is.\n${WHERE} ${files.join(", ")}`;
+export const isOnlyAnswer = (answer: string) => answer.startsWith(asAnswer([]).trimEnd());
 /** Tells a job about files it doesn't name yet. */
 export const carryFiles = (details: string, files: readonly string[]) => {
   const missing = files.filter((file) => !details.includes(file));

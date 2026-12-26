@@ -11,7 +11,7 @@ import { Mark } from "../shared/Mark";
 import { ChecksView } from "../shared/Bench";
 import { RowsView } from "../shared/Rows";
 import { YourStep } from "../shared/YourStep";
-import { noteAfter, post, useAgent, useNow, useWindowPicture } from "../shared/agent";
+import { isTaken, noteAfter, post, useAgent, useNow, useWindowPicture } from "../shared/agent";
 import { clock, timeTaken } from "../shared/format";
 import { Ask, State, StepLine } from "../shared/parts";
 import { type Given, type Order, type Task, isActive, isOver, linesOf, shownStatus } from "../shared/types";
@@ -81,8 +81,8 @@ export function Panel({ windowId }: { windowId: number }) {
     try {
       const given = await post<Given>("/api/tasks", { text, files: attached.files.flatMap(({ path }) => path ?? []), tab: isHanded && tab ? { panel, ...tab } : null });
       setNote(noteAfter(text, given));
-      if (given.added + given.later.length + given.passedOn.length > 0) attached.clear();
-      return given.added + given.later.length + given.passedOn.length > 0;
+      if (isTaken(given)) attached.clear();
+      return isTaken(given);
     } catch (cause) {
       setNote((cause as Error).message);
       return false;

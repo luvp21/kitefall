@@ -3,13 +3,13 @@ import { basename } from "node:path";
 import { withFiles } from "./attached.ts";
 import { isSomethingElse, meaningOf } from "./decide.ts";
 import { type Language, inWords, languageOf } from "./language.ts";
-import { isReady, readyWords } from "./left-to.ts";
+import { isReady, readyWords, stepLine } from "./left-to.ts";
 import { type Choices, type Extras, type Incoming, type Line, PAGE } from "./line.ts";
 import { createApp } from "./phone-app/app.ts";
 import type { Office } from "./phone-app/office.ts";
 import type { Ring } from "./ring.ts";
 import { writtenQuestion } from "./ring-words.ts";
-import type { Given } from "./server.ts";
+import type { Given, Kept } from "./server.ts";
 import { writtenCut } from "./sky.ts";
 import { type Task, type Tasks, isOver } from "./tasks.ts";
 import type { Question } from "./worker.ts";
@@ -86,7 +86,8 @@ const howToReply = ({ mood, person, language }: Ring) => {
 const TICKED = /^(\d{1,2})?\s*(ho gaya|hogaya|kar diya|done|finished|हो गया|कर दिया)$/u;
 type Asked = { id: string; question: Question; about: string; at: number | null; /** They went on to something else, so a newer question may take its place. */ isPassed?: boolean };
 /** What one message led to: the jobs that started, and what there is to say about it. */
-type Taken = { started: readonly string[]; parts: readonly string[] };
+type Taken = { started: readonly string[]; parts: readonly string[]; /** What went on the user's own list. */ kept: readonly Kept[]; unclear: readonly Kept[] };
+const NOTHING_TAKEN: Taken = { started: [], parts: [], kept: [], unclear: [] };
 type Options = {
   /** True while the user is focused at the laptop. */
   isHolding: () => boolean;
@@ -291,8 +292,8 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
     if (await takeTick(text)) return;
     if (files.length === 0 && await takeLooseAnswer(text, incoming.sentAt)) return;
     if (readAnswer(text)) { await say(words("There is no open question right now.", "Abhi koi sawaal khula nahi hai.")); return; }
-    const { started, parts, isShown } = await takeWork(text, isSpoken, files, incoming.sentAt, incoming.own);
-    if (!isShown) await tellTaken({ started, parts });
+    const { isShown, ...taken } = await takeWork(text, isSpoken, files, incoming.sentAt, incoming.own);
+    if (!isShown) await tellTaken(taken);
     await passOver(open);
   }
 
@@ -301,10 +302,10 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
   /** Starts what is in a message, and says in words what became of it. */
   async function takeWork(text: string, isSpoken: boolean, files: readonly string[], sentAt: number, own = text): Promise<Taken & { isShown?: boolean }> {
     const known = new Set(tasks().list().map(({ id }) => id));
-    const { now, later, rang: late = [], passedOn = [], noted = [], facts = [], unseen = [], isLift = false } = await give(text, isSpoken, files, sentAt, own);
+    const { now, later, rang: late = [], passedOn = [], noted = [], facts = [], unseen = [], kept = [], unclear = [], isChatter = false, isLift = false } = await give(text, isSpoken, files, sentAt, own);
     const heard = isSpoken ? [`🎙️ “${text}”`] : [];
     // The first move comes as a page.
-    if (isLift) { if (heard.length > 0) await say(heard[0]); await app?.show("lift"); return { started: [], parts: [], isShown: true }; }
+    if (isLift) { if (heard.length > 0) await say(heard[0]); await app?.show("lift"); return { ...NOTHING_TAKEN, isShown: true }; }
     const started = tasks().list().filter(({ id, note }) => !known.has(id) && note.from === "phone").map(({ id }) => id);
     // Jobs that started get a message that follows them, so only the rest is said here.
     const isFollowed = app !== null && started.length > 0;
@@ -317,12 +318,24 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
       late.length > 0 && `${words("Its time has passed, so I’m asking you now", "Iska time nikal gaya, isliye abhi pooch raha hoon")}: ${late.join(", ")}`,
       unseen.length > 0 && words(`I can’t notice when you open ${unseen.join(" or ")}. Give me a time or a website instead.`, `${unseen.join(" ya ")} kab khulta hai, ye pata nahi chalta. Time ya website bata do.`),
     ].filter((part) => part !== false);
-    if (parts.length === 0 && !isFollowed) return { started, parts: [...heard, words("I found no job in that. What should I do?", "Isme koi kaam nahi mila. Batao kya karna hai?")] };
-    return { started, parts: [...heard, ...parts] };
+    // Thanks that were sent while the laptop was off need no answer any more.
+    if (isChatter && parts.length === 0) return { ...NOTHING_TAKEN, parts: hasWaited({ sentAt }) ? [] : [words("Okay. Send me the next thing whenever it comes to mind.", "Theek hai. Agla kaam jab yaad aaye, bhej dena.")] };
+    return { started, parts: [...heard, ...parts], kept, unclear };
   }
-  async function tellTaken({ started, parts }: Taken) {
+  /** What stays with the user, in one message where each thing can be ticked off. */
+  async function tellKept(kept: readonly Kept[], unclear: readonly Kept[]) {
+    const lines = kept.map(({ title, due }) => `👉 ${title}${due ? ` (last date ${due})` : ""}`).join("\n");
+    const unsure = unclear.map(({ title }) => `“${title}”`).join(", ");
+    const text = [
+      kept.length > 0 && `*${words("On your list", "Tumhari list me")}*\n${words("Only you can do", "Ye tumhe hi karna hai")}${kept.length === 1 ? words(" this one", "") : words(" these", "")}. ${words("Give me a time, such as “gym at 7”, and I’ll remind you.", "Time bata do, jaise “gym 7 baje”, to main yaad dila dunga.")}\n\n${lines}`,
+      unclear.length > 0 && words(`I’m not sure what to do with ${unsure}, so I kept it on your list. Tell me a little more and I’ll start.`, `${unsure} me kya karna hai, samajh nahi aaya, isliye list me rakh liya. Thoda aur batao, main shuru karta hoon.`),
+    ].filter(Boolean).join("\n\n");
+    await (app ? app.kept([...kept, ...unclear], text) : say(text));
+  }
+  async function tellTaken({ started, parts, kept, unclear }: Taken) {
     if (app && started.length > 0) await app.order(started, parts.map((part) => `${part}\n\n`).join(""));
     else if (parts.length > 0) await say(parts.join("\n\n"));
+    if (kept.length + unclear.length > 0) await tellKept(kept, unclear);
   }
 
   /** Voice notes and files become words, with the files kept in the work folder. Null if something was wrong, which was said. */
@@ -363,7 +376,7 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
         : words(`The laptop is back. You sent ${work.length} messages while it was off. Starting now.`, `Laptop khul gaya. Band tha tab tumne ${work.length} message bheje the. Abhi shuru karta hoon.`));
     }
     const sorted = work.length > 0 ? arrived?.(work) : undefined;
-    let taken: Taken = { started: [], parts: [] };
+    let taken = NOTHING_TAKEN;
     for (const incoming of all) {
       if (work.includes(incoming)) {
         let found: { text: string; ids: readonly string[] } = { text: incoming.text, ids: [] };
@@ -371,9 +384,9 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
           const message = await read(incoming);
           if (message && CANCEL.has(plain(message.text))) await stopAll();
           else if (message) {
-            const { started, parts } = await takeWork(message.text, message.isSpoken, message.files, incoming.sentAt, incoming.own);
-            taken = { started: [...taken.started, ...started], parts: [...taken.parts, ...parts] };
-            found = { text: message.text, ids: started };
+            const { started, parts, kept, unclear } = await takeWork(message.text, message.isSpoken, message.files, incoming.sentAt, incoming.own);
+            taken = { started: [...taken.started, ...started], parts: [...taken.parts, ...parts], kept: [...taken.kept, ...kept], unclear: [...taken.unclear, ...unclear] };
+            found = { text: message.text, ids: [...started, ...[...kept, ...unclear].map(({ id }) => id)] };
           }
         } catch (cause) { await tellFailed(cause); }
         sorted?.(work.indexOf(incoming), found.text, found.ids);
@@ -456,7 +469,7 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
     /** The daily nudge, as a numbered list. */
     remind(open: readonly Task[]) {
       reminded = open.map(({ id }) => id);
-      const lines = open.map(({ title, question, result, due }, index) => `${index + 1}. *${title}*${due ? ` (last date ${due})` : ""}\n${question ? `${words("Waiting for your answer", "Tumhare jawab ka intezaar")}: ${question.text}` : `${result?.yourStep?.text} (${result?.yourStep?.minutes} min)`}`);
+      const lines = open.map(({ title, question, result, due }, index) => `${index + 1}. *${title}*${due ? ` (last date ${due})` : ""}\n${question ? `${words("Waiting for your answer", "Tumhare jawab ka intezaar")}: ${question.text}` : stepLine(result?.yourStep)}`);
       void say(`${words("Only this is left", "Bas itna baaki hai")}:\n\n${lines.join("\n\n")}\n\n${words("When one is done, send its number: *1 done*", "Jo ho jaaye, uska number bhejo: *1 ho gaya*")}`);
     },
     /** Sends a spoken summary, for people who sent a voice note. */

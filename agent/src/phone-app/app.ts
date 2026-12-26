@@ -4,7 +4,7 @@ import type { Board, Page } from "../line.ts";
 import { writtenCut } from "../sky.ts";
 import { type Task, isOver } from "../tasks.ts";
 import { createFollower } from "./follow.ts";
-import { jobPage, jobsPage, leftPage, linksPage, stepsPage, stuckPage, surePage } from "./job-pages.ts";
+import { jobPage, jobsPage, keptPage, leftPage, linksPage, stepsPage, stuckPage, surePage } from "./job-pages.ts";
 import type { Office } from "./office.ts";
 import { CHECK_IN_TIMES, REASONS, detailPage, helpPage, laterPage, learnedPage, liftPage, menuPage, settingsPage, skyPage, togetherPage, whyPage, youPage } from "./other-pages.ts";
 import { questionTag, readTime, tagOf } from "./words.ts";
@@ -190,6 +190,7 @@ export function createApp({ board, office, say, shot, sendFiles, isHinglish, now
   const isWaiting = () => waiting !== null && now() - waiting.at < WAITS_MS;
   return {
     look: follower.look, order: follower.order, ask, show,
+    kept: async (list: Parameters<typeof keptPage>[0], text: string) => { await board.post(keptPage(list, text)); },
     isFollowed: (id: string) => followed.has(id),
     /** When a page asked for words, and still waits for them. Null if none does. */
     waitsSince: () => (isWaiting() ? waiting!.at : null),

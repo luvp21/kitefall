@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { type Language, isWrittenIn, languageOf, spokenRules, withoutDashes } from "./language.ts";
-import { isReady, readyWords } from "./left-to.ts";
+import { isReady, readyWords, stepLine } from "./left-to.ts";
 import { TALK_MODEL, defineTool, nextMove } from "./sarvam.ts";
 import { playSound } from "./system.ts";
 import type { Task } from "./tasks.ts";
@@ -91,7 +91,7 @@ Today is ${new Date().toDateString()}`;
 
 /** One small push towards the first thing on the list, not a reading of the whole list. */
 export async function composeReminder(open: readonly Task[], language: Language): Promise<string> {
-  const facts = open.map(({ title, due, question, result }) => `- ${title}: ${question ? `waiting for their answer: ${question.text}` : `${result?.yourStep?.text} (${result?.yourStep?.minutes} min)`}${due ? `, last date ${due}` : ""}`).join("\n");
+  const facts = open.map(({ title, due, question, result }) => `- ${title}: ${question ? `waiting for their answer: ${question.text}` : stepLine(result?.yourStep)}${due ? `, last date ${due}` : ""}`).join("\n");
   return sayFrom(nudge(language), `${open.length} left:\n${facts}`, language);
 }
 

@@ -196,3 +196,28 @@ test("an answer that is remembered is said, with the other jobs it helped", asyn
   await new Promise((done) => setTimeout(done, 10));
   assert.deepEqual(sent, ["I’ll remember this about you:\n• HOD: Dr. Mehta\n\nThat was all I needed for this too: Bonafide email", "I’ll remember this about you:\n• Landlord: Mr Shah"]);
 });
+
+test("what only the user can do is said in one message, and thanks are no job", async () => {
+  const sent: string[] = [];
+  let inbox: Incoming[] = [];
+  const write = (text: string): Incoming => ({ text, sentAt: Date.now(), voice: async () => null, files: async () => [] });
+  const until = async (isTrue: () => boolean) => { for (let tries = 0; tries < 200 && !isTrue(); tries++) await new Promise((done) => setTimeout(done, 5)); assert.ok(isTrue()); };
+  const all = createTasks(async () => ({ isDone: true, summary: "", details: "", files: [] }), () => {});
+  const phone = createPhone({
+    isHolding: () => false, tasks: () => all, past: [], shot: async () => null, listen: async () => "", answerRing: async () => null,
+    line: { name: "Phone", pauseMs: 5, stop: () => {}, poll: async () => { const now = inbox; inbox = []; return now; }, send: async (text) => { sent.push(text); }, sendDocument: async () => {} },
+    openFile: async () => null, attach: async (name) => name,
+    give: async (text) => (text === "ok thanks" ? { now: [], later: [], isChatter: true } : text === "wifi" ? { now: [], later: [], unclear: [{ id: "c", title: "wifi" }] } : { now: [], later: [], kept: [{ id: "a", title: "Go to the gym" }, { id: "b", title: "Submit DBMS", due: "2027-01-01" }] }),
+  });
+  phone.start();
+  inbox = [write("gym, and dbms on friday")];
+  await until(() => sent.length === 1);
+  assert.match(sent[0], /^\*On your list\*\nOnly you can do these\.[^\n]*\n\n👉 Go to the gym\n👉 Submit DBMS \(last date 2027-01-01\)$/);
+  inbox = [write("wifi")];
+  await until(() => sent.length === 2);
+  assert.match(sent[1], /^I’m not sure what to do with “wifi”, so I kept it on your list/);
+  inbox = [write("ok thanks")];
+  await until(() => sent.length === 3);
+  assert.match(sent[2], /^Okay\./);
+  phone.stop();
+});

@@ -12,6 +12,10 @@ The board opens by itself then. If it is open behind other tabs, it comes to the
 It doesn't matter how long the laptop was closed: what you sent before you opened it has waited. Your messages hang from a line as you wrote them, fold into kites once their
 jobs are known, and fall when they are done. What is left at the end is yours, with a button that starts it.
 
+- **Short notes are enough.** "bijli bill", "cancel netflix" or a link alone is work: the bill gets ready to pay, the link is read for you.
+  If a note says too little, you get one question. "Could you send a photo of it?" is answered by the photo alone.
+- **No note is lost.** What only you can do, such as "gym", "milk eggs bread" or "dentist", goes on your list with a button to tick it off, and a
+  last date such as "friday" brings it back in time. If nobody can tell what "wifi" means, the bot says so and keeps it too.
 - **A picture or a PDF is read first**, so its job is called "Pay the electricity bill" and not "the photo". A note and the picture you
   forwarded with it are one message. For a made-up bill, amount, last date and reminder were ready 12 to 18 seconds after the start.
 - **Times count from when you wrote it.** "Tomorrow" means the day after you sent it, not the day after you opened the laptop.

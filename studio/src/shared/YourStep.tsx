@@ -12,11 +12,11 @@ export function YourStep({ task, onTick, onStart, hasTitle = false }: { task: Ta
     <div className="last-step" data-done={isDone}>
       <button className="tick" type="button" role="checkbox" aria-checked={isDone} onClick={() => onTick(!isDone)} aria-label={`Done: ${step.text}`}><Check size={12} strokeWidth={3} aria-hidden="true" /></button>
       <div>
-        <b>{hasTitle ? task.title : isDone ? "All done" : `Your ${step.minutes === 1 ? "minute" : `${step.minutes} minutes`}`}</b>
+        <b>{hasTitle ? task.title : isDone ? "All done" : step.minutes === 0 ? "Yours to do" : `Your ${step.minutes === 1 ? "minute" : `${step.minutes} minutes`}`}</b>
         <p>{step.text}</p>
         {due && <p className="muted">{due}{!hasTitle && canRemind(step.lastDate) && ". Kitefall reminds you the day before"}</p>}
       </div>
-      {hasTitle && <span className="meta num">{step.minutes} min{task.putOffDays > 0 && `, put off ${putOff(task.putOffDays)}`}</span>}
+      {hasTitle && <span className="meta num">{[step.minutes > 0 && `${step.minutes} min`, task.putOffDays > 0 && `put off ${putOff(task.putOffDays)}`].filter(Boolean).join(", ")}</span>}
       {onStart && !isDone && <button className="btn" type="button" onClick={onStart}>Get me started</button>}
     </div>
   );

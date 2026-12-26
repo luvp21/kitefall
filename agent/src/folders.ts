@@ -49,6 +49,14 @@ function whyShut(path: string, home: string): string | null {
 
 type Options = { home: string; /** The work folder. */ folder: string; ask: (what: string) => Promise<string | null> };
 /** Opens folders outside the work folder to the commands of one job, each only after the user's yes. */
+const SHORT_NOTE_WORDS = 8;
+const ABOUT_FILES = /(^|[^\p{L}])(files?|folders?|photos?|pics?|pictures?|images?|screenshots?|pdfs?|docs?|documents?|downloads?|desktop|laptop|computer|ppts?|slides?|videos?|scans?|resume|cv|zip|excel|usb|pen ?drive|फ़ाइल|फाइल|फ़ोटो|फोटो|फ़ोल्डर|फोल्डर)(?=[^\p{L}\p{M}]|$)/iu;
+/** Whether a file, a photo or a place on the laptop is named in it. */
+export const speaksOfFiles = (text: string) => ABOUT_FILES.test(text);
+/** A note such as "bijli bill" says nothing about a file, so their folders are no place to find out what it means. */
+export const isBareNote = (said: string) => said.trim().split(/\s+/).length <= SHORT_NOTE_WORDS && !speaksOfFiles(said);
+export const ASK_INSTEAD = "Not opened, and the user was not asked. Their note is short and names no file, so don't look around in their folders to find out what it means. Ask with ask_user first, in one short question: what is missing to do this, and that they can send a photo or say where the file is. Open a folder only once they said that the file is there. Without that, do what can be done and finish.";
+
 export function createFolders({ home, folder, ask }: Options) {
   let opened: readonly Opened[] = [];
 
