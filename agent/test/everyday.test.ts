@@ -29,6 +29,7 @@ test("a job gets a window of its own in the user's Chrome, and orders only reach
   assert.equal(String(await picture()), "jpg");
   assert.equal(await picture(), null, "Chrome allows only a few pictures");
   await surface.release(true);
+  assert.deepEqual(seen[0].args, [{ left: 0, top: 0, width: 10, height: 10 }, null], "no other job's window");
   assert.deepEqual(seen.map(({ name, tabId, site }) => [name, tabId, site]), [["new", 0, null], ["open", 42, null], ["read", 42, null], ["picture", 42, null], ["close", 42, null]]);
   await surface.list?.typeIn("https://a.example").state().catch(() => {});
   assert.equal(seen.at(-1)?.site, "https://a.example", "rows stay on the website they were shown on");
@@ -97,4 +98,23 @@ test("the user is called once for each check, and the call goes away with it", a
   calls[1].pick("yes");
   await new Promise((done) => setTimeout(done, 5));
   assert.deepEqual(answers, ["2 yes"]);
+});
+
+test("a job that goes on from another gets a tab next to it, and pages open beside the job that found them", async () => {
+  const { everyday, seen, start, stop } = connect(({ name }) => (name === "new" ? 43 : null));
+  start();
+  const { tabId } = await everyday.openWindow({ left: 0, top: 0, width: 10, height: 10 }, never, 42);
+  await everyday.openPages(["https://a.example/", "https://b.example/"], tabId);
+  await everyday.openPages(["https://c.example/"], null);
+  stop();
+  assert.equal(seen[0].args[1], 42);
+  assert.deepEqual(seen.slice(1).map(({ name, tabId: where, args }) => [name, where, args]), [["pages", 43, [["https://a.example/", "https://b.example/"]]], ["pages", 0, [["https://c.example/"]]]]);
+});
+
+test("a website that was passed over with a change is asked about again", async () => {
+  let times = 0;
+  const travel = createTravel({ said: "Compare it on Amazon", allowedLocal: [], ask: async () => { times += 1; return times === 1 ? null : true; } });
+  assert.equal(await travel.mayBeOn("https://www.amazon.in/"), true);
+  assert.equal(await travel.mayBeOn("https://www.flipkart.com/"), false);
+  assert.equal(await travel.mayBeOn("https://www.flipkart.com/"), true);
 });

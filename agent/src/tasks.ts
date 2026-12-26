@@ -29,6 +29,8 @@ export type Task = {
   plan: Plan | null; helpers: readonly Helper[] | null; check: Check | null;
   /** Jobs whose results this one builds on. It starts once they are over. */
   after: readonly string[];
+  /** It needs their final result. Otherwise it can also start while they wait for the user, with what they have so far. */
+  needsEnd: boolean;
   /** Kitefall was closed in the middle of it. */
   wasCutOff: boolean;
   /** How the user corrected it, if that could hold for later jobs too. They are asked once it is done. */
@@ -50,9 +52,12 @@ export type Task = {
 };
 export type Work = (task: Task, report: Reporter, signal: AbortSignal) => Promise<Result>;
 
-type Item = { title: string; details: string; putOffDays?: number; due?: string | null; rows?: Rows | null; /** Its number in the message, and the numbers of the jobs it needs. */ key?: number; needs?: readonly number[]; after?: readonly string[] };
+type Item = { title: string; details: string; putOffDays?: number; due?: string | null; rows?: Rows | null; /** Its number in the message, and the numbers of the jobs it needs. */ key?: number; needs?: readonly number[]; after?: readonly string[]; needsEnd?: boolean };
 type From = { said?: string; tab?: HandedTab | null; from?: Source; isSpoken?: boolean; isRoutine?: boolean; language?: Language };
-const FRESH = { status: "queued", slot: null, steps: [], bench: null, plan: null, helpers: null, check: null, after: [], wasCutOff: false, offer: null, learned: null, tokens: 0, list: null, rows: null, stepDoneAt: null, question: null, result: null, startedAt: null, endedAt: null } satisfies Partial<Task>;
+const FRESH = { status: "queued", slot: null, steps: [], bench: null, plan: null, helpers: null, check: null, after: [], needsEnd: false, wasCutOff: false, offer: null, learned: null, tokens: 0, list: null, rows: null, stepDoneAt: null, question: null, result: null, startedAt: null, endedAt: null } satisfies Partial<Task>;
+
+/** The answer to a question that the user went past by saying something new about the job. It is never a yes. */
+export const CHANGED = "changed";
 
 export const isOver = ({ status }: Pick<Task, "status">) => status === "done" || status === "failed" || status === "stopped";
 
@@ -90,6 +95,7 @@ export function createTasks(work: Work, onChange: (tasks: readonly Task[]) => vo
       answers.set(id, take);
       void settled?.then((answer) => { if (answers.get(id) === take) take(answer); });
       change(id, { status: "waiting", question });
+      startNext();
     }),
   });
 
@@ -115,17 +121,23 @@ export function createTasks(work: Work, onChange: (tasks: readonly Task[]) => vo
   }
 
   /** A job can't build on something that was never finished. What had ended before it was asked for doesn't matter: the user knew. */
-  function blockIfHopeless({ id, after, addedAt, note }: Task) {
+  function blockIfHopeless({ id, after, needsEnd, addedAt, note }: Task) {
+    if (!needsEnd) return;
     const lost = after.map(get).find((task) => task && isOver(task) && task.status !== "done" && (task.endedAt ?? 0) >= addedAt);
     if (lost) change(id, { status: "stopped", endedAt: Date.now(), result: { isDone: false, summary: inWords(note.language, `This needed “${lost.title}”, which wasn’t finished.`, `Iske liye “${lost.title}” chahiye tha, jo poora nahi hua.`), details: "", files: [] } });
   }
 
+  /** Nobody has to answer an open question first, just to ask or change something. */
+  const isReadyFor = ({ needsEnd }: Task, earlier: Task) => isOver(earlier) || (!needsEnd && earlier.status === "waiting");
+
   function startNext() {
     tasks.filter(({ status }) => status === "queued").forEach(blockIfHopeless);
-    for (const task of tasks.filter((item) => item.status === "queued" && item.after.every((id) => { const needed = get(id); return !needed || isOver(needed); }))) {
+    for (const task of tasks.filter((item) => item.status === "queued" && item.after.every((id) => { const needed = get(id); return !needed || isReadyFor(item, needed); }))) {
+      // One that waits for the user does nothing, so it keeps nobody else from starting.
+      if (tasks.filter(({ status }) => status === "working").length >= MAX_AT_ONCE) return;
       const used = new Set(tasks.map(({ slot }) => slot));
-      const slot = Array.from({ length: MAX_AT_ONCE }, (_, index) => index).find((index) => !used.has(index));
-      if (slot === undefined) return;
+      let slot = 0;
+      while (used.has(slot)) slot += 1;
       void start(task.id, slot);
     }
   }
@@ -137,8 +149,8 @@ export function createTasks(work: Work, onChange: (tasks: readonly Task[]) => vo
       const addedAt = Date.now();
       const ids = items.map(() => crypto.randomUUID());
       const idOf = (key: number) => ids[items.findIndex((item) => item.key === key)];
-      const added = items.map(({ title, details, putOffDays = 0, due = null, rows = null, needs = [], after = [] }, index): Task => ({
-        ...FRESH, id: ids[index], title, details, note, tab, putOffDays, due, rows, isRoutine, addedAt, after: [...after, ...needs.map(idOf).filter((id) => id && id !== ids[index])],
+      const added = items.map(({ title, details, putOffDays = 0, due = null, rows = null, needs = [], after = [], needsEnd = needs.length > 0 }, index): Task => ({
+        ...FRESH, id: ids[index], title, details, note, tab, putOffDays, due, rows, isRoutine, addedAt, needsEnd, after: [...after, ...needs.map(idOf).filter((id) => id && id !== ids[index])],
       }));
       tasks = [...tasks, ...added];
       onChange(tasks);
@@ -171,6 +183,8 @@ export function createTasks(work: Work, onChange: (tasks: readonly Task[]) => vo
       if (task.status === "queued") { change(id, { details: `${task.details}\n${said}` }); return true; }
       inbox.set(id, [...(inbox.get(id) ?? []), said]);
       reporterFor(id, new AbortController().signal).step("you", `You said: ${said.length > 90 ? `${said.slice(0, 89)}…` : said}`);
+      // What it asked about may not even happen any more. If it still does, it asks again.
+      this.answer(id, CHANGED);
       return true;
     },
     offer(id: string, offer: Heard) { if (get(id)) change(id, { offer }); },

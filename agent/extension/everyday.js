@@ -22,12 +22,35 @@ const changeOurs = (change) => { turn = turn.then(async () => { await chrome.sto
 /** Pages in which a row is typed that will be repeated. */
 const watched = new Set();
 
-async function openWindow(place) {
+/** A window for a job, or a tab in the window of the job it goes on from. */
+async function openWindow(place, beside) {
+  const tab = await openBeside(beside) ?? await openAlone(place);
+  await changeOurs((ours) => ({ ...ours, [tab.id]: tab.id }));
+  return tab.id;
+}
+async function openAlone(place) {
   const about = { url: "about:blank", focused: false };
   // Chrome refuses a place that is mostly outside the screen. Then it may choose one itself.
   const { tabs: [tab] } = await chrome.windows.create({ ...about, ...place }).catch(() => chrome.windows.create(about));
-  await changeOurs((ours) => ({ ...ours, [tab.id]: tab.id }));
-  return tab.id;
+  return tab;
+}
+async function openBeside(first) {
+  const windowId = await windowOf(first);
+  return windowId === null ? null : chrome.tabs.create({ windowId, url: "about:blank", active: true });
+}
+/** Null if the user closed that window in the meantime. */
+async function windowOf(first) {
+  const { [first]: tabId } = await readOurs();
+  if (tabId === undefined) return null;
+  return chrome.tabs.get(tabId).then(({ windowId }) => windowId, () => null);
+}
+/** Pages for the user to look at, in this order, next to the job that found them. */
+async function openPages(first, urls) {
+  const windowId = await windowOf(first);
+  if (windowId === null) { await chrome.windows.create({ url: urls, focused: true }); return; }
+  for (const [index, url] of urls.entries()) await chrome.tabs.create({ windowId, url, active: index === 0 });
+  // Jobs work in a quarter of the screen, which is too small to read in.
+  await chrome.windows.update(windowId, { state: "maximized", focused: true });
 }
 async function closeWindow(first, tabId) {
   await changeOurs(({ [first]: _, ...rest }) => rest);
@@ -41,6 +64,7 @@ async function takePicture(tabId) {
 
 async function carryOut({ tabId: first, site, name, args }) {
   if (name === "new") return openWindow(...args);
+  if (name === "pages") return openPages(first, ...args);
   const { [first]: tabId } = await readOurs();
   if (tabId === undefined) throw new Error("That window was closed");
   if (name === "close") return closeWindow(first, tabId);

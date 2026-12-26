@@ -18,7 +18,7 @@ When Kitefall starts, or the laptop wakes up, it gets everything that is waiting
 
 ## It works where you are signed in
 
-Turn on "Use my signed-in Chrome" in the side panel, and Chrome asks you once. Jobs then open in windows of their own in the Chrome you use every day, so websites know you already.
+Turn on "Use my signed-in Chrome" in the side panel, and Chrome asks you once. Jobs then open in windows of their own in the Chrome you use every day, so websites know you already. A job that goes on from another stays in the same window, and the pages it finds open there too. While the switch is off, jobs run in a separate Chrome that belongs to Kitefall, where you aren't signed in.
 
 - It only works in windows it opened itself. Your other tabs are never read, and a picture is only taken while the job's own tab is in front.
 - A job stays on the website it began on, or on the ones you named. Any other website needs your yes, once.

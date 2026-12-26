@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { meaningOf } from "../src/decide.ts";
+import { isSomethingElse, meaningOf } from "../src/decide.ts";
 
 const { fetch: realFetch } = globalThis;
 const realKey = process.env.SARVAM_API_KEY;
@@ -38,4 +38,13 @@ test("no answer, a strange answer or no key all mean it wasn't understood", asyn
   delete process.env.SARVAM_API_KEY;
   assert.equal(await meaningOf("Send it", "ok go"), null);
   console.warn = warn;
+});
+
+test("a message leaves a question open only if that is clear", async () => {
+  answers(choice("other", 0.95));
+  assert.equal(await isSomethingElse("Which city?", "find me shoes under 2000"), true);
+  answers(choice("other", 0.6));
+  assert.equal(await isSomethingElse("Which city?", "the usual"), false);
+  answers(choice("answer", 0.99));
+  assert.equal(await isSomethingElse("Which city?", "Surat"), false);
 });

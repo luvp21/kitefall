@@ -46,3 +46,16 @@ export async function meaningOf(question: string, reply: string, isStep = false)
   if (!found || (found.choice !== "yes" && found.choice !== "no")) return null;
   return (found.probabilities[found.choice] ?? 0) >= SURE_OF_REPLY ? found.choice : null;
 }
+
+/** True only if a message clearly leaves an open question behind, such as a new job sent in the meantime. */
+export async function isSomethingElse(question: string, message: string): Promise<boolean> {
+  const found = await decide({ question, message: message.slice(0, MAX_REPLY) }, {
+    type: "choice",
+    instructions: "An assistant works for the user and asked them this question. Then the user sent this message. Does it answer the question? It can be in any Indian language or English, in any script.",
+    criteria: {
+      answer: "It answers the question in any way: a name, a number, a choice, a detail, 'anything', 'you decide', 'I don't know', 'skip it', or a correction of what was asked.",
+      other: "It gives the assistant other work to do, or asks about something else, and the question is still open after it.",
+    },
+  }, chosen);
+  return found?.choice === "other" && (found.probabilities.other ?? 0) >= SURE_OF_REPLY;
+}

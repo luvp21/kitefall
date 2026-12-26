@@ -27,7 +27,7 @@ import type { Office } from "./phone-app/office.ts";
 import { canSandbox, readText, writeFile } from "./sandbox.ts";
 import { type Health, watchMachine } from "./machine.ts";
 import { type Given, createControl } from "./server.ts";
-import { canCarryOn, tellEarlier, tellProgress } from "./crew/handoff.ts";
+import { canCarryOn, leadingTo, tellEarlier, tellProgress } from "./crew/handoff.ts";
 import { cut, help, readStuck } from "./lift-words.ts";
 import { type Mood, createLift } from "./lift.ts";
 import { hearAnswer, idleMs } from "./room.ts";
@@ -91,23 +91,35 @@ const phoneLine = env.KITEFALL_SERVER ? await openTelegram(openCentral(env.KITEF
 const plugins = await openPlugins(join(home, "plugins.json"));
 const canRunCommands = await canSandbox(folder);
 const windows = new Map<string, () => Promise<Buffer | null>>();
+/** The tab each job began with in the user's own Chrome. */
+const theirTabs = new Map<string, number>();
 const shots = new Map<string, Buffer>();
 const bridge = createBridge((panel, order) => control.tellPanel(panel, order));
 const everyday = createEveryday({ bridge: () => bridge, launch: () => openInChrome(`http://127.0.0.1:${port}/`) });
 
 /** Tabs opened by Kitefall are not a moment the user waits for. */
-const openOurTabs = (urls: readonly string[]) => { moments.openingTabs(); return openTabs(urls); };
+async function openOurTabs(id: string, urls: readonly string[]): Promise<void> {
+  moments.openingTabs();
+  // The extension knows which window the job is in, and which of the user's Chrome profiles is the right one.
+  const isOpen = settings.get().isInMyChrome && everyday.isHere()
+    && await everyday.openPages(urls, theirTabs.get(id) ?? null).then(() => true, (cause: Error) => { console.warn("The pages open in a window of their own:", cause.message); return false; });
+  if (!isOpen) await openTabs(urls);
+}
 /** The numbered list comes first, and the pages follow it in the same order. One page needs no list. */
-const openInOrder = (id: string, urls: readonly string[]) => openOurTabs(urls.length > 1 ? [`http://127.0.0.1:${port}/list?id=${id}`, ...urls] : urls);
+const openInOrder = (id: string, urls: readonly string[]) => openOurTabs(id, urls.length > 1 ? [`http://127.0.0.1:${port}/list?id=${id}`, ...urls] : urls);
 
 /** In the Chrome the user is signed in to, if they allowed that, and otherwise in Kitefall's own. */
-async function openWindowFor({ id, slot }: Task, report: Reporter, signal: AbortSignal) {
-  if (settings.get().isInMyChrome && await everyday.reach(signal)) {
-    const { surface, picture } = await everyday.openWindow(tile(slot ?? 0, { width, height }), signal);
+async function openWindowFor({ id, slot, after }: Task, report: Reporter, signal: AbortSignal) {
+  const isInTheirs = settings.get().isInMyChrome;
+  if (isInTheirs && await everyday.reach(signal)) {
+    // It goes on in the window of the job before it, unless that one is still busy there.
+    const before = after.findLast((earlier) => theirTabs.has(earlier) && tasks.list().some((task) => task.id === earlier && isOver(task)));
+    const { tabId, surface, picture } = await everyday.openWindow(tile(slot ?? 0, { width, height }), signal, before ? theirTabs.get(before) : null);
     windows.set(id, picture);
+    theirTabs.set(id, tabId);
     return surface;
   }
-  if (settings.get().isInMyChrome) report.step("web", "Your own Chrome didn’t answer, so this happens in Kitefall’s");
+  report.step("web", isInTheirs ? "Your own Chrome didn’t answer, so this happens in Kitefall’s" : "This happens in Kitefall’s own Chrome, where you aren’t signed in");
   const window = await (await getChrome()).openWindow(slot ?? 0);
   windows.set(id, () => window.page.screenshot({ type: "jpeg", quality: 70, timeout: 3000 }));
   window.page.on("close", () => windows.delete(id));
@@ -115,7 +127,7 @@ async function openWindowFor({ id, slot }: Task, report: Reporter, signal: Abort
 }
 
 /** The jobs this one builds on. */
-const earlierOf = ({ after }: Task) => after.flatMap((id) => tasks.list().find((task) => task.id === id) ?? []);
+const earlierOf = (task: Task) => leadingTo(task, tasks.list());
 
 const tasks = createTasks(
   // Skills are read for every job, as the last one may have added one.
@@ -184,7 +196,7 @@ const recentJobs = () => tasks.list().filter((task) => !isOver(task) || (task.st
 async function sortOut(text: string, from: Source, files: readonly string[] = [], sentAt = Date.now()) {
   const recent = recentJobs();
   const [{ language, jobs }, heard] = await Promise.all([
-    splitTasks(text, recent.map((task): Earlier => ({ title: task.title, isGoingOn: !isOver(task), summary: task.result?.summary ?? "" })), sentAt), learning.hear(text, recent.map(({ title }) => title)),
+    splitTasks(text, recent.map((task): Earlier => ({ title: task.title, isGoingOn: !isOver(task), summary: task.result?.summary ?? "", waitsFor: task.question?.text ?? null })), sentAt), learning.hear(text, recent.map(({ title }) => title)),
   ]);
   const noted = await learning.keepStanding(heard);
   // "From now on keep it to one page" still changes what is going on, but it is no new job.
@@ -436,7 +448,7 @@ const allSettings = {
   },
 };
 const liftOrders = { get: lift.get, stop: lift.stop, done: () => void lift.done().catch(logLift), ask: () => void lift.ask().catch(logLift), answer: (text: string) => void lift.answer(text).catch(logLift) };
-const openAll = async ({ list }: Task) => { await openOurTabs((list ?? []).map(({ url }) => url)); return true; };
+const openAll = async ({ id, list }: Task) => { await openOurTabs(id, (list ?? []).map(({ url }) => url)); return true; };
 async function saveNumber(text: string): Promise<boolean> {
   const { person } = ringer.get() ?? {};
   const number = readNumber(text);

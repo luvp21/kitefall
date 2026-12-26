@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { basename } from "node:path";
 import { withFiles } from "./attached.ts";
-import { meaningOf } from "./decide.ts";
+import { isSomethingElse, meaningOf } from "./decide.ts";
 import { type Language, inWords, languageOf } from "./language.ts";
 import { isReady, readyWords } from "./left-to.ts";
 import { type Choices, type Extras, type Incoming, type Line, PAGE } from "./line.ts";
@@ -72,6 +72,7 @@ const ringChoices = ({ mood, person, language }: Ring): Choices["list"] => {
     ? [{ label: inWords(language, "Call", "Call"), say: "call" }, { label: inWords(language, "Message", "Message"), say: "message" }, later]
     : [{ label: inWords(language, "Doing it", "Karta hoon"), say: "doing it" }, { label: inWords(language, "Done", "Ho gaya"), say: "done" }, later];
 };
+const STILL_OPEN = ["This one still waits for you. The rest goes on without it.", "Ye abhi bhi tumhare jawab ke liye ruka hai. Baaki kaam chalta rahega."] as const;
 const newName = () => randomBytes(6).toString("hex");
 
 const howToReply = ({ mood, person, language }: Ring) => {
@@ -83,7 +84,7 @@ const howToReply = ({ mood, person, language }: Ring) => {
 
 /** "2 done" ticks off the second thing on the last reminder. */
 const TICKED = /^(\d{1,2})?\s*(ho gaya|hogaya|kar diya|done|finished|हो गया|कर दिया)$/u;
-type Asked = { id: string; question: Question; about: string; at: number | null };
+type Asked = { id: string; question: Question; about: string; at: number | null; /** They went on to something else, so a newer question may take its place. */ isPassed?: boolean };
 /** What one message led to: the jobs that started, and what there is to say about it. */
 type Taken = { started: readonly string[]; parts: readonly string[] };
 type Options = {
@@ -104,12 +105,16 @@ type Options = {
   answerRing: (text: string) => Promise<string | null>;
   /** Tells a yes or no from a reply in any words. Null if it is neither. */
   understand?: typeof meaningOf;
+  /** Tells a new request from an answer to a question that takes any words. */
+  leavesOpen?: typeof isSomethingElse;
 };
 
 /** Takes jobs from the user's phone, and sends back results, pictures and questions. */
-export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past, shot, listen, give, attach, openFile, answerRing, understand = meaningOf }: Options) {
+export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past, shot, listen, give, attach, openFile, answerRing, understand = meaningOf, leavesOpen = isSomethingElse }: Options) {
   let told: ReadonlySet<string> = new Set(past.map(({ id }) => id));
   let asked: Asked | null = null;
+  /** Older questions that a newer one took the place of. Their buttons still work, and they are asked again once nothing newer is open. */
+  let passed: readonly Asked[] = [];
   let alreadyAsked: readonly Question[] = [];
   let reminded: readonly string[] = [];
   let rang: { at: number; about: string } | null = null;
@@ -149,26 +154,46 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
   /** From the phone, or looked at from there. */
   const isTheirsToHear = ({ id, note }: Task) => note.from === "phone" || Boolean(app?.isFollowed(id));
 
+  const isOpen = ({ id, question }: Asked) => tasks().list().find((task) => task.id === id)?.question === question;
   /** One question at a time, so a "yes" can only ever mean the one on the screen. */
   async function askNext(list: readonly Task[]) {
-    if (asked && list.find(({ id }) => id === asked?.id)?.question !== asked.question) asked = null;
+    passed = passed.filter(isOpen);
+    if (asked && !isOpen(asked)) asked = null;
     // While a page waits for words, a question would take them for its answer.
-    if (asked || app?.waitsSince()) return;
+    if ((asked && !asked.isPassed) || app?.waitsSince()) return;
     const isTheirs = (task: Task) => isTheirsToHear(task) || Date.now() - (waitingSince.get(task.id) ?? Date.now()) > FOLLOWS_AFTER_MS;
     const task = list.find((item) => item.question && !alreadyAsked.includes(item.question) && isTheirs(item));
-    if (!task?.question) return;
-    const mine: Asked = { id: task.id, question: task.question, about: newName(), at: null };
+    if (task?.question) {
+      if (asked) passed = [...passed, asked];
+      alreadyAsked = [...alreadyAsked, task.question];
+      await putQuestion(task, { id: task.id, question: task.question, about: newName(), at: null });
+      return;
+    }
+    const left = passed.at(-1);
+    const itsTask = list.find(({ id }) => id === left?.id);
+    if (asked || !left || !itsTask) return;
+    passed = passed.slice(0, -1);
+    await putQuestion(itsTask, { ...left, isPassed: false }, STILL_OPEN);
+  }
+  async function putQuestion(task: Task, mine: Asked, intro?: typeof STILL_OPEN) {
     asked = mine;
-    alreadyAsked = [...alreadyAsked, task.question];
-    const buttons = answerChoices(task.question.kind, task.note.language);
+    const buttons = answerChoices(mine.question.kind, task.note.language);
     const picture = await pictureOf(task.id);
     try {
-      await line.send(askText(task, task.question), { ...picture, ...(buttons.length > 0 ? { choices: { about: mine.about, list: buttons } } : {}) });
+      await line.send(`${intro ? `${words(...intro)}\n\n` : ""}${askText(task, mine.question)}`, { ...picture, ...(buttons.length > 0 ? { choices: { about: mine.about, list: buttons } } : {}) });
       if (asked === mine) asked = { ...mine, at: Date.now() };
     } catch (cause) {
       console.error(`The question could not be sent to ${line.name}. It can still be answered on the laptop.`, cause);
       if (asked === mine) asked = null;
+      if (intro) passed = [...passed, mine];
     }
+  }
+  /** They sent something new while a question was open. It is shown once more, and from then on it holds nothing up. */
+  async function passOver(open: Asked | null) {
+    if (!open || asked?.question !== open.question || open.isPassed || !isOpen(open)) return;
+    const task = tasks().list().find(({ id }) => id === open.id);
+    if (!task) return;
+    await putQuestion(task, { ...open, isPassed: true }, STILL_OPEN);
   }
 
   let waitingSince: ReadonlyMap<string, number> = new Map();
@@ -199,10 +224,9 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
   }
 
   /** True if the message answered the open question. A message sent before the question can't be its answer. */
-  function takeAnswer(text: string, sentAt: number): boolean {
-    if (!asked?.at || sentAt < Math.floor(asked.at / SECOND) * SECOND) return false;
-    const { id, question } = asked;
-    if (tasks().list().find((task) => task.id === id)?.question !== question) return false;
+  function takeAnswer(text: string, sentAt: number, open = asked): boolean {
+    if (!open?.at || sentAt < Math.floor(open.at / SECOND) * SECOND || !isOpen(open)) return false;
+    const { id, question } = open;
     const answer = question.kind === "question" ? text : readAnswer(text);
     return answer !== null && tasks().answer(id, answer);
   }
@@ -214,7 +238,7 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
     const { id, question } = open;
     const answer = await understand(question.text, text, question.kind === "takeover");
     // It may have been answered on the laptop in the meantime.
-    if (!answer || asked !== open || tasks().list().find((task) => task.id === id)?.question !== question || !tasks().answer(id, answer)) return false;
+    if (!answer || asked !== open || !isOpen(open) || !tasks().answer(id, answer)) return false;
     await say(answer === "yes" ? words("Okay, going ahead.", "Theek hai, ho jaayega.") : words("Okay, leaving that.", "Theek hai, rehne dete hain."));
     return true;
   }
@@ -236,7 +260,8 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
       const reply = await answerRing(text);
       if (reply !== null) { if (reply) await say(reply); return; }
     }
-    if (about === asked?.about && takeAnswer(text, sentAt)) return;
+    const open = [...(asked ? [asked] : []), ...passed].find((item) => item.about === about);
+    if (open && takeAnswer(text, sentAt, open)) return;
     await say(words("That question is closed, so this button did nothing.", "Woh sawaal band ho chuka hai, toh is button se kuch nahi hua."));
   }
 
@@ -256,12 +281,15 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
       const reply = await answerRing(text);
       if (reply !== null) { if (reply) await say(reply); return; }
     }
-    if (takeAnswer(text, incoming.sentAt)) return;
+    const open = asked;
+    const isNew = open?.question.kind === "question" && !readAnswer(text) && await leavesOpen(open.question.text, text);
+    if (!isNew && takeAnswer(text, incoming.sentAt)) return;
     if (await takeTick(text)) return;
     if (files.length === 0 && await takeLooseAnswer(text, incoming.sentAt)) return;
     if (readAnswer(text)) { await say(words("There is no open question right now.", "Abhi koi sawaal khula nahi hai.")); return; }
     const { started, parts, isShown } = await takeWork(text, isSpoken, files, incoming.sentAt);
     if (!isShown) await tellTaken({ started, parts });
+    await passOver(open);
   }
 
   /** Starts what is in a message, and says in words what became of it. */
@@ -310,6 +338,7 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
 
   /** Everything that was sent while the laptop was off. An old yes, "status" or menu means nothing any more. */
   async function handleWaited(all: readonly Incoming[]) {
+    const open = asked;
     const work = all.filter(({ text, command }) => !command && !STATUS.has(plain(text)) && !readAnswer(text));
     if (work.length > 0) {
       for (const { text } of work) if (text) noteLanguage(text);
@@ -333,6 +362,7 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
     }
     waited = taken.started;
     await tellTaken(taken);
+    if (work.length > 0) await passOver(open);
     tellIfOver(tasks().list());
   }
   /** Once everything that waited is over, one line says how it went. */

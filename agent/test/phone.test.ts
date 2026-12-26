@@ -116,3 +116,70 @@ test("a yes in the user's own words answers the question, and a new request does
   phone.stop();
   assert.deepEqual([answers, given, understood.length], [["yes"], ["find me a laptop"], 2]);
 });
+
+/** A chat in which every job asks what its title says. */
+function openChat(kindOf: (title: string) => "approve" | "question" = () => "approve") {
+  const sent: { text: string; extras?: Extras }[] = [];
+  const answers: string[] = [];
+  let inbox: Incoming[] = [];
+  const until = async (isTrue: () => boolean) => { for (let tries = 0; tries < 200 && !isTrue(); tries++) await new Promise((done) => setTimeout(done, 5)); assert.ok(isTrue(), sent.map(({ text }) => text).join("\n---\n")); };
+  const tasks = createTasks(async ({ title }, tools) => {
+    answers.push(`${title}: ${await tools.ask({ kind: kindOf(title), text: title })}`);
+    return { isDone: true, summary: "Fine", details: "", files: [] };
+  }, (list) => phone?.review(list));
+  const phone: ReturnType<typeof createPhone> = createPhone({
+    isHolding: () => false, tasks: () => tasks, past: [], shot: async () => null, listen: async () => "", answerRing: async () => null,
+    line: { name: "Phone", pauseMs: 5, stop: () => {}, poll: async () => { const now = inbox; inbox = []; return now; }, send: async (text, extras) => { sent.push({ text, extras }); } },
+    openFile: async () => null, attach: async (name) => name, understand: async () => null, leavesOpen: async (_, text) => text.startsWith("Find"),
+    give: async (text) => { tasks.add([{ title: text, details: "" }], { from: "phone" }); return { now: [text], later: [] }; },
+  });
+  phone.start();
+  const write = (text: string, about?: string) => { inbox = [{ text, ...(about ? { about } : {}), sentAt: Date.now(), voice: async () => null, files: async () => [] }]; };
+  const asked = (title: string) => sent.filter(({ text }) => text.includes(`*${title}*`) && /✋/.test(text));
+  return { sent, answers, until, write, asked, stop: phone.stop };
+}
+
+test("a new request while a question is open is not held up, and both can be answered", async () => {
+  const { sent, answers, until, write, asked, stop } = openChat();
+  write("Go to the checkout");
+  await until(() => asked("Go to the checkout").length === 1);
+  write("Book the train");
+  await until(() => asked("Book the train").length === 1);
+  assert.match(asked("Go to the checkout")[1].text, /^This one still waits for you/);
+  // A plain yes means the newest one, and the older one is shown again after it.
+  write("yes");
+  await until(() => asked("Go to the checkout").length === 3);
+  assert.deepEqual(answers, ["Book the train: yes"]);
+  write("no", asked("Go to the checkout")[0].extras?.choices?.about);
+  await until(() => answers.length === 2);
+  stop();
+  assert.equal(answers[1], "Go to the checkout: no");
+  assert.ok(!sent.some(({ text }) => /closed/.test(text)));
+});
+
+test("an older button still answers its own question while a newer one is open", async () => {
+  const { answers, until, write, asked, stop } = openChat();
+  write("Go to the checkout");
+  await until(() => asked("Go to the checkout").length === 1);
+  write("Book the train");
+  await until(() => asked("Book the train").length === 1);
+  write("yes", asked("Go to the checkout")[0].extras?.choices?.about);
+  await until(() => answers.length === 1);
+  stop();
+  assert.deepEqual(answers, ["Go to the checkout: yes"]);
+});
+
+test("a question that takes any words doesn't swallow a new request", async () => {
+  const { answers, until, write, asked, stop } = openChat(() => "question");
+  write("Which city are you leaving from");
+  await until(() => asked("Which city are you leaving from").length === 1);
+  write("Find shoes under 2000");
+  await until(() => asked("Find shoes under 2000").length === 1);
+  assert.deepEqual(answers, []);
+  write("size 9");
+  await until(() => asked("Which city are you leaving from").length === 3);
+  write("Surat");
+  await until(() => answers.length === 2);
+  stop();
+  assert.deepEqual(answers, ["Find shoes under 2000: size 9", "Which city are you leaving from: Surat"]);
+});

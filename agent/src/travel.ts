@@ -11,7 +11,7 @@ export function ownerOf(url: string): string {
   return parts.slice(SHARED_ENDING.test(parts.slice(-2).join(".")) ? -3 : -2).join(".");
 }
 
-type Options = { /** The user's own words. */ said: string; allowedLocal: readonly string[]; ask: (what: string) => Promise<boolean> };
+type Options = { /** The user's own words. */ said: string; allowedLocal: readonly string[]; /** Null if they said something else instead of a yes or a no. */ ask: (what: string) => Promise<boolean | null> };
 
 /**
  * Where a job may go in the user's own Chrome. Every website there knows them, and a page could try to send the job somewhere else
@@ -34,8 +34,8 @@ export function createTravel({ said, allowedLocal, ask }: Options) {
       if (refused.has(owner)) return false;
       const isFine = allowed.size === 0 || isNamed(owner) || await ask(`Go on to ${owner} in your own Chrome`);
       if (isFine) allowed = new Set([...allowed, owner]);
-      else refused = new Set([...refused, owner]);
-      return isFine;
+      else if (isFine === false) refused = new Set([...refused, owner]);
+      return isFine === true;
     },
   };
 }

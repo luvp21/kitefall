@@ -9,6 +9,7 @@ import type { Lesson } from "../../src/know-how.ts";
 import type { Detail } from "../../src/details.ts";
 import type { Surface } from "../../src/surface.ts";
 import type { Way } from "../../src/ways.ts";
+import { CHANGED } from "../../src/tasks.ts";
 import { type Reporter, doTask } from "../../src/worker.ts";
 import { script } from "./script.ts";
 
@@ -266,4 +267,16 @@ test("in the user's own Chrome, another website needs their yes, and a no brings
   assert.doesNotMatch(told(2), /SECRET of https:\/\/evil/);
   assert.deepEqual(opened, ["https://shop.example/", "https://shop.example/"]);
   assert.match(told(3), /Not read/);
+});
+
+test("something new instead of a yes is heard first, and the step is asked about again", { skip }, async () => {
+  const { surface, pressed } = orderForm();
+  const answers = [CHANGED, "yes"];
+  let said: string[] = [];
+  const { model, result } = start([submit, submit, done], { ask: async () => { const answer = answers.shift() ?? "no"; if (answer === CHANGED) said = ["Make it two pizzas"]; return answer; }, hear: () => { const now = said; said = []; return now; } }, "Order a pizza", [], "", { surface });
+  await result;
+  const next = model.asked[1].messages.slice(-2).map(({ content }) => content).join("\n");
+  assert.match(next, /Instead of a yes or a no[\s\S]*Make it two pizzas/);
+  assert.doesNotMatch(next, /said NO/);
+  assert.deepEqual(pressed, [true], "only after the yes");
 });

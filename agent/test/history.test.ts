@@ -13,7 +13,7 @@ after(() => Promise.all(folders.map((path) => rm(path, { recursive: true, force:
 
 const makeTask = (update: Partial<Task> = {}): Task => ({
   id: crypto.randomUUID(), title: "Fill the form", details: "x", note: { id: crypto.randomUUID(), text: "fill it", from: "laptop", isSpoken: false, language: "English" }, tab: null, status: "done", slot: null,
-  steps: [{ kind: "web", text: "Opening example.com", at: 5 }], bench: null, plan: null, helpers: null, check: null, after: [], wasCutOff: false, offer: null, learned: null, tokens: 0, list: null, rows: null, putOffDays: 0, due: null, isRoutine: false, stepDoneAt: null, question: null, result: { isDone: true, summary: "ok", details: "", files: [], yourStep: null }, addedAt: 1, startedAt: 2, endedAt: 9, ...update,
+  steps: [{ kind: "web", text: "Opening example.com", at: 5 }], bench: null, plan: null, helpers: null, check: null, after: [], needsEnd: false, wasCutOff: false, offer: null, learned: null, tokens: 0, list: null, rows: null, putOffDays: 0, due: null, isRoutine: false, stepDoneAt: null, question: null, result: { isDone: true, summary: "ok", details: "", files: [], yourStep: null }, addedAt: 1, startedAt: 2, endedAt: 9, ...update,
 });
 
 test("brings finished tasks back after a restart, readable only by the user", async () => {

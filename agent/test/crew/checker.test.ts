@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { type Work, checkWork, tellFixes } from "../../src/crew/checker.ts";
-import { canCarryOn, handoffOf, tellProgress } from "../../src/crew/handoff.ts";
+import { canCarryOn, handoffOf, leadingTo, tellProgress } from "../../src/crew/handoff.ts";
 import { canSandbox, workPath } from "../../src/sandbox.ts";
 import type { Task } from "../../src/tasks.ts";
 import { makeLibrary, script } from "./script.ts";
@@ -41,7 +41,7 @@ test("a checker that never comes to a verdict holds nobody up", async () => {
   assert.equal(await check(script([{ name: "verdict", args: { points: "fine" } }]).think), null);
 });
 
-const task = { title: "Find a laptop", tab: null, note: { id: "1", text: "laptop dhundo", from: "laptop", isSpoken: false, language: "Hinglish" }, plan: null, list: null, steps: [{ kind: "search", text: "Searching", at: 1 }],
+const task = { title: "Find a laptop", status: "done", tab: null, note: { id: "1", text: "laptop dhundo", from: "laptop", isSpoken: false, language: "Hinglish" }, plan: null, list: null, steps: [{ kind: "search", text: "Searching", at: 1 }],
   result: { isDone: true, summary: "The HP is best", details: "", files: ["laptops.xlsx"], yourStep: null },
   helpers: [{ id: "1", name: "HP", goal: "", state: "done", doing: "", missing: "", startedAt: 1, endedAt: 2, facts: [{ text: "Costs 56,990", source: "https://a.example", isSeen: true }, { text: "Best ever", source: "https://b.example", isSeen: false }] }] } satisfies Partial<Task>;
 
@@ -57,4 +57,17 @@ test("only work that touched nothing outside may start again by itself", () => {
   assert.equal(canCarryOn({ tab: null, list: null, steps: [{ kind: "press", text: "Pressing Send", at: 1 }] }), false);
   assert.match(tellProgress(task as unknown as Task), /look at what is in the work folder first[\s\S]*Searching/);
   assert.equal(tellProgress({ steps: [], plan: null, helpers: null }), "");
+});
+
+test("a job that still waits for the user passes on how far it is, and that its next step isn't theirs to do", () => {
+  const going = { ...task, status: "waiting", result: null, question: { kind: "approve", text: "Press “Proceed to checkout”" }, plan: { steps: [{ text: "Add the Dell to the cart", state: "done" }], doneWhen: ["The Dell is in the cart"] } };
+  const baton = handoffOf(going as unknown as Task);
+  assert.match(baton, /not finished[\s\S]*never do its next step[\s\S]*Add the Dell to the cart: done[\s\S]*waits for the user's answer to: Press “Proceed to checkout”/);
+  assert.doesNotMatch(handoffOf(task as unknown as Task), /not finished/);
+});
+
+test("a follow-up to a follow-up knows about the first job too", () => {
+  const all = [["a", []], ["b", ["a"]], ["other", []], ["c", ["b"]]].map(([id, after]) => ({ id, after }) as unknown as Task);
+  assert.deepEqual(leadingTo({ after: ["c"] }, all).map(({ id }) => id), ["a", "b", "c"]);
+  assert.deepEqual(leadingTo({ after: [] }, all), []);
 });

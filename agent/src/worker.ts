@@ -29,7 +29,7 @@ import type { Surface } from "./surface.ts";
 import { createTravel } from "./travel.ts";
 import { createShutSites, tellShut } from "./shut-sites.ts";
 import type { Skill } from "./skills.ts";
-import type { StepKind, Task } from "./tasks.ts";
+import { CHANGED, type StepKind, type Task } from "./tasks.ts";
 import { NEEDS_OWN_WINDOW, NEEDS_SANDBOX, TOOLS, instructions } from "./tools.ts";
 import { createTidy } from "./tidy.ts";
 import { type LeftKind, readKind } from "./left-to.ts";
@@ -80,6 +80,7 @@ const words = (value: unknown) => (typeof value === "string" ? value : "");
 const told = (value: unknown) => withoutDashes(words(value));
 const short = (value: string, length = 70) => (value.length > length ? `${value.slice(0, length - 1)}…` : value);
 const REFUSED = "The user said NO. It was not done. Do not try it another way. Finish, or carry on with the rest.";
+const SET_ASIDE = "Not done. Instead of a yes or a no, the user said something new, which you hear next. Do that first. If this step is still right after it, try it again and they are asked again.";
 
 /** Pieces it cut out of a photo to look at them again. */
 const MOST_OWN_READS = 2;
@@ -162,12 +163,17 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
   let putsOn = "";
   let isToldOfLost = false;
   const getSurface = async () => (surface ??= await openSurface());
+  /** The user answered the last question with a change instead of a yes or a no. */
+  let isSetAside = false;
   const isApproved = async (what: string, detail?: string, canSkip = false) => {
-    const isYes = (await ask({ kind: "approve", text: what, ...(detail ? { detail } : {}), ...(canSkip ? { canSkip } : {}) })) === "yes";
-    if (!isYes) refused = [...refused, what];
-    return isYes;
+    const answer = await ask({ kind: "approve", text: what, ...(detail ? { detail } : {}), ...(canSkip ? { canSkip } : {}) });
+    isSetAside = answer === CHANGED;
+    if (answer !== "yes" && !isSetAside) refused = [...refused, what];
+    return answer === "yes";
   };
-  const travel = createTravel({ said: said || task, allowedLocal, ask: isApproved });
+  const wasSetAside = () => { const was = isSetAside; isSetAside = false; return was; };
+  const notDone = () => (wasSetAside() ? SET_ASIDE : REFUSED);
+  const travel = createTravel({ said: said || task, allowedLocal, ask: async (what) => await isApproved(what) || (isSetAside ? null : false) });
   /** The last page in the user's Chrome that the job may be on. */
   let lastTheirs = "";
   const list = createOwnList({ folder, language, report: { step, ask, rows: report.rows }, signal, save: keepFile, getWindow: async () => (await getSurface()).list, before: rowsBefore });
@@ -195,11 +201,11 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
     const inList = list.size() > 0 ? `, for the first of ${list.size()} rows` : "";
     const check = reason ? await page.robotCheck().catch(() => null) : null;
     if (check) return `Not pressed yet.${tellCheck(check)}`;
-    if (reason && !(await isApproved(withCount(reason) + inList))) return REFUSED;
+    if (reason && !(await isApproved(withCount(reason) + inList))) return notDone();
     step("press", action === "click" ? `Pressing “${name}”` : "Pressing Enter");
     hasFilledCart ||= fillsCart(facts.label);
     if (await page.press(action, number, Boolean(reason) || Boolean(facts.form?.isSearch) || addsToCart(facts))) { if (reason) sent = [...sent, name]; return "Done."; }
-    if (!(await isApproved(withCount(`Send this form with “${name}”`)))) return REFUSED;
+    if (!(await isApproved(withCount(`Send this form with “${name}”`)))) return notDone();
     await page.press(action, number, true);
     sent = [...sent, name];
     return "Done, with the user's yes.";
@@ -240,7 +246,7 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
   /** Plugins work outside the sandbox with the user's accounts, so whatever isn't marked as only reading needs a yes. */
   async function usePlugin({ plugin, label, isReadOnly, call }: PluginTool, args: Record<string, unknown>): Promise<string> {
     const what = `${plugin}: ${label}`;
-    if ((!isReadOnly || isCarrying(args)) && !(await isApproved(`Use ${what}`, short(JSON.stringify(args, null, 2), 2000)))) return REFUSED;
+    if ((!isReadOnly || isCarrying(args)) && !(await isApproved(`Use ${what}`, short(JSON.stringify(args, null, 2), 2000)))) return notDone();
     step("plugin", what, short(JSON.stringify(args), 300));
     return call(args, signal);
   }
@@ -272,7 +278,7 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
       const site = siteOf(words(url));
       if (shutSites.isShut(site)) return tellShut(site);
       const page = await getSurface();
-      if (page.isTheirs && !(await travel.mayBeOn(words(url)))) return REFUSED;
+      if (page.isTheirs && !(await travel.mayBeOn(words(url)))) return notDone();
       await page.open(words(url)).catch((cause) => { shutSites.didNotOpen(site); throw cause; });
       shutSites.opened(site);
       return page.isTheirs && !hasSeenTheirs ? "Opened in a window of the user's own Chrome, where they are signed in already. Don't sign out, and change nothing there that the job doesn't need." : "Opened.";
@@ -324,7 +330,7 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
         hasLeftFiles = true;
         return "Not run, because it deletes files. Leave every file where it is, also your own previews and scripts, and run it again without deleting anything. Only if the user asked for something to be deleted, run it as it is, and they will be asked.";
       }
-      if (isDeleting && !(await isApproved(describeDelete(inPlainPlaces(folder, line)), line, true))) return REFUSED;
+      if (isDeleting && !(await isApproved(describeDelete(inPlainPlaces(folder, line)), line, true))) return notDone();
       step("command", short(words(purpose).trim() || "Running a command", 60), short(line, 1000));
       let shownAt = 0;
       const onOutput = (soFar: string) => {
@@ -405,7 +411,7 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
         return `Nothing was opened, because these links didn't come from a search or from the user: ${unsure.join(" ")}\nSearch for the exact pages (kind products has shop links) and call open_tabs with those. Only if the user truly needs these ones, call it again as it is, and they will be asked.`;
       }
       const needsAnswer = isHandedOver ? list.map(({ url }) => url) : unsure;
-      if (needsAnswer.length > 0 && !(await isApproved(`Open ${needsAnswer.length === 1 ? "this page" : `these ${needsAnswer.length} pages`} in your browser`, needsAnswer.join("\n")))) return REFUSED;
+      if (needsAnswer.length > 0 && !(await isApproved(`Open ${needsAnswer.length === 1 ? "this page" : `these ${needsAnswer.length} pages`} in your browser`, needsAnswer.join("\n")))) return notDone();
       report.list(list);
       lastList = list;
       if (hasOpenedTabs) return "The list is changed. The tabs were open already, so nothing was opened again.";
@@ -442,7 +448,7 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
       if (items.length === 0) return "Passwords, cards and ID numbers are never saved.";
       const names = items.map(({ label }) => label.toLowerCase());
       const what = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
-      if (!(await isApproved(`Remember your ${what} for next time`, items.length > 1 ? items.map(({ label, value }) => `${label}: ${value}`).join("\n") : items[0].value))) return "The user doesn't want it saved. Carry on.";
+      if (!(await isApproved(`Remember your ${what} for next time`, items.length > 1 ? items.map(({ label, value }) => `${label}: ${value}`).join("\n") : items[0].value))) return wasSetAside() ? SET_ASIDE : "The user doesn't want it saved. Carry on.";
       for (const item of items) await details.add(item);
       return items.length < given.length ? "Saved, except for passwords, cards and ID numbers, which are never saved." : "Saved.";
     },
@@ -461,7 +467,7 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
       await page.handOver(false);
       // Whatever they changed themselves is right.
       puts = [];
-      return answer === "yes" ? "The user says it is done." : REFUSED;
+      return answer === "yes" ? "The user says it is done." : answer === CHANGED ? SET_ASIDE : REFUSED;
     },
   };
 
@@ -607,7 +613,7 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
       messages: [{ role: "system", content: instructions(skills, workPath(folder)) }, { role: "user", content: `Task: ${task}${earlier}${tellWays(ways)}${listFirst.hint}\n\nWrite everything the user reads in ${language}${letters}: the plan, summary, details, your_step, reasons and documents. Only a letter or form for someone else follows its own rules.${await firstLook()}` }],
       tools, signal, perform, closing: "finish", close, onDraft, onTokens: report.used, hear, think,
       maxSteps: MAX_STEPS, maxTokens: MAX_TOKENS, wrapUpAfter: WRAP_UP_AFTER,
-      mayGoOn: () => isApproved(inWords(language, "This is taking longer than usual. Keep going", "Isme zyada time lag raha hai. Chalta rahun")),
+      mayGoOn: async () => await isApproved(inWords(language, "This is taking longer than usual. Keep going", "Isme zyada time lag raha hai. Chalta rahun")) || wasSetAside(),
     });
     return result ?? { isDone: false, summary: inWords(language, "It took too many steps, so this isn’t finished.", "Bahut steps ho gaye, par kaam poora nahi hua."), details: "", files: [] };
   } finally {
