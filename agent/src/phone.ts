@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { basename } from "node:path";
 import { withFiles } from "./attached.ts";
 import { type Language, inWords, languageOf } from "./language.ts";
+import { isReady, readyWords } from "./left-to.ts";
 import { type Choices, type Extras, type Incoming, type Line, PAGE } from "./line.ts";
 import { createApp } from "./phone-app/app.ts";
 import type { Office } from "./phone-app/office.ts";
@@ -40,11 +41,13 @@ const howToAnswer: Record<Question["kind"], (language: Language) => string> = {
   takeover: (language) => inWords(language, "This one you have to do yourself on the laptop. Send *yes* when it’s done, or *no* to skip it.", "Ye laptop pe tumhe khud karna hoga. Ho jaaye toh *haan* bhejo, chhodna ho toh *nahi*."),
 };
 const askText = ({ title, note }: Task, { kind, text, detail }: Question) => `✋ *${title}*\n${kind === "approve" ? `${text}?` : text}${detail ? `\n\n${detail}` : ""}\n\n${howToAnswer[kind](note.language)}`;
-const resultText = ({ title, status, result, list, note }: Task) => {
+const resultText = (task: Task) => {
+  const { title, status, result, list, note } = task;
+  const ready = isReady(task) ? inWords(note.language, readyWords(task).long, readyWords(task).hinglish) : null;
   const pages = list?.length && !result?.details.includes(list[0].url) ? `\n\n${list.map((page, index) => `${index + 1}. ${page.title}${page.seconds ? ` (${longWords(page.seconds)})` : ""}\n${page.url}`).join("\n")}` : "";
   const files = result?.files.length ? `\n\nFiles: ${result.files.join(", ")}` : "";
   const step = result?.yourStep ? `\n\n👉 *${inWords(note.language, `Your ${result.yourStep.minutes} min`, `Bas tumhare ${result.yourStep.minutes} minute`)}:* ${result.yourStep.text}` : "";
-  return `${status === "done" ? "✅" : "⚠️"} *${title}*\n${result?.summary ?? ""}${result?.details ? `\n\n${result.details}` : ""}${pages}${files}${step}`;
+  return `${ready ? "👉" : status === "done" ? "✅" : "⚠️"} *${title}*${ready ? `\n_${ready}_` : ""}\n${result?.summary ?? ""}${result?.details ? `\n\n${result.details}` : ""}${pages}${files}${step}`;
 };
 const STATUS_WORDS: Record<Task["status"], readonly [english: string, hinglish: string]> = {
   queued: ["waiting its turn", "line mein hai"], working: ["being worked on", "chal raha hai"], waiting: ["needs your yes", "tumhari haan chahiye"],
@@ -178,7 +181,7 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
     const lastNote = list.at(-1)?.note.id;
     const current = list.filter((task) => !isOver(task) || task.note.id === lastNote);
     if (current.length === 0) { await say(words("Nothing is going on right now.", "Abhi koi kaam nahi chal raha.")); return; }
-    await say(current.map(({ title, status, steps }) => `• ${title}: ${words(...STATUS_WORDS[status])}${status === "working" && steps.length ? ` (${steps.at(-1)?.text})` : ""}`).join("\n"));
+    await say(current.map((task) => ({ ...task, now: isReady(task) ? [readyWords(task).long, readyWords(task).hinglish] as const : STATUS_WORDS[task.status] })).map(({ title, status, steps, now }) => `• ${title}: ${words(...now)}${status === "working" && steps.length ? ` (${steps.at(-1)?.text})` : ""}`).join("\n"));
     for (const { id, title } of current.filter(({ status }) => status === "working").slice(0, MAX_PICTURES)) {
       const picture = await pictureOf(id);
       if (picture.file) await say(title, picture);

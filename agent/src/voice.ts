@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { type Language, isWrittenIn, languageOf, spokenRules, withoutDashes } from "./language.ts";
+import { isReady, readyWords } from "./left-to.ts";
 import { TALK_MODEL, defineTool, nextMove } from "./sarvam.ts";
 import { playSound } from "./system.ts";
 import type { Task } from "./tasks.ts";
@@ -24,15 +25,16 @@ const EXAMPLES: Partial<Record<Language, string>> = {
 const report = (language: Language) => `You are the voice of Kitefall, an agent that does the user's pending work on their laptop. Tell them how it went, like a friend.
 ${spokenRules(language)} ${NO_SYMBOLS}
 Start with the counts you are given, exactly. If something needs their yes, say which job in a few words. If there is only one job, give its result instead of a count.
-If they had put something off for a long time and it is done now, say so with warmth. Never scold them for putting things off. If one small step is left to them, end with it.
+If they had put something off for a long time and it is done now, say so with warmth. Never scold them for putting things off. If one small step is left to them, end with it, and never call that job done: a letter that is written is not sent.
 Say only what the facts say.${EXAMPLES[language] ? ` Examples: ${EXAMPLES[language]}` : ""}`;
 
-const count = (tasks: readonly Task[], status: Task["status"]) => tasks.filter((task) => task.status === status).length;
-const COUNTED = [["done", "Done"], ["waiting", "Need the user"], ["failed", "Could not be finished"]] as const;
+const spokenStatus = (task: Task) => (isReady(task) ? "ready" as const : task.status);
+const count = (tasks: readonly Task[], status: ReturnType<typeof spokenStatus>) => tasks.filter((task) => spokenStatus(task) === status).length;
+const COUNTED = [["done", "Done"], ["ready", "Ready, but not over until the user does the last step"], ["waiting", "Need the user"], ["failed", "Could not be finished"]] as const;
 const factsOf = (all: readonly Task[], news: readonly Task[]) => [
   // Only what there is, or it says out loud that nothing else is needed.
   [`Jobs in all: ${all.length}.`, ...COUNTED.map(([status, words]) => [words, count(all, status)] as const).filter(([, number]) => number > 0).map(([words, number]) => `${words}: ${number}.`)].join(" "),
-  ...news.map(({ title, status, question, result, putOffDays }) => `- ${title}: ${status}. ${question ? `Asks: ${question.text}` : result?.summary ?? ""}${putOffDays > 0 ? ` The user had put it off for ${putOffDays} days.` : ""}${result?.yourStep ? ` The user still has to do this, about ${result.yourStep.minutes} minutes: ${result.yourStep.text}` : ""}`),
+  ...news.map((task) => ({ ...task, status: isReady(task) ? readyWords(task).long : task.status })).map(({ title, status, question, result, putOffDays }) => `- ${title}: ${status}. ${question ? `Asks: ${question.text}` : result?.summary ?? ""}${putOffDays > 0 ? ` The user had put it off for ${putOffDays} days.` : ""}${result?.yourStep ? ` The user still has to do this, about ${result.yourStep.minutes} minutes: ${result.yourStep.text}` : ""}`),
 ].join("\n");
 
 /** Longer than anyone wants to listen to, or the notes themselves instead of words to a person. */

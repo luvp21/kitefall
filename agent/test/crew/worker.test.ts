@@ -184,6 +184,13 @@ test("a list from the user is opened before the first field is filled, and the r
   assert.deepEqual(typed, ["Ravi"]);
 });
 
+test("work with something still to do can't end without saying what", { skip }, async () => {
+  const end = (more: object) => ({ name: "finish", args: { is_done: true, summary: "The bottle is in the cart", still_to_do: "buy", ...more } });
+  const { model, result } = start([end({}), end({ your_step: "Open the cart and pay", your_minutes: 2 })]);
+  assert.deepEqual((await result).yourStep, { text: "Open the cart and pay", minutes: 2, lastDate: null, kind: "buy" });
+  assert.match(model.asked[1].messages.at(-1)?.content ?? "", /still_to_do is buy, but your_step is empty/);
+});
+
 test("everything worth remembering is offered in one question, without what is secret", { skip }, async () => {
   const offered: (string | undefined)[] = [];
   const save = { name: "save_details", args: { details: [{ label: "City", value: "Pune" }, { label: "Roll number", value: "21" }, { label: "Password", value: "x" }] } };

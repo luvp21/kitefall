@@ -1,3 +1,4 @@
+import { isReady, readyWords } from "../left-to.ts";
 import { needsUser, openSteps } from "../checkin.ts";
 import type { Button, Page } from "../line.ts";
 import { type Task, isOver } from "../tasks.ts";
@@ -14,11 +15,10 @@ const MOST_LISTED = 10;
 const BUTTON_LENGTH = 40;
 const MENU: Button = { label: "‹ Menu", say: "menu" };
 
-const hasOpenStep = ({ result, stepDoneAt }: Task) => Boolean(result?.yourStep) && stepDoneAt === null;
 const SIGNS: Record<Task["status"], string> = { queued: "🕓", working: "⏳", waiting: "✋", done: "✅", failed: "⚠️", stopped: "⏹" };
 const WORDS: Record<Task["status"], string> = { queued: "Waiting its turn", working: "Being worked on", waiting: "Needs you", done: "Done", failed: "Not finished", stopped: "Stopped" };
-export const signOf = (task: Task) => (task.status === "done" && hasOpenStep(task) ? "👉" : SIGNS[task.status]);
-const wordsOf = (task: Task) => (task.status === "done" && hasOpenStep(task) ? "Your turn" : WORDS[task.status]);
+export const signOf = (task: Task) => (isReady(task) ? "👉" : SIGNS[task.status]);
+const wordsOf = (task: Task) => (isReady(task) ? readyWords(task).long : WORDS[task.status]);
 export const openButton = (task: Task): Button => ({ label: `${signOf(task)} ${cutTo(task.title, BUTTON_LENGTH)}`, say: `job:${task.id}` });
 
 /** What a job is doing this moment, in one line. */
@@ -31,7 +31,8 @@ export function doing({ status, steps, question, result }: Task): string {
 /** One message about the jobs from one order, which follows them until they are over. */
 export function orderPage(tasks: readonly Task[]): Page {
   const left = tasks.filter((task) => !isOver(task)).length;
-  const title = left > 0 ? `On it: ${countOf(left, "job")} going` : "All finished";
+  const ready = tasks.filter(isReady).length;
+  const title = left > 0 ? `On it: ${countOf(left, "job")} going` : ready > 0 ? (tasks.length === 1 ? readyWords(tasks[0]).long : `My part is over. ${ready} still ${ready === 1 ? "needs" : "need"} you`) : "All finished";
   return { text: `*${title}*\n\n${tasks.map((task) => `${signOf(task)} *${task.title}*\n${doing(task)}`).join("\n\n")}`, rows: tasks.slice(0, PER_PAGE).map((task) => [openButton(task)]) };
 }
 
@@ -69,7 +70,7 @@ function questionRow(id: string, question: Question): Button[] {
 
 function buttonsOf(task: Task, hasPicture: boolean): Button[][] {
   const { id, status, question, result, list, offer } = task;
-  const step = hasOpenStep(task) ? [{ label: "✓ I did my part", say: `tick:${id}` }, { label: "Get me started", say: `lift:${id}` }] : task.stepDoneAt !== null ? [{ label: "Not done after all", say: `untick:${id}` }] : [];
+  const step = task.result?.yourStep && task.stepDoneAt === null ? [{ label: "✓ I did my part", say: `tick:${id}` }, { label: "Get me started", say: `lift:${id}` }] : task.stepDoneAt !== null ? [{ label: "Not done after all", say: `untick:${id}` }] : [];
   const going = isOver(task) ? [] : [...(hasPicture ? [{ label: "👀 Watch live", say: `look:${id}` }] : []), { label: "Tell it something", say: `tell:${id}` }, { label: "Stop", say: `stop:${id}` }];
   const things = [
     ...(result?.files.length ? [{ label: `📎 Send ${countOf(result.files.length, "file")}`, say: `files:${id}` }] : []),

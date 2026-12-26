@@ -1,5 +1,6 @@
 import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { LEFT_KINDS } from "./left-to.ts";
 import { savedRows } from "./batch/typing.ts";
 import { z } from "zod";
 import { handedTab } from "./handed-tab.ts";
@@ -35,7 +36,7 @@ const savedTask = z.object({
   rows: savedRows.nullable().default(null),
   plan: savedPlan.nullable().default(null), helpers: z.array(savedHelper).nullable().default(null), check: savedCheck.nullable().default(null),
   after: z.array(z.string()).default([]), wasCutOff: z.boolean().default(false), offer: z.object({ text: z.string(), words: z.string(), isStanding: z.boolean(), replaces: z.string().nullable() }).nullable().default(null), learned: z.string().nullable().default(null), tokens: z.number().default(0),
-  question: z.unknown(), result: z.object({ isDone: z.boolean(), summary: z.string(), details: z.string().default(""), files: z.array(z.string()), yourStep: z.object({ text: z.string(), minutes: z.number(), lastDate: z.string().nullable().default(null) }).nullable().default(null) }).nullable(),
+  question: z.unknown(), result: z.object({ isDone: z.boolean(), summary: z.string(), details: z.string().default(""), files: z.array(z.string()), yourStep: z.object({ text: z.string(), minutes: z.number(), lastDate: z.string().nullable().default(null), kind: z.enum(LEFT_KINDS).default("other") }).nullable().default(null) }).nullable(),
   putOffDays: z.number().default(0), due: z.string().nullable().default(null), stepDoneAt: z.number().nullable().default(null), isRoutine: z.boolean().default(false),
   addedAt: z.number(), startedAt: z.number().nullable(), endedAt: z.number().nullable(),
 });

@@ -12,6 +12,7 @@ import { Ask, Kept, State, StepLine } from "../shared/parts";
 import { type Plan, type Task, isActive, isOver, shownStatus } from "../shared/types";
 import type { Act } from "./App";
 import { Files } from "./Files";
+import { readyWords } from "../../../agent/src/left-to";
 
 const PLAN_SIGNS = { done: Check, doing: LoaderCircle, todo: Circle };
 function PlanSteps({ plan }: { plan: Plan }) {
@@ -38,7 +39,7 @@ function Detail({ task, act, say, onClose }: { task: Task; act: Act; say: (text:
   return (
     <div className="detail">
       <header>
-        <State status={shownStatus(task)} time={task.startedAt ? clock(timeTaken(task, now)) : undefined} />
+        <State status={shownStatus(task)} ready={readyWords(task).long} time={task.startedAt ? clock(timeTaken(task, now)) : undefined} />
         <button className="round" type="button" onClick={onClose} aria-label="Close"><X size={18} strokeWidth={1.75} /></button>
       </header>
       <h2>{task.title}</h2>

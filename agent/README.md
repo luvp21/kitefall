@@ -166,7 +166,7 @@ day before, and once more on the last day. Tick the step and the reminders stop.
 ### What only you can do
 
 Kitefall can't call your dentist or sign a letter. It gets the number, timings, papers and words ready, and leaves you one small step.
-The job says "Your turn" until you tick it, and never counts as done before that. Open steps come up once a day, at 7 pm
+The job says what is really true, such as "Written, not sent yet" or "Ready, not paid yet", until you tick it, and never counts as done before that. Open steps come up once a day, at 7 pm
 unless you change it on the You page. On your phone, answer *1 done*.
 
 Save your name, address and college on the **You** page and forms fill themselves. These stay in `~/.kitefall/details.json`, readable

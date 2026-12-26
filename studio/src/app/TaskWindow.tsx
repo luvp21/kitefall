@@ -9,6 +9,7 @@ import { clock, dueIn, putOff, timeTaken } from "../shared/format";
 import { Ask, Kept, State, StepLine } from "../shared/parts";
 import { type Task, hasOpenStep, isActive, isOver, linesOf, shownStatus } from "../shared/types";
 import type { Act } from "./App";
+import { readyWords } from "../../../agent/src/left-to";
 
 const LINES = 12;
 const LINES_WITH_OUTPUT = 6;
@@ -37,7 +38,7 @@ export function TaskWindow({ task, act, onOpen, isStarted, isHeld, waitsFor }: {
       <header>
         <h2><button type="button" onClick={() => onOpen(task.id)}>{task.title}</button></h2>
         {!isOver(task) && dueIn(task.due) && <span className="muted due">{dueIn(task.due)}</span>}
-        {isHeld && task.question ? <span className="muted held">Saved for your break</span> : <State status={shownStatus(task)} time={time} />}
+        {isHeld && task.question ? <span className="muted held">Saved for your break</span> : <State status={shownStatus(task)} ready={readyWords(task).long} time={time} />}
         {!isOver(task) && <button className="round small" type="button" onClick={() => void act("/api/stop", { id: task.id })} aria-label={`Stop “${task.title}”`} title="Stop"><Square size={12} strokeWidth={1.75} fill="currentColor" /></button>}
       </header>
       {task.plan && !isOver(task) && <PlanLine plan={task.plan} />}

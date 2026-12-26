@@ -11,6 +11,7 @@ import { Ask, State, StepLine } from "../shared/parts";
 import { type Later, type Task, hasOpenStep, isLeftToUser, isOver, shownStatus } from "../shared/types";
 import type { Act } from "./App";
 import type { Place } from "./usePlace";
+import { readyWords } from "../../../agent/src/left-to";
 
 const WEEK_MS = 7 * 86_400_000;
 type Filter = "all" | "done" | "unfinished";
@@ -22,7 +23,7 @@ function Current({ task, act, onOpen }: { task: Task; act: Act; onOpen: () => vo
   const step = task.steps.at(-1);
   return (
     <li data-status={task.status}>
-      <div className="row"><button className="title" type="button" onClick={onOpen}>{task.title}</button>{step && <StepLine step={step} isOneLine />}<State status={shownStatus(task)} time={task.startedAt ? clock(timeTaken(task, now)) : undefined} /></div>
+      <div className="row"><button className="title" type="button" onClick={onOpen}>{task.title}</button>{step && <StepLine step={step} isOneLine />}<State status={shownStatus(task)} ready={readyWords(task).short} time={task.startedAt ? clock(timeTaken(task, now)) : undefined} /></div>
       {task.question && <Ask key={task.question.text} question={task.question} onAnswer={(answer) => void act("/api/answer", { id: task.id, answer })} />}
     </li>
   );
@@ -78,7 +79,7 @@ export function Tasks({ tasks, later, place, act }: { tasks: Task[]; later: Late
           columns={[
             { key: "title", header: "Task", width: proportional(5), renderCell: (task: Task) => <button className="title" type="button" onClick={() => open(task.id)}>{task.title}</button> },
             { key: "result", header: "Result", width: proportional(8), renderCell: (task: Task) => <span className="muted">{task.result?.summary || (isLeftToUser(task) ? task.result?.yourStep?.text : "Stopped before it was done")}</span> },
-            { key: "status", header: "Status", width: pixel(132), renderCell: (task: Task) => <State status={shownStatus(task)} /> },
+            { key: "status", header: "Status", width: pixel(160), renderCell: (task: Task) => <State status={shownStatus(task)} ready={readyWords(task).short} /> },
             { key: "took", header: "Took", width: pixel(72), align: "end", renderCell: (task: Task) => <span className="num muted">{clock(timeTaken(task))}</span> },
             { key: "when", header: "When", width: pixel(168), align: "end", renderCell: (task: Task) => <span className="num muted">{when(task.addedAt)}</span> },
           ]}

@@ -1,6 +1,7 @@
 import { LOOKUP_TOOLS } from "./crew/lookups.ts";
 import { SCRIPTS, WRITING } from "./document-ai.ts";
 import { defineTool } from "./sarvam.ts";
+import { LEFT_KINDS } from "./left-to.ts";
 import type { Skill } from "./skills.ts";
 import { PLACE_NAMES } from "./tidy.ts";
 import { isMac } from "./system.ts";
@@ -60,6 +61,7 @@ export const TOOLS = [
     summary: { type: "string", description: "The result, in the language you were told to write in, in at most 2 short sentences without file paths, with the answer first. Say honestly what was not done." },
     details: { type: "string", description: "Everything else worth keeping, one short line each, such as each option with its price and link. Plain text, no tables. Empty if the summary says it all. The user sees only the summary, these lines, the files and the list from open_tabs, so never repeat that list." },
     your_step: { type: "string", description: "Only if something is left that nobody but the user can do, such as calling, signing, paying or going somewhere: the one next action in ONE short sentence of at most 18 words, with the number, address or link it needs, such as: Call Smile Dental on +91… and ask for Saturday. What to say, papers and other help go in details. No file paths. Otherwise empty. Never a step you could do yourself." },
+    still_to_do: { type: "string", enum: ["nothing", ...LEFT_KINDS], description: "What the user still has to do before this is really over, so it is never called done too early. A letter or message nobody sent: send, or sign if it needs a signature first. A form nobody submitted: hand_in. Things in a cart, or one product picked to buy: buy. A plan with tickets or rooms: book. If it is not nothing, your_step says it. nothing if what they asked for is complete, such as notes, a file, a comparison they only wanted to read, or a form you sent." },
     your_minutes: { type: "integer", description: "How many minutes that step takes. 0 if there is none." },
     your_last_date: { type: "string", description: "The last date for that step as YYYY-MM-DD, if a paper, a page or the user gave one. Kitefall reminds them the day before. Otherwise empty." },
     files: { type: "array", items: text, description: "Files you made, as paths in the work folder" },

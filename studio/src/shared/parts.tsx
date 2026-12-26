@@ -11,8 +11,10 @@ export function StepLine({ step, isOneLine = false, hasDetail = false }: { step:
 const STATES: Record<Status | "yours", [label: string, icon: typeof Globe]> = {
   queued: ["Next in line", Clock3], working: ["Working", LoaderCircle], waiting: ["Needs you", Hand], done: ["Done", Check], yours: ["Your turn", Hand], failed: ["Didn’t finish", X], stopped: ["Stopped", Ban],
 };
-export function State({ status, time }: { status: Status | "yours"; time?: string }) {
-  const [label, Icon] = STATES[status];
+/** `ready` says what is left when the work is ready and only the user can end it. */
+export function State({ status, time, ready }: { status: Status | "yours"; time?: string; ready?: string }) {
+  const [word, Icon] = STATES[status];
+  const label = status === "yours" && ready ? ready : word;
   return (
     <span className={`state ${status}`}>
       <Icon size={16} strokeWidth={1.75} className={status === "working" ? "spin" : undefined} aria-hidden="true" />

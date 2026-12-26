@@ -5,6 +5,7 @@ import { State } from "../shared/parts";
 import { type Later, type Task, hasOpenStep, shownStatus } from "../shared/types";
 import type { Act } from "./App";
 import { useLastSeen } from "./lastSeen";
+import { readyWords } from "../../../agent/src/left-to";
 
 const MOST = 4;
 const RECENT = 4;
@@ -69,7 +70,7 @@ export function Pile({ tasks, later, startedId, act, onOpen, onAll }: Props) {
         ? <ul>{waiting.map(({ id, title, moment, isOnce }) => <li key={id}><button type="button" onClick={onAll}><span>{title}</span><small>{moment && waitsFor(moment, isOnce)}</small></button></li>)}</ul>
         : tasks.length === 0
         ? <p>Hand over a job and Kitefall does the work. If one small step has to be yours, it hangs here.</p>
-        : <ul>{tasks.slice(-RECENT).reverse().map((task) => <li key={task.id}><button type="button" onClick={() => onOpen(task.id)}><span>{task.title}</span><State status={shownStatus(task)} time={task.startedAt ? clock(timeTaken(task)) : undefined} /></button></li>)}</ul>}
+        : <ul>{tasks.slice(-RECENT).reverse().map((task) => <li key={task.id}><button type="button" onClick={() => onOpen(task.id)}><span>{task.title}</span><State status={shownStatus(task)} ready={readyWords(task).short} time={task.startedAt ? clock(timeTaken(task)) : undefined} /></button></li>)}</ul>}
     </section>
   );
 }

@@ -7,6 +7,7 @@ import { type Task, isActive, isOver, shownStatus } from "../shared/types";
 import type { Act } from "./App";
 import { Files } from "./Files";
 import type { Place } from "./usePlace";
+import { readyWords } from "../../../agent/src/left-to";
 
 const nameOf = (list: NonNullable<Task["list"]>) => (list.every(({ seconds }) => seconds !== null) ? "video" : "page");
 
@@ -34,7 +35,7 @@ export function List({ task, place, act, say }: { task: Task | undefined; place:
         <button className="btn" type="button" onClick={() => void act("/api/open-list", { id })}><AppWindow size={16} strokeWidth={1.75} aria-hidden="true" />Open all as tabs</button>
       </div>
       <Order list={list} onTick={(index, isDone) => void act("/api/listed", { id, index, isDone })} />
-      {!isOver(task) && <section><h2>Still working</h2><div className="still"><StepLine step={task.steps.at(-1) ?? { kind: "web", text: "Getting started", at: 0 }} isOneLine /><State status={shownStatus(task)} time={clock(timeTaken(task, now))} /></div></section>}
+      {!isOver(task) && <section><h2>Still working</h2><div className="still"><StepLine step={task.steps.at(-1) ?? { kind: "web", text: "Getting started", at: 0 }} isOneLine /><State status={shownStatus(task)} ready={readyWords(task).long} time={clock(timeTaken(task, now))} /></div></section>}
       {isOver(task) && Boolean(result?.files.length) && <section><h2>Made for you</h2><Files task={task} act={act} say={say} /></section>}
       {isOver(task) && <button className="btn more" type="button" onClick={() => place.set("task", id)}>{task.bench?.pages ? "Look inside, and see how it was done" : "See how it was done"}</button>}
     </main>

@@ -26,6 +26,7 @@ import type { Skill } from "./skills.ts";
 import type { StepKind, Task } from "./tasks.ts";
 import { NEEDS_OWN_WINDOW, NEEDS_SANDBOX, TOOLS, instructions } from "./tools.ts";
 import { createTidy } from "./tidy.ts";
+import { type LeftKind, readKind } from "./left-to.ts";
 import { type Way, tellWays } from "./ways.ts";
 import { readDetails, videoId } from "./youtube.ts";
 
@@ -65,7 +66,7 @@ export type Reporter = {
   /** Resolves with the user's answer. For approvals, "yes" is the only yes. */
   ask: (question: Question) => Promise<string>;
 };
-export type Result = { isDone: boolean; summary: string; details: string; files: string[]; yourStep?: { text: string; minutes: number; lastDate: string | null } | null };
+export type Result = { isDone: boolean; summary: string; details: string; files: string[]; yourStep?: { text: string; minutes: number; lastDate: string | null; /** What is left, for the label. */ kind?: LeftKind } | null };
 type Context = { folder: string; /** How the user likes things done. */ ways: readonly Way[]; /** Told once, about a job that was done with the user's own files and passed its check. */ onLesson?: (lesson: Lesson) => void; /** The user's own message. */ said: string; /** Stands in for the model in tests. */ think?: typeof nextMove; /** Other jobs from the same message. Somebody else does those. */ others: readonly string[]; /** What earlier jobs pass on, or how far this one had come. */ earlier: string; /** Links the user already has from earlier jobs. */ trusted: string; language: Language; canRunCommands: boolean; isHandedOver: boolean; openSurface: () => Promise<Surface>; allowedLocal: readonly string[]; report: Reporter; signal: AbortSignal; skills: readonly Skill[]; plugins: readonly PluginTool[]; details: Details; readPages: (urls: string[]) => Promise<string>; savePages: (pages: Buffer[]) => Promise<void>; /** False if the user is busy, so nothing was opened. */ openTabs: (urls: string[]) => Promise<boolean>; /** The user's home, and where the way back from tidying is kept. */ places: { home: string; store: string }; /** Keeps a file under a free name in the work folder. */ keepFile: Save; /** How far a list was typed before Kitefall was closed. */ rowsBefore: Rows | null };
 
 const words = (value: unknown) => (typeof value === "string" ? value : "");
@@ -74,9 +75,9 @@ const short = (value: string, length = 70) => (value.length > length ? `${value.
 const REFUSED = "The user said NO. It was not done. Do not try it another way. Finish, or carry on with the rest.";
 
 const MAX_STEP_MINUTES = 60;
-function readYourStep({ your_step: text, your_minutes: minutes, your_last_date: lastDate }: Record<string, unknown>): Result["yourStep"] {
+function readYourStep({ your_step: text, your_minutes: minutes, your_last_date: lastDate, still_to_do: kind }: Record<string, unknown>): Result["yourStep"] {
   if (!told(text)) return null;
-  return { text: told(text), minutes: Math.min(MAX_STEP_MINUTES, Math.max(1, Math.round(Number(minutes)) || 1)), lastDate: readLastDate(lastDate) };
+  return { text: told(text), minutes: Math.min(MAX_STEP_MINUTES, Math.max(1, Math.round(Number(minutes)) || 1)), lastDate: readLastDate(lastDate), kind: readKind(kind) ?? "other" };
 }
 
 export async function doTask(task: string, { folder, ways, onLesson, said, others, think, earlier, trusted, language, canRunCommands, isHandedOver, openSurface, allowedLocal, report, signal, skills, plugins, details, readPages, savePages, openTabs, places, keepFile, rowsBefore }: Context): Promise<Result> {
@@ -476,9 +477,14 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
     });
   }
 
+  let isToldOfStep = false;
   async function close({ args }: Move, isLast: boolean): Promise<Closed<Result>> {
     const result = readResult(args);
     if (!isLast) {
+      if (result.isDone && !result.yourStep && readKind(args.still_to_do) && !isToldOfStep) {
+        isToldOfStep = true;
+        return { again: `Not finished yet: still_to_do is ${words(args.still_to_do)}, but your_step is empty. Finish again and say in your_step what the user has to do. If nothing is left for them, use nothing.` };
+      }
       const fixes = isWorthChecking(result) ? await check(result) : null;
       if (fixes) return { again: fixes };
       // Whatever the user said in the last moments still counts.

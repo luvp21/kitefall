@@ -18,6 +18,7 @@ import { useMic } from "../shared/useMic";
 import { AddList, ShowOnceCard } from "./ShowOnce";
 import { useHandedTab } from "./useHandedTab";
 import { useShowOnce } from "./useShowOnce";
+import { readyWords } from "../../../agent/src/left-to";
 
 const BOARD = "http://127.0.0.1:4747/";
 const TALK_IS_FRESH_MS = 4000;
@@ -40,7 +41,7 @@ function Job({ task, act }: { task: Task; act: (path: string, body: unknown) => 
     <article className="job" data-status={task.status} ref={card}>
       <header>
         <h2>{task.title}</h2>
-        <State status={shownStatus(task)} time={task.startedAt ? clock(timeTaken(task, now)) : undefined} />
+        <State status={shownStatus(task)} ready={readyWords(task).long} time={task.startedAt ? clock(timeTaken(task, now)) : undefined} />
         {!isOver(task) && <button className="round small" type="button" onClick={() => act("/api/stop", { id: task.id })} aria-label={`Stop “${task.title}”`} title="Stop"><Square size={12} strokeWidth={1.75} fill="currentColor" /></button>}
       </header>
       {isOver(task) ? <><p>{task.result?.summary || (task.wasCutOff ? "Kitefall was closed in the middle of this one." : "You stopped this one.")}</p>{task.rows && <RowsView rows={task.rows} tookMs={timeTaken(task)} isBrief />}<CheckedLine check={task.check} /><Learned task={task} act={act} /><YourStep task={task} onTick={(isDone) => act("/api/step", { id: task.id, isDone })} /></> : (
