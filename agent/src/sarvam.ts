@@ -41,10 +41,19 @@ export type Reply = { move: Move | null; text: string; tokens: number };
 export const defineTool = (name: string, description: string, properties: Record<string, object>, required = Object.keys(properties)): Tool =>
   ({ type: "function", function: { name, description, parameters: { type: "object", properties, required } } });
 
+const LEAK = /(?:<\/[^<>\n]{1,40}>\s*)?<｜DSML｜/;
+const LEAKED_PART = /<｜DSML｜\s*parameter name="(\w+)"[^>]*>([\s\S]*?)(?=<\/|<｜DSML｜|$)/g;
+/** Now and then the model writes its next answer inside the one before, with the marks it uses in between. Each goes back to its own place. */
+export function untangle(args: Record<string, unknown>): Record<string, unknown> {
+  const parts = Object.values(args).flatMap((value) => (typeof value === "string" ? [...value.matchAll(LEAKED_PART)].map(([, name, text]) => [name, text.trim()] as const) : []));
+  const clean = Object.fromEntries(Object.entries(args).map(([name, value]) => [name, typeof value === "string" && LEAK.test(value) ? value.split(LEAK)[0].trimEnd() : value]));
+  return { ...Object.fromEntries(parts.filter(([name]) => !clean[name])), ...Object.fromEntries(Object.entries(clean).filter(([name, value]) => value || !parts.some(([part]) => part === name))) };
+}
+
 function readMove(call: { id: string; function: { name: string; arguments: string } } | undefined): Move | null {
   if (!call) return null;
   try {
-    return { id: call.id, name: call.function.name, args: z.record(z.string(), z.unknown()).parse(JSON.parse(call.function.arguments || "{}")) };
+    return { id: call.id, name: call.function.name, args: untangle(z.record(z.string(), z.unknown()).parse(JSON.parse(call.function.arguments || "{}"))) };
   } catch {
     return null;
   }

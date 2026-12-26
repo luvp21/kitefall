@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { nextMove, pauseAfter } from "../src/sarvam.ts";
+import { nextMove, pauseAfter, untangle } from "../src/sarvam.ts";
 
 const realFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = realFetch; });
@@ -22,4 +22,12 @@ test("a job goes on after Sarvam was too busy once, and a wrong request is not r
   globalThis.fetch = async () => { asked++; return new Response("Bad request", { status: 400 }); };
   await assert.rejects(nextMove("model", [], []), /returned 400/);
   assert.equal(asked, 1);
+});
+
+test("an answer that was written inside another one goes back to its own place", () => {
+  const leaked = { is_done: true, summary: 'I drew a tiger.</summary>\n<｜DSML｜ parameter name="details" string="true">It is orange.</details>', files: ["tiger.png"] };
+  assert.deepEqual(untangle(leaked), { is_done: true, summary: "I drew a tiger.", details: "It is orange.", files: ["tiger.png"] });
+  assert.equal(untangle({ ...leaked, details: "Mine" }).details, "Mine");
+  const page = { content: "<p>Hello</p>\n<b>you</b>", count: 0, empty: "" };
+  assert.deepEqual(untangle(page), page);
 });
