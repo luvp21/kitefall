@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { basename } from "node:path";
 import { withFiles } from "./attached.ts";
+import { meaningOf } from "./decide.ts";
 import { type Language, inWords, languageOf } from "./language.ts";
 import { isReady, readyWords } from "./left-to.ts";
 import { type Choices, type Extras, type Incoming, type Line, PAGE } from "./line.ts";
@@ -22,6 +23,7 @@ const MAX_PICTURES = 2;
 const MAX_DOCUMENTS = 5;
 const SECOND = 1000;
 const WORDS_THAT_TELL = 3;
+const LONGEST_ANSWER = 60;
 
 const YES = new Set(["sure", "yes please", "yeah", "go ahead", "do it", "haan", "haa", "han", "ha", "haan ji", "ji haan", "ji", "yes", "yep", "haan kar do", "haan bhej do", "kar do", "हाँ", "हां", "हाँ जी", "हां जी", "जी हाँ", "जी हां", "जी", "हाँ कर दो", "हां कर दो", "कर दो", "ho gaya", "हो गया", "👍"]);
 const NO = new Set(["no thanks", "don t", "dont", "don t do it", "skip it", "nahi", "nahin", "nai", "na", "no", "nope", "mat karo", "nahi mat karo", "rehne do", "नहीं", "नही", "ना", "मत करो", "नहीं मत करो", "रहने दो", "👎"]);
@@ -97,10 +99,12 @@ type Options = {
   openFile: (file: string) => Promise<Buffer | null>;
   /** Takes an answer to a reminder. Returns what to say back, or null if the message was about something else. */
   answerRing: (text: string) => Promise<string | null>;
+  /** Tells a yes or no from a reply in any words. Null if it is neither. */
+  understand?: typeof meaningOf;
 };
 
 /** Takes jobs from the user's phone, and sends back results, pictures and questions. */
-export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past, shot, listen, give, attach, openFile, answerRing }: Options) {
+export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past, shot, listen, give, attach, openFile, answerRing, understand = meaningOf }: Options) {
   let told: ReadonlySet<string> = new Set(past.map(({ id }) => id));
   let asked: Asked | null = null;
   let alreadyAsked: readonly Question[] = [];
@@ -197,6 +201,18 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
     return answer !== null && tasks().answer(id, answer);
   }
 
+  /** A yes or no in their own words, such as "theek hai kar do". Anything longer may hold more than an answer, and is read as a message. */
+  async function takeLooseAnswer(text: string, sentAt: number): Promise<boolean> {
+    const open = asked;
+    if (!open?.at || open.question.kind === "question" || text.length > LONGEST_ANSWER || sentAt < Math.floor(open.at / SECOND) * SECOND) return false;
+    const { id, question } = open;
+    const answer = await understand(question.text, text, question.kind === "takeover");
+    // It may have been answered on the laptop in the meantime.
+    if (!answer || asked !== open || tasks().list().find((task) => task.id === id)?.question !== question || !tasks().answer(id, answer)) return false;
+    await say(answer === "yes" ? words("Okay, going ahead.", "Theek hai, ho jaayega.") : words("Okay, leaving that.", "Theek hai, rehne dete hain."));
+    return true;
+  }
+
   async function takeTick(text: string): Promise<boolean> {
     const match = TICKED.exec(plain(text));
     if (!match || reminded.length === 0) return false;
@@ -250,6 +266,7 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
     }
     if (takeAnswer(text, incoming.sentAt)) return;
     if (await takeTick(text)) return;
+    if (files.length === 0 && await takeLooseAnswer(text, incoming.sentAt)) return;
     if (readAnswer(text)) { await say(words("There is no open question right now.", "Abhi koi sawaal khula nahi hai.")); return; }
     const known = new Set(tasks().list().map(({ id }) => id));
     const { now, later, passedOn = [], noted = [], unseen = [], isLift = false } = await give(text, Boolean(voice), files);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type ElementFacts, deletesFiles, describeDelete, isOwnCleanup, isPrivateField, isPublicUrl, needsYes } from "../src/gate.ts";
+import { type ElementFacts, deletesFiles, describeDelete, isOwnCleanup, isPrivateField, isPublicUrl, fillsCart, needsYes } from "../src/gate.ts";
 
 const element = (given: Partial<ElementFacts>): ElementFacts => ({ tag: "button", type: "button", label: "", form: null, ...given });
 const form = { isSearch: false, fields: 5 };
@@ -67,4 +67,19 @@ test("lets it clear its own things in /tmp, but only in the one form that can't 
     "(cd /tmp) && rm -rf data", "cd /tmp | rm -rf data", "cd /tmp || rm -rf data", "cd /tmp; rm -rf data", "cd /tmp & rm -rf data", "echo hi && cd /tmp && rm -rf data", "cd /tmp && rm -rf ../work", "cd /tmp && rm -rf /work/data",
     "cd /tmp && rm -rf a/../../work", "cd /tmp && rm -rf *", "cd /tmp && rm -rf $X", "cd /tmp && rm -rf a && rm -rf /work/data", "cd /tmp && rm -rf a && cd /work && find . -delete", "cd /tmp/x && rm -rf data", "cd /tmp && rm a | rm b", "cd /tmp && rm a & rm b",
   ]) assert.ok(!isOwnCleanup(command, none), command);
+});
+
+test("filling a cart needs no yes, but paying, or sending something along with it, does", () => {
+  const cart = { isSearch: false, fields: 1, empty: [], written: 0 };
+  const button = (label: string, form: typeof cart | null = cart) => ({ tag: "button", type: "submit", label, form });
+  for (const label of ["Add to cart", "Add Moong dal 1 kg to cart", "Add to your basket"]) assert.equal(needsYes("click", button(label)), null);
+  assert.ok(needsYes("click", button("Add to cart and pay now")));
+  assert.ok(needsYes("click", button("Place order")));
+  assert.ok(needsYes("click", button("Add to cart", { ...cart, written: 1 })), "a name or note was typed in");
+  assert.ok(needsYes("click", button("Add to cart", { isSearch: false, fields: 2 } as typeof cart)), "a page that doesn't say what is typed in");
+});
+
+test("a cart button is known however long the product's name is", () => {
+  for (const label of ["Add to cart", "Add Coffee powder 50 g to cart", "Add to cart, Sony WH-1000XM5 wireless headphones"]) assert.equal(fillsCart(label), true);
+  assert.equal(fillsCart("Add a note to the order"), false);
 });

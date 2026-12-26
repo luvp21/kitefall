@@ -5,7 +5,7 @@ export type StepKind = "search" | "web" | "press" | "type" | "command" | "file" 
 export type Helper = { id: string; name: string; goal: string; state: "working" | "done" | "partial" | "failed"; doing: string; facts: { text: string; source: string; isSeen: boolean }[]; missing: string; startedAt: number; endedAt: number | null };
 export type Plan = { steps: { text: string; state: "todo" | "doing" | "done" }[]; doneWhen: string[] };
 /** A second agent looking at the work. "open" means something was still not right after its last look. */
-export type Check = { state: "checking" | "passed" | "open"; round: number; doing: string; points: { what: string; isMet: boolean; proof: string }[] };
+export type Check = { state: "checking" | "passed" | "open"; round: number; isReadBack: boolean; doing: string; points: { what: string; isMet: boolean; proof: string }[] };
 export type Later = { id: string; title: string; details: string; isOnce: boolean; next: number | null; reminder: { person: string } | null; moment: Moment | null };
 /** What something waits for when it has no time. */
 export type Moment = { kind: "site"; name: string; site: string } | { kind: "back" };

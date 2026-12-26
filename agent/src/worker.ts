@@ -9,7 +9,7 @@ import { KEEP_PRIVATE, type Library, createLookups, siteOf } from "./crew/lookup
 import { PLAN_TOOL, type Plan, allDone, movedTo, readPlan, withPlanStep } from "./crew/plan.ts";
 import { type Closed, heardNow, takeTurns } from "./crew/turns.ts";
 import { SCRIPTS, WRITING, type Writing } from "./document-ai.ts";
-import { deletesFiles, describeDelete, isOwnCleanup, isPrivateField, isPublicUrl, needsYes } from "./gate.ts";
+import { addsToCart, deletesFiles, describeDelete, fillsCart, isOwnCleanup, isPrivateField, isPublicUrl, needsYes } from "./gate.ts";
 import { readLastDate } from "./last-dates.ts";
 import { readVideo, writeTranscript } from "./lecture.ts";
 import { type Listed, createLinks } from "./links.ts";
@@ -19,10 +19,12 @@ import { MAX_PAGES, canPreview, makePreview } from "./preview.ts";
 import { type Details, canKeep, carriesDetails, details as savedDetails, leftOut } from "./details.ts";
 import { type Did, type Lesson, isKeepable } from "./know-how.ts";
 import { type PaperForm, fillForm, openForm, readAnswers, tellFilled, tellForm } from "./paper-form.ts";
+import { type Put, readBack, tellLost, withPut } from "./read-back.ts";
 import { readDocument } from "./read-document.ts";
 import type { Move, nextMove } from "./sarvam.ts";
 import { inPlainPlaces, readText, run, workPath, writeFile } from "./sandbox.ts";
 import type { Surface } from "./surface.ts";
+import { createShutSites, tellShut } from "./shut-sites.ts";
 import type { Skill } from "./skills.ts";
 import type { StepKind, Task } from "./tasks.ts";
 import { NEEDS_OWN_WINDOW, NEEDS_SANDBOX, TOOLS, instructions } from "./tools.ts";
@@ -78,8 +80,6 @@ const REFUSED = "The user said NO. It was not done. Do not try it another way. F
 /** Pieces it cut out of a photo to look at them again. */
 const MOST_OWN_READS = 2;
 const READ_ENOUGH = "Not read again. More looks at the same photo don't make it clearer, and each one costs the user money. Go on with what was read first, and name what is unclear in finish so the user can check it on the paper.";
-/** A second agent opens the shop as a stranger and finds an empty cart. */
-const FILLS_CART = /\badd (\S+ ){0,2}to (cart|basket|bag)\b/i;
 const IS_PICTURE = /\.(jpe?g|png|webp|tiff?|bmp)$/i;
 const MAX_STEP_MINUTES = 60;
 function readYourStep({ your_step: text, your_minutes: minutes, your_last_date: lastDate, still_to_do: kind }: Record<string, unknown>): Result["yourStep"] {
@@ -143,7 +143,13 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
   let remindedOf: ReadonlySet<string> = new Set();
   /** What went out with the user's yes. None of it can be taken back, and nobody should send it twice without noticing. */
   let sent: readonly string[] = [];
+  /** A second agent opens the shop as a stranger and finds an empty cart. */
   let hasFilledCart = false;
+  const shutSites = createShutSites();
+  /** What it put in the fields of the page it is on, to be read back before anyone hears it is done. */
+  let puts: readonly Put[] = [];
+  let putsOn = "";
+  let isToldOfLost = false;
   const getSurface = async () => (surface ??= await openSurface());
   const isApproved = async (what: string, detail?: string, canSkip = false) => {
     const isYes = (await ask({ kind: "approve", text: what, ...(detail ? { detail } : {}), ...(canSkip ? { canSkip } : {}) })) === "yes";
@@ -173,8 +179,8 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
     const inList = list.size() > 0 ? `, for the first of ${list.size()} rows` : "";
     if (reason && !(await isApproved(withCount(reason) + inList))) return REFUSED;
     step("press", action === "click" ? `Pressing “${name}”` : "Pressing Enter");
-    hasFilledCart ||= FILLS_CART.test(name);
-    if (await page.press(action, number, Boolean(reason) || Boolean(facts.form?.isSearch))) { if (reason) sent = [...sent, name]; return "Done."; }
+    hasFilledCart ||= fillsCart(facts.label);
+    if (await page.press(action, number, Boolean(reason) || Boolean(facts.form?.isSearch) || addsToCart(facts))) { if (reason) sent = [...sent, name]; return "Done."; }
     if (!(await isApproved(withCount(`Send this form with “${name}”`)))) return REFUSED;
     await page.press(action, number, true);
     sent = [...sent, name];
@@ -245,7 +251,10 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
       if (!isPublicUrl(words(url), allowedLocal)) return "Not allowed. Only public websites can be opened.";
       if (isCarrying(url)) return KEEP_PRIVATE;
       step("web", `Opening ${siteOf(words(url))}`);
-      await (await getSurface()).open(words(url));
+      const site = siteOf(words(url));
+      if (shutSites.isShut(site)) return tellShut(site);
+      await (await getSurface()).open(words(url)).catch((cause) => { shutSites.didNotOpen(site); throw cause; });
+      shutSites.opened(site);
       return "Opened.";
     },
     click: ({ element }) => press("click", element),
@@ -258,6 +267,7 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
       if (listFirstAnswer) return listFirstAnswer;
       step("type", `${short(facts.label || "Field", 40)}: ${short(words(value), 40)}`);
       await page.fill(elementNumber(element), words(value));
+      if (!facts.form?.isSearch) puts = withPut(puts, { label: facts.label, value: words(value) });
       return "Typed.";
     },
     async choose({ element, option }) {
@@ -267,6 +277,7 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
       if (listFirstAnswer) return listFirstAnswer;
       step("type", `${short(label || "Option", 40)}: ${short(words(option), 40)}`);
       await page.choose(elementNumber(element), words(option));
+      puts = withPut(puts, { label, value: words(option) });
       return "Chosen.";
     },
     open_list: ({ path, skip }) => list.begin(words(path), Math.max(0, Math.trunc(Number(skip)) || 0)),
@@ -423,6 +434,8 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
       await page.handOver(true);
       const answer = await ask({ kind: "takeover", text: words(what) });
       await page.handOver(false);
+      // Whatever they changed themselves is right.
+      puts = [];
       return answer === "yes" ? "The user says it is done." : REFUSED;
     },
   };
@@ -444,7 +457,12 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
     if (!usesPage || !surface) return outcome;
     await setTimeout(SETTLE_MS);
     // Every page stays in the conversation. When older pages were dropped, it kept going back to look again.
-    return `${outcome}\nThe page now:\n${await surface.read().catch(() => "(It could not be read. Try again.)")}`;
+    const page = await surface.read().catch(() => "(It could not be read. Try again.)");
+    // What was sent or left behind on another page is not there to be read back.
+    const address = page.split("\n", 1)[0];
+    if (address !== putsOn && putsOn) puts = [];
+    putsOn = address;
+    return `${outcome}\nThe page now:\n${page}`;
   }
 
   /** A tab the user handed over is part of the task, so the agent sees it before anything else. */
@@ -464,12 +482,27 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
 
   /** A typed list was checked row by row, and moved files were counted. Only work somebody else can look at is worth the wait: files, or a job big enough to need a plan. What was only sent, or put in a cart, can't be seen from outside. */
   const isWorthChecking = ({ isDone, files }: Result) => isDone && !isHandedOver && !list.isTyped() && !tidy.isDone() && canRunCommands && checks < MAX_CHECKS && (files.length > 0 || (plan !== null && sent.length === 0 && !hasFilledCart));
+  /** Reads the page again and compares it with what was typed. A second agent can't do that, as it would open the form anew and find it empty. */
+  async function readPageBack(): Promise<{ isRead: boolean; fixes: string | null }> {
+    if (!surface || puts.length === 0 || sent.length > 0) return { isRead: false, fixes: null };
+    const { held, lost } = readBack(await surface.read().catch(() => ""), puts);
+    if (held.length + lost.length === 0) return { isRead: false, fixes: null };
+    if (lost.length > 0 && !isToldOfLost) { isToldOfLost = true; return { isRead: true, fixes: tellLost(lost) }; }
+    step("crew", "Reading the page back");
+    lastCheck = { state: lost.length > 0 ? "open" : "passed", isReadBack: true, round: 1, doing: "", fixes: [], points: [
+      ...lost.map(({ label, value, now }) => ({ what: label, isMet: false, proof: `Typed “${value}”, the page has “${now}”` })),
+      ...held.map(({ label, value }) => ({ what: label, isMet: true, proof: value })),
+    ] };
+    report.crew({ check: lastCheck });
+    return { isRead: true, fixes: null };
+  }
+
   /** Has the result looked at by a second agent. Text means there is something to put right first. */
   async function check(result: Result): Promise<string | null> {
     checks += 1;
     const round = checks;
     const before = lastCheck;
-    const show = (part: Partial<Check>) => { lastCheck = { state: "checking", round, doing: "Reading what you asked for", points: before?.points ?? [], fixes: [], ...lastCheck, ...part }; report.crew({ check: lastCheck }); };
+    const show = (part: Partial<Check>) => { lastCheck = { state: "checking", round, doing: "Reading what you asked for", points: before?.points ?? [], fixes: [], ...lastCheck, isReadBack: false, ...part }; report.crew({ check: lastCheck }); };
     step("crew", round === 1 ? "Having the work checked" : "Having it checked again");
     show({ state: "checking", round, doing: round === 1 ? "Reading what you asked for" : "Looking at what was put right" });
     const found = await checkWork({
@@ -504,7 +537,9 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
         isToldOfStep = true;
         return { again: `Not finished yet: still_to_do is ${words(args.still_to_do)}, but your_step is empty. Finish again and say in your_step what the user has to do. If nothing is left for them, use nothing.` };
       }
-      const fixes = isWorthChecking(result) ? await check(result) : null;
+      const back = result.isDone ? await readPageBack() : { isRead: false, fixes: null };
+      if (back.fixes) return { again: back.fixes };
+      const fixes = isWorthChecking(result) && (!back.isRead || result.files.length > 0) ? await check(result) : null;
       if (fixes) return { again: fixes };
       // Whatever the user said in the last moments still counts.
       const late = hear();

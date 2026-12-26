@@ -102,7 +102,7 @@ export function jobPage(task: Task, hasPicture: boolean): Page {
     rows && `${rows.rows.filter(({ state }) => state === "in" || state === "yours").length} of ${countOf(rows.rows.length, "row")} typed in`,
     !isOver(task) && plan && `*The plan*\n${plan.steps.map((step) => `${PLAN_SIGNS[step.state]} ${step.text}`).join("\n")}`,
     !isOver(task) && steps.length > 0 && `*Right now*\n${steps.slice(-LAST_STEPS).map((step) => `• ${cutTo(step.text, 120)}`).join("\n")}`,
-    check && check.points.length > 0 && isOver(task) && `Checked by a second agent: ${met} of ${check.points.length} right`,
+    check && check.points.length > 0 && isOver(task) && `${check.isReadBack ? "Read back from the page" : "Checked by a second agent"}: ${met} of ${check.points.length} right`,
   ].filter(Boolean).join("\n\n");
   return { text: note.text && note.text !== title ? `${text}\n\nYou said: “${cutTo(note.text, 300)}”` : text, rows: buttonsOf(task, hasPicture) };
 }

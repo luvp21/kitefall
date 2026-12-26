@@ -38,6 +38,10 @@ and [DeerFlow](https://github.com/bytedance/deer-flow) handle helpers, loops and
 - **Carrying on is careful.** After a restart, a job starts again by itself only if it hadn't pressed or typed anything on a website, so
   nothing can be sent twice.
 - **The checker can't hold you up.** It has 80 seconds. If it fails, you get the work without a tick instead of waiting.
+- **A form is read back, not looked up.** Before you hear that a form is filled in, Kitefall reads the page again and compares each
+  text and choice with what it put there. The second agent isn't asked, as it would open the form anew and find it empty.
+- **Your yes can be in your own words.** "Theek hai bhej do" or "ஆமா அனுப்பு" counts on the phone. Sarvam Prism gives a probability, and
+  below 75% nothing is pressed. A yes with a change in it is not a yes.
 
 ## What we measured
 

@@ -86,3 +86,33 @@ test("a button only answers the question it was under, and made files are sent a
   assert.notEqual(answers[0], answers[1]);
   assert.deepEqual(documents, ["Letter.pdf"]);
 });
+
+test("a yes in the user's own words answers the question, and a new request doesn't", async () => {
+  const sent: string[] = [];
+  const given: string[] = [];
+  const answers: string[] = [];
+  const understood: string[] = [];
+  let inbox: Incoming[] = [];
+  const write = (text: string): Incoming => ({ text, sentAt: Date.now(), voice: async () => null, files: async () => [] });
+  const until = async (isTrue: () => boolean) => { for (let tries = 0; tries < 200 && !isTrue(); tries++) await new Promise((done) => setTimeout(done, 5)); assert.ok(isTrue()); };
+  const tasks = createTasks(async (_task, tools: any) => {
+    answers.push(String(await tools.ask({ kind: "approve", text: "Send it to Meena", detail: "" })));
+    return { isDone: true, summary: "Sent", details: "", files: [] };
+  }, (list) => phone?.review(list));
+  const phone: ReturnType<typeof createPhone> = createPhone({
+    isHolding: () => false, tasks: () => tasks, past: [], shot: async () => null, listen: async () => "", answerRing: async () => null,
+    line: { name: "Phone", pauseMs: 5, stop: () => {}, poll: async () => { const now = inbox; inbox = []; return now; }, send: async (text) => { sent.push(text); } },
+    openFile: async () => null, give: async (text) => { given.push(text); return { now: [text], later: [] } as any; }, attach: async (name) => name,
+    understand: async (question, reply) => { understood.push(`${question}: ${reply}`); return reply === "theek hai bhej do" ? "yes" : null; },
+  });
+  phone.start();
+  tasks.add([{ title: "Email", details: "" }], { from: "phone" } as any);
+  await until(() => sent.some((text) => /Send it to Meena/.test(text)));
+  inbox = [write("find me a laptop")];
+  await until(() => given.length === 1);
+  assert.equal(answers.length, 0);
+  inbox = [write("theek hai bhej do")];
+  await until(() => answers.length === 1);
+  phone.stop();
+  assert.deepEqual([answers, given, understood.length], [["yes"], ["find me a laptop"], 2]);
+});

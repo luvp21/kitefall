@@ -57,12 +57,12 @@ export function Facts({ helpers }: { helpers: readonly Helper[] }) {
 }
 
 /** What the work has to do, ticked off by a second agent that didn't do it. */
-export function CheckList({ check: { state, doing, points, round }, plan }: { check: Check; plan: Plan | null }) {
+export function CheckList({ check: { state, doing, points, round, isReadBack }, plan }: { check: Check; plan: Plan | null }) {
   const isChecking = state === "checking";
   const waiting = points.length === 0 ? (plan?.doneWhen ?? []).map((what) => ({ what, isMet: null, proof: "" })) : points.map((point) => (isChecking && !point.isMet ? { ...point, isMet: null, proof: "" } : point));
   return (
     <div className="check-list" data-state={state}>
-      <h3>{isChecking && <LoaderCircle size={16} strokeWidth={1.75} className="spin" aria-hidden="true" />}{isChecking ? (round > 1 ? "Checking what was put right" : "A second agent checks the work") : state === "passed" ? "Checked by a second agent" : "Checked, and not everything is right"}</h3>
+      <h3>{isChecking && <LoaderCircle size={16} strokeWidth={1.75} className="spin" aria-hidden="true" />}{isChecking ? (round > 1 ? "Checking what was put right" : "A second agent checks the work") : state !== "passed" ? "Checked, and not everything is right" : isReadBack ? "Read back from the page" : "Checked by a second agent"}</h3>
       {isChecking && doing && <p className="doing" key={doing}>{doing}</p>}
       <ul>
         {waiting.map(({ what, isMet, proof }, index) => {
@@ -80,7 +80,8 @@ export function CheckedLine({ check }: { check: Check | null }) {
   const right = check.points.filter(({ isMet }) => isMet).length;
   const isAllRight = right === check.points.length;
   const Sign = isAllRight ? Tick : X;
-  return <p className="checked num" data-good={isAllRight}><Sign size={16} strokeWidth={2} aria-hidden="true" />{isAllRight ? `Checked by a second agent, ${right} of ${right} right` : `Checked by a second agent, ${check.points.length - right} of ${check.points.length} still not right`}</p>;
+  const how = check.isReadBack ? "Read back from the page" : "Checked by a second agent";
+  return <p className="checked num" data-good={isAllRight}><Sign size={16} strokeWidth={2} aria-hidden="true" />{isAllRight ? `${how}, ${right} of ${right} right` : `${how}, ${check.points.length - right} of ${check.points.length} still not right`}</p>;
 }
 
 /** What this job taught Kitefall: a correction to keep as a habit, if the user wants that, and how such a job is done. */

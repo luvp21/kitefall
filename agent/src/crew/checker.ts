@@ -18,7 +18,7 @@ const MAX_LOOKUPS = 2;
 const MAX_POINTS = 8;
 
 const point = z.object({ what: z.string(), isMet: z.boolean(), proof: z.string() });
-export const savedCheck = z.object({ state: z.enum(["checking", "passed", "open"]), round: z.number(), doing: z.string(), points: z.array(point), fixes: z.array(z.string()).default([]) });
+export const savedCheck = z.object({ state: z.enum(["checking", "passed", "open"]), round: z.number(), doing: z.string(), points: z.array(point), /** The page was read again by Kitefall itself, with no second agent. */ isReadBack: z.boolean().default(false), fixes: z.array(z.string()).default([]) });
 /** "open" means something was still not right after the last try, and the user is told so. */
 export type Check = z.infer<typeof savedCheck>;
 

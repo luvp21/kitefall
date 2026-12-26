@@ -198,3 +198,44 @@ test("everything worth remembering is offered in one question, without what is s
   await result;
   assert.deepEqual(offered, ["Remember your city and roll number for next time", "City: Pune\nRoll number: 21"]);
 });
+
+/** A form with one field that a page can refuse to keep. */
+function cityForm(keeps: () => boolean) {
+  let city = "";
+  const surface: Surface = {
+    read: async () => `URL: http://course.example/\n[1] input City (has: "${city}")`, facts: async () => ({ tag: "input", type: "text", label: "City", form: { isSearch: false, fields: 1, empty: [] } }),
+    press: async () => true, fill: async (_, text) => { if (keeps()) city = text; }, choose: async () => {}, open: async () => {}, scroll: async () => {}, handOver: async () => {}, release: async () => {},
+  };
+  return surface;
+}
+const planned = { name: "plan", args: { steps: [{ text: "Open it", state: "doing" }, { text: "Fill it in", state: "todo" }, { text: "Leave it unsent", state: "todo" }], done_when: ["The city is there"] } };
+const typeCity = { name: "type_text", args: { element: 1, text: "Guwahati" } };
+
+test("a form left unsent is read back from its page, and nobody opens it anew", { skip }, async () => {
+  const { model, checks, result } = start([planned, typeCity, done], {}, "Fill it in, don't send it", [], "", { surface: cityForm(() => true) });
+  assert.equal((await result).isDone, true);
+  assert.equal(model.asked.length, 3, "no second agent was asked");
+  assert.deepEqual(checks.map(({ state, isReadBack, points }) => [state, isReadBack, points[0].proof]), [["passed", true, "Guwahati"]]);
+});
+
+test("a field the page didn't keep is put right before the user hears it is done", { skip }, async () => {
+  let tries = 0;
+  const { model, checks, result } = start([planned, typeCity, done, typeCity, done], {}, "Fill it in, don't send it", [], "", { surface: cityForm(() => (tries += 1) > 1) });
+  await result;
+  assert.match(model.asked[3].messages.at(-1)?.content ?? "", /City: you typed "Guwahati", it holds ""/);
+  assert.equal(checks.at(-1)?.state, "passed");
+});
+
+test("a field that never keeps it is shown as open, not hidden", { skip }, async () => {
+  const { checks, result } = start([planned, typeCity, done, done], {}, "Fill it in, don't send it", [], "", { surface: cityForm(() => false) });
+  await result;
+  assert.equal(checks.at(-1)?.state, "open");
+});
+
+test("putting something in a cart doesn't ask, and the page may send it", { skip }, async () => {
+  const { surface, pressed } = orderForm();
+  const shop: Surface = { ...surface, facts: async () => ({ tag: "button", type: "submit", label: "Add Jaggery 1 kg to cart", form: { isSearch: false, fields: 1, empty: [], written: 0 } }) };
+  const { asked, result } = start([submit, done], {}, "Put jaggery in the cart", [], "", { surface: shop });
+  await result;
+  assert.deepEqual([asked.length, pressed], [0, [true]]);
+});

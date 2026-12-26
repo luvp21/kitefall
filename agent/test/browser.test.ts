@@ -40,7 +40,7 @@ test("describes elements the way the approval rules need", async () => {
   const { surface } = await chrome.openWindow(1);
   await surface.open(`http://${host}/`);
   await surface.read();
-  assert.deepEqual(await surface.facts(1), { tag: "input", type: "email", label: "Email", form: { isSearch: false, fields: 1, empty: [] } });
+  assert.deepEqual(await surface.facts(1), { tag: "input", type: "email", label: "Email", form: { isSearch: false, fields: 1, empty: [], written: 1 } });
   assert.deepEqual(await surface.facts(3), { tag: "input", type: "checkbox", label: "I agree", form: null });
   await assert.rejects(surface.facts(99), /no element/);
 });

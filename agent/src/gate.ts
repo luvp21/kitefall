@@ -9,8 +9,16 @@ const PROMISES = /\b(agree|confirm|accept|certify|declare|consent|authori[sz]e|t
 const PRIVATE_FIELD = new RegExp(PRIVATE_WORDS, "i");
 const DELETES = /(^|[\s;&|(`])(rm|rmdir|unlink|shred|truncate)\s|-delete\b|rmtree|os\.(remove|unlink)|unlinkSync|rmSync|git\s+(clean|reset\s+--hard|checkout\s+--)/;
 
+const ADDS_TO_CART = /^add\b.{0,80}\bto (your |the |my )?(cart|basket|bag)$/i;
+const FILLS_CART = /\badd\b.{0,80}\bto (your |the |my )?(cart|basket|bag)\b/i;
+/** Whether a button puts something in a cart, whatever else its name says. */
+export const fillsCart = (label: string) => FILLS_CART.test(label);
+/** Filling a cart buys nothing and is easily undone. Only if the whole name says so, and nothing the user would mind sending goes with it. */
+export const addsToCart = ({ label, form }: ElementFacts) => ADDS_TO_CART.test(label.trim()) && (!form || form.written === 0);
+
 /** Why using this element needs the user's yes, or null if it doesn't. Kept in code, so no web page can talk its way past it. */
 export function needsYes(action: "click" | "enter", { tag, type, label, form }: ElementFacts): string | null {
+  if (addsToCart({ tag, type, label, form })) return null;
   const name = label || "this button";
   if (type === "checkbox" || type === "radio") return PROMISES.test(label) ? `Tick “${name}”` : null;
   if (tag === "a") return FINAL_LINK_WORDS.test(label) ? `Open “${name}”` : null;
