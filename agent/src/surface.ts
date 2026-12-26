@@ -1,3 +1,4 @@
+import type { ListWindow } from "./batch/own-window.ts";
 import type { ElementFacts } from "./gate.ts";
 
 /** A page the agent can work on: one of its own Chrome windows, or a tab the user handed over. */
@@ -14,6 +15,8 @@ export type Surface = {
   /** While the user is using the page themselves, nothing is held back. */
   handOver: (isUsing: boolean) => Promise<void>;
   release: (wasStopped: boolean) => Promise<void>;
+  /** Only Kitefall's own windows have it. In a handed-over tab the side panel does this. */
+  list?: ListWindow;
 };
 
 export function noProblem(problem: string | void | null): void {

@@ -4,7 +4,7 @@ import { Board } from "@/components/Board";
 import { Flight } from "@/components/Flight";
 import { Loose } from "@/components/Loose";
 import { Said } from "@/components/Said";
-import { QUESTIONS, RULES, TOGETHER } from "@/content/home";
+import { CHORES, QUESTIONS, RULES, TOGETHER } from "@/content/home";
 import handed from "../../public/shots/handed.webp";
 import home from "../../public/shots/home.webp";
 import lift from "../../public/shots/lift.webp";
@@ -33,6 +33,11 @@ export default function Home() {
       </Flight>
 
       <Said />
+
+      <section className={`${css.chores} container`}>
+        <div className={css.split}><h2>Done, not just written down</h2><p className="lead">Advice still leaves you with the work. Kitefall goes to the website or the folder and does it there.</p></div>
+        <dl>{CHORES.map(({ say, done }) => <div key={say}><dt>“{say}”</dt><dd>{done}</dd></div>)}</dl>
+      </section>
 
       <section className="container">
         <div className={css.split}><h2>Two months late, one minute left</h2><p className="lead">Some things only you can do. Kitefall gets everything ready, hangs up the one small step that’s left, and puts the quickest first.</p></div>

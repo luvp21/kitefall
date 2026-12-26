@@ -20,6 +20,8 @@ export function isAlike(notice: string, cells: readonly string[], shown: string,
   return BAD_NEWS.test(notice) === BAD_NEWS.test(shown) && (all === 0 || a.intersection(b).size / all >= ALIKE);
 }
 
+export const isBadNews = (notice: string) => BAD_NEWS.test(notice);
+
 /** Addresses often have the number of the new entry in them. */
 const shapeOf = (path: string) => path.replace(/[0-9a-f]{8}-[0-9a-f-]{27}|\d+/gi, "#").replace(/\/$/, "");
 export const isSamePath = (a: string, b: string) => shapeOf(a) === shapeOf(b);

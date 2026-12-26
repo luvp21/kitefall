@@ -1,7 +1,9 @@
 import { readFile } from "node:fs/promises";
 import { type BrowserContext, type Page, chromium } from "playwright-core";
 import { chooseIn, clearCursorIn, factsIn, pointIn, readPageIn, scrollIn } from "../extension/inpage.js";
+import { listWindow } from "./batch/own-window.ts";
 import { isPublicUrl } from "./gate.ts";
+import { inTime } from "./in-time.ts";
 import { CHROME_FLAGS } from "./system.ts";
 import { type Surface, noProblem, someFacts } from "./surface.ts";
 
@@ -46,12 +48,6 @@ async function newHiddenTab(context: BrowserContext): Promise<Page> {
   return opened;
 }
 
-/** Gives up on a page that doesn't answer. What it was doing is left behind. */
-function inTime<Result>(work: Promise<Result>, ms: number): Promise<Result> {
-  let timer: NodeJS.Timeout;
-  const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("The page stopped answering. Don't open it again: go on without it, or use another website")), ms); });
-  return Promise.race([work, late]).finally(() => clearTimeout(timer));
-}
 const SLOW_ONES = ["read", "facts", "fill", "choose", "press", "open", "scroll", "release"] as const;
 function withLimit(surface: Surface, ms: number): Surface {
   const limited = SLOW_ONES.map((name) => [name, (...given: unknown[]) => inTime((surface[name] as (...all: unknown[]) => Promise<unknown>)(...given), ms)]);
@@ -150,7 +146,7 @@ export async function openChrome({ chromePath, profile, headless, allowedLocal, 
       const guard = { allowedUntil: 0, blocked: false };
       guards.set(page, guard);
       page.on("dialog", (dialog) => void dialog.dismiss().catch(() => { /* It closed by itself. */ }));
-      return { page, surface: withLimit(controlPage(page, guard), answerMs) };
+      return { page, surface: { ...withLimit(controlPage(page, guard), answerMs), list: listWindow(page, (isOpen) => { guard.allowedUntil = isOpen ? Infinity : 0; }, answerMs) } };
     },
     async readPages(urls) {
       return (await Promise.all(urls.map(async (url) => {

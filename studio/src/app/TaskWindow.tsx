@@ -46,6 +46,7 @@ export function TaskWindow({ task, act, onOpen, isStarted, isHeld, waitsFor }: {
           : isWithHelpers && task.helpers ? <Helpers helpers={task.helpers} now={now} />
           : isOnBench && task.bench
           ? <Bench id={task.id} bench={task.bench} />
+          : task.rows && picture && !isOver(task) ? <><img src={picture} alt="" />{(!task.question || isHeld) && <RowsView rows={task.rows} isStrip />}</>
           : task.rows ? <RowsView rows={task.rows} tookMs={isOver(task) ? timeTaken(task) : undefined} />
           : picture ? <img src={picture} alt="" />
           : task.list ? <Order isSmall list={task.list} onTick={(index, isDone) => void act("/api/listed", { id: task.id, index, isDone })} />

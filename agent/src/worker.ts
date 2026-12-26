@@ -1,4 +1,5 @@
-import type { Rows } from "./batch/desk.ts";
+import { LIST_FIRST, createOwnList, mentionsList } from "./batch/own-list.ts";
+import type { Rows, Save } from "./batch/typing.ts";
 import { setTimeout } from "node:timers/promises";
 import { type Bench, describeChange, lastLines, readChecks } from "./bench.ts";
 import { type Check, checkWork, tellFixes } from "./crew/checker.ts";
@@ -23,7 +24,8 @@ import { inPlainPlaces, readText, run, workPath, writeFile } from "./sandbox.ts"
 import type { Surface } from "./surface.ts";
 import type { Skill } from "./skills.ts";
 import type { StepKind, Task } from "./tasks.ts";
-import { NEEDS_SANDBOX, TOOLS, instructions } from "./tools.ts";
+import { NEEDS_OWN_WINDOW, NEEDS_SANDBOX, TOOLS, instructions } from "./tools.ts";
+import { createTidy } from "./tidy.ts";
 import { type Way, tellWays } from "./ways.ts";
 import { readDetails, videoId } from "./youtube.ts";
 
@@ -64,7 +66,7 @@ export type Reporter = {
   ask: (question: Question) => Promise<string>;
 };
 export type Result = { isDone: boolean; summary: string; details: string; files: string[]; yourStep?: { text: string; minutes: number; lastDate: string | null } | null };
-type Context = { folder: string; /** How the user likes things done. */ ways: readonly Way[]; /** Told once, about a job that was done with the user's own files and passed its check. */ onLesson?: (lesson: Lesson) => void; /** The user's own message. */ said: string; /** Stands in for the model in tests. */ think?: typeof nextMove; /** Other jobs from the same message. Somebody else does those. */ others: readonly string[]; /** What earlier jobs pass on, or how far this one had come. */ earlier: string; /** Links the user already has from earlier jobs. */ trusted: string; language: Language; canRunCommands: boolean; isHandedOver: boolean; openSurface: () => Promise<Surface>; allowedLocal: readonly string[]; report: Reporter; signal: AbortSignal; skills: readonly Skill[]; plugins: readonly PluginTool[]; details: Details; readPages: (urls: string[]) => Promise<string>; savePages: (pages: Buffer[]) => Promise<void>; /** False if the user is busy, so nothing was opened. */ openTabs: (urls: string[]) => Promise<boolean> };
+type Context = { folder: string; /** How the user likes things done. */ ways: readonly Way[]; /** Told once, about a job that was done with the user's own files and passed its check. */ onLesson?: (lesson: Lesson) => void; /** The user's own message. */ said: string; /** Stands in for the model in tests. */ think?: typeof nextMove; /** Other jobs from the same message. Somebody else does those. */ others: readonly string[]; /** What earlier jobs pass on, or how far this one had come. */ earlier: string; /** Links the user already has from earlier jobs. */ trusted: string; language: Language; canRunCommands: boolean; isHandedOver: boolean; openSurface: () => Promise<Surface>; allowedLocal: readonly string[]; report: Reporter; signal: AbortSignal; skills: readonly Skill[]; plugins: readonly PluginTool[]; details: Details; readPages: (urls: string[]) => Promise<string>; savePages: (pages: Buffer[]) => Promise<void>; /** False if the user is busy, so nothing was opened. */ openTabs: (urls: string[]) => Promise<boolean>; /** The user's home, and where the way back from tidying is kept. */ places: { home: string; store: string }; /** Keeps a file under a free name in the work folder. */ keepFile: Save; /** How far a list was typed before Kitefall was closed. */ rowsBefore: Rows | null };
 
 const words = (value: unknown) => (typeof value === "string" ? value : "");
 const told = (value: unknown) => withoutDashes(words(value));
@@ -77,9 +79,9 @@ function readYourStep({ your_step: text, your_minutes: minutes, your_last_date: 
   return { text: told(text), minutes: Math.min(MAX_STEP_MINUTES, Math.max(1, Math.round(Number(minutes)) || 1)), lastDate: readLastDate(lastDate) };
 }
 
-export async function doTask(task: string, { folder, ways, onLesson, said, others, think, earlier, trusted, language, canRunCommands, isHandedOver, openSurface, allowedLocal, report, signal, skills, plugins, details, readPages, savePages, openTabs }: Context): Promise<Result> {
+export async function doTask(task: string, { folder, ways, onLesson, said, others, think, earlier, trusted, language, canRunCommands, isHandedOver, openSurface, allowedLocal, report, signal, skills, plugins, details, readPages, savePages, openTabs, places, keepFile, rowsBefore }: Context): Promise<Result> {
   // With the sandbox blocked, offering these would only waste steps on certain failures.
-  const ownTools = canRunCommands ? TOOLS : TOOLS.filter((tool) => !NEEDS_SANDBOX.includes(tool.function.name));
+  const ownTools = TOOLS.filter(({ function: { name } }) => (canRunCommands || !NEEDS_SANDBOX.includes(name)) && (!isHandedOver || !NEEDS_OWN_WINDOW.includes(name)));
   // A page the user handed over is worked on alone.
   const tools = [PLAN_TOOL, ...(isHandedOver ? [] : [HELPERS_TOOL]), ...withPlanStep([...ownTools, ...plugins.map(({ tool }) => tool)])];
   // Their saved details may be typed into forms, which wait for a yes, but never put in an address, a search or a plugin.
@@ -116,6 +118,9 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
   let lastList: readonly Listed[] = [];
   let shownPages: number | null = null;
   let hasLeftFiles = false;
+  let isToldOfList = isHandedOver || !canRunCommands || !mentionsList(task);
+  /** True once at most, when a form is about to be filled and the list for it was never opened. */
+  const isListWaiting = () => { const isWaiting = !isToldOfList && !list.isOpen(); isToldOfList = true; return isWaiting; };
   let changes: readonly string[] = [];
   const hear = () => { const now = report.hear(); changes = [...changes, ...now]; return now; };
   /** What this job has to answer to: its own part of the message, and whatever the user said about it later. */
@@ -139,6 +144,9 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
     if (!isYes) refused = [...refused, what];
     return isYes;
   };
+  const list = createOwnList({ folder, language, report: { step, ask, rows: report.rows }, signal, save: keepFile, getWindow: async () => (await getSurface()).list, before: rowsBefore });
+  // Only their own words open one of their folders, never the title a model gave the job.
+  const tidy = createTidy({ ...places, said, report: { step, ask, show: report.show } });
   const elementNumber = (value: unknown) => { if (typeof value !== "number" || !Number.isInteger(value)) throw new Error("Give the element's number"); return value; };
 
   async function press(action: "click" | "enter", element: unknown): Promise<string> {
@@ -147,14 +155,15 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
     const facts = await page.facts(number);
     const name = short(facts.label || "this button", 50);
     const reason = needsYes(action, facts);
-    const missing = reason ? leftOut(facts.form?.empty ?? [], details.list()).filter(({ field }) => !remindedOf.has(field)) : [];
+    const missing = reason && list.size() === 0 ? leftOut(facts.form?.empty ?? [], details.list()).filter(({ field }) => !remindedOf.has(field)) : [];
     if (missing.length > 0) {
       remindedOf = new Set([...remindedOf, ...missing.map(({ field }) => field)]);
       return `Not pressed yet. Still empty, though the user saved what goes there: ${missing.map(({ field, label, value }) => `“${field}” (${label}: ${value})`).join(", ")}. Fill it in, then press this again.`;
     }
     const timesSent = sent.filter((earlier) => earlier === name).length;
     const withCount = (what: string) => (timesSent > 0 ? `${what} AGAIN, after it was already sent ${timesSent === 1 ? "once" : `${timesSent} times`}` : what);
-    if (reason && !(await isApproved(withCount(reason)))) return REFUSED;
+    const inList = list.size() > 0 ? `, for the first of ${list.size()} rows` : "";
+    if (reason && !(await isApproved(withCount(reason) + inList))) return REFUSED;
     step("press", action === "click" ? `Pressing “${name}”` : "Pressing Enter");
     if (await page.press(action, number, Boolean(reason) || Boolean(facts.form?.isSearch))) { if (reason) sent = [...sent, name]; return "Done."; }
     if (!(await isApproved(withCount(`Send this form with “${name}”`)))) return REFUSED;
@@ -236,6 +245,7 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
       const page = await getSurface();
       const facts = await page.facts(elementNumber(element));
       if (isPrivateField(facts)) return "This field is private. Use hand_over so the user can fill it in.";
+      if (isListWaiting()) return LIST_FIRST;
       step("type", `${short(facts.label || "Field", 40)}: ${short(words(value), 40)}`);
       await page.fill(elementNumber(element), words(value));
       return "Typed.";
@@ -243,10 +253,16 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
     async choose({ element, option }) {
       const page = await getSurface();
       const { label } = await page.facts(elementNumber(element));
+      if (isListWaiting()) return LIST_FIRST;
       step("type", `${short(label || "Option", 40)}: ${short(words(option), 40)}`);
       await page.choose(elementNumber(element), words(option));
       return "Chosen.";
     },
+    open_list: ({ path, skip }) => list.begin(words(path), Math.max(0, Math.trunc(Number(skip)) || 0)),
+    type_the_rest: () => list.typeRest(),
+    look_in_folder: tidy.look,
+    sort_folder: tidy.sort,
+    put_back: tidy.putBack,
     async scroll_down() {
       step("web", "Reading further down");
       await (await getSurface()).scroll();
@@ -426,8 +442,8 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
   });
   const ownList = () => lastList.map(({ title, url }) => `${title}: ${url}`);
 
-  /** Only work somebody else can look at is worth the wait: files, or a job big enough to need a plan. What was only sent can't be seen from the folder. */
-  const isWorthChecking = ({ isDone, files }: Result) => isDone && !isHandedOver && canRunCommands && checks < MAX_CHECKS && (files.length > 0 || (plan !== null && sent.length === 0));
+  /** A typed list was checked row by row, and moved files were counted. Only work somebody else can look at is worth the wait: files, or a job big enough to need a plan. What was only sent can't be seen from the folder. */
+  const isWorthChecking = ({ isDone, files }: Result) => isDone && !isHandedOver && !list.isTyped() && !tidy.isDone() && canRunCommands && checks < MAX_CHECKS && (files.length > 0 || (plan !== null && sent.length === 0));
   /** Has the result looked at by a second agent. Text means there is something to put right first. */
   async function check(result: Result): Promise<string | null> {
     checks += 1;
@@ -495,6 +511,7 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
     return result ?? { isDone: false, summary: inWords(language, "It took too many steps, so this isn’t finished.", "Bahut steps ho gaye, par kaam poora nahi hua."), details: "", files: [] };
   } finally {
     // Windows stay open after a finished task so the user can look, except when it was stopped.
+    await list.stop();
     await (surface as Surface | null)?.release(signal.aborted).catch(() => { /* It was closed already. */ });
   }
 }

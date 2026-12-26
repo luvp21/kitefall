@@ -33,7 +33,7 @@ function start(moves: Parameters<typeof script>[0], more: Partial<Reporter> = {}
   const result = doTask(job, {
     folder, ways, onLesson: (lesson) => { lessons.push(lesson); }, said: "write the total, and book the train", others: ["Book the train"], earlier, trusted: "", language: "English", canRunCommands: true, isHandedOver: false,
     openSurface: async () => { if (!surface) throw new Error("no browser here"); return surface; }, allowedLocal: [], report, signal: new AbortController().signal, skills: [], plugins: [],
-    details: { list: () => saved, set: async (list) => [...list], add: async (item) => [item] }, readPages: async () => "", savePages: async () => {}, openTabs: async (urls) => { opened.push(...urls); return true; }, think: model.think,
+    places: { home: folder, store: join(folder, ".store") }, keepFile: async (path) => path, rowsBefore: null, details: { list: () => saved, set: async (list) => [...list], add: async (item) => [item] }, readPages: async () => "", savePages: async () => {}, openTabs: async (urls) => { opened.push(...urls); return true; }, think: model.think,
   });
   return { model, steps, checks, asked, opened, lessons, result };
 }
@@ -171,6 +171,17 @@ test("a saved detail that was left out is pointed out once before the form goes 
   await result;
   assert.match(model.asked[1].messages.at(-1)?.content ?? "", /Not pressed yet.*“Customer name” \(Full name: Asha Verma\)/s);
   assert.deepEqual([asked.length, pressed.length], [1, 1]);
+});
+
+test("a list from the user is opened before the first field is filled, and the reminder comes once", { skip }, async () => {
+  const typed: string[] = [];
+  const { surface } = orderForm([]);
+  const page: Surface = { ...surface, fill: async (_, value) => { typed.push(value); } };
+  const type = (value: string) => ({ name: "type_text", args: { element: 1, text: value } });
+  const { model, result } = start([type("Asha"), type("Ravi"), done], {}, "Enter the students\nAttached, in the work folder: Attached/students.csv", [], "", { surface: page });
+  await result;
+  assert.match(model.asked[1].messages.at(-1)?.content ?? "", /Not typed yet.*open_list first/);
+  assert.deepEqual(typed, ["Ravi"]);
 });
 
 test("everything worth remembering is offered in one question, without what is secret", { skip }, async () => {

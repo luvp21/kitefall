@@ -106,7 +106,7 @@ const earlierOf = ({ after }: Task) => after.flatMap((id) => tasks.list().find((
 
 const tasks = createTasks(
   // Skills are read for every job, as the last one may have added one.
-  async (task, report, signal) => (task.rows ? desk.run(task, report, signal) : doTask(`${task.title}\n${task.details}`, {
+  async (task, report, signal) => (task.rows && task.tab ? desk.run(task, report, signal) : doTask(`${task.title}\n${task.details}`, {
     folder, said: task.note.text, language: task.note.language, canRunCommands,
     others: tasks.list().filter(({ id, note }) => note.id === task.note.id && id !== task.id).map(({ title }) => title),
     earlier: tellEarlier(earlierOf(task)) + tellProgress(task), trusted: earlierOf(task).flatMap(({ list }) => (list ?? []).map(({ url }) => url)).join(" "),
@@ -115,6 +115,7 @@ const tasks = createTasks(
     plugins: task.tab ? [] : plugins.tools,
     readPages: async (urls) => (await getChrome()).readPages(urls), savePages: (pages) => history.savePages(task.id, pages),
     openTabs: async (urls) => { if (tandem.isHolding()) return false; await openInOrder(task.id, urls); return true; },
+    places: { home: homedir(), store: join(home, "tidied") }, keepFile: saveNew, rowsBefore: task.rows,
     openSurface: async () => (task.tab ? bridge.controlTab(task.tab, signal) : openWindowFor(task)),
   })).finally(() => keepLastPicture(task.id)),
   (list) => { history.save(list); control.showTasks(list); phone?.review(list); tellIfSettled(list); tellIfCut(list); keepLastDates(list); if (isTickedElsewhere(list)) lift.stop(); },

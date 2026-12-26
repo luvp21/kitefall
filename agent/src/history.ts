@@ -1,6 +1,6 @@
 import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { savedRows } from "./batch/desk.ts";
+import { savedRows } from "./batch/typing.ts";
 import { z } from "zod";
 import { handedTab } from "./handed-tab.ts";
 import { lineMarks } from "./bench.ts";

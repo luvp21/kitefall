@@ -14,11 +14,11 @@
 .together img { justify-self: end; width: 100%; max-width: 760px; }
 /* This picture ends at the edge of its card, so it gets the card's corners and shadow here. */
 .together li:first-child img { width: 93%; max-width: 706px; margin-right: 3.5%; border-radius: 14px; box-shadow: var(--shadow-lift); }
-.rules dl { margin-top: var(--space-2xl); }
-.rules dl > div { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--space-2xl); padding-block: 32px; border-top: 1px solid var(--color-rule); }
-.rules dl > div:last-child { border-bottom: 1px solid var(--color-rule); }
-.rules dt { font: 500 clamp(1.5rem, 1.4vw + 1rem, 2.25rem)/1.15 var(--font-type); letter-spacing: -0.02em; }
-.rules dd { max-width: 46ch; font-size: var(--text-lead); line-height: 1.45; color: var(--color-ink-2); }
+.rules dl, .chores dl { margin-top: var(--space-2xl); }
+.rules dl > div, .chores dl > div { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--space-2xl); padding-block: 32px; border-top: 1px solid var(--color-rule); }
+.rules dl > div:last-child, .chores dl > div:last-child { border-bottom: 1px solid var(--color-rule); }
+.rules dt, .chores dt { font: 500 clamp(1.5rem, 1.4vw + 1rem, 2.25rem)/1.15 var(--font-type); letter-spacing: -0.02em; }
+.rules dd, .chores dd { max-width: 46ch; font-size: var(--text-lead); line-height: 1.45; color: var(--color-ink-2); }
 .rules dl > div:nth-child(2) dt { color: var(--color-accent); }
 .dock { display: grid; grid-template-columns: 1fr 27.7%; margin-top: var(--space-2xl); border-radius: var(--radius-card); background: var(--color-surface); box-shadow: var(--shadow-shot); overflow: hidden; aspect-ratio: 1280 / 690; }
 .dock img { width: 100%; height: 100%; min-height: 0; object-fit: cover; object-position: top; }
@@ -32,7 +32,7 @@
 .questions summary::after { content: ""; flex: none; width: 10px; height: 10px; margin-right: 4px; border: solid currentColor; border-width: 0 1.75px 1.75px 0; rotate: 45deg; translate: 0 -3px; transition: rotate var(--dur-short) var(--ease-out), translate var(--dur-short) var(--ease-out); }
 .questions details[open] summary::after { rotate: 225deg; translate: 0 3px; }
 .questions details p { max-width: 58ch; padding-bottom: 28px; color: var(--color-ink-2); }
-@media (max-width: 60rem) { .split, .questions, .rules dl > div, .together li { grid-template-columns: minmax(0, 1fr); gap: var(--space-md); } .together li { gap: var(--space-lg); padding-block: 32px; } .questions { gap: 32px; } }
+@media (max-width: 60rem) { .split, .questions, .rules dl > div, .chores dl > div, .together li { grid-template-columns: minmax(0, 1fr); gap: var(--space-md); } .together li { gap: var(--space-lg); padding-block: 32px; } .questions { gap: 32px; } }
 @media (max-width: 44rem) {
   .hero > p:nth-of-type(1) { max-width: 25ch; }
   .hero > p:nth-of-type(2) { margin-bottom: 48px; }
@@ -41,5 +41,5 @@
   .dock img + img { height: auto; border: 0; }
   .wide { height: 320px; margin-top: var(--space-xl); object-fit: cover; object-position: 100% 0; }
   .fromLeft { object-position: 0 0; }
-  .rules dl { margin-top: var(--space-xl); }
+  .rules dl, .chores dl { margin-top: var(--space-xl); }
 }

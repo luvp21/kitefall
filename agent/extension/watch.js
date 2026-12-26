@@ -31,7 +31,9 @@ export function watchIn(privateWords) {
     const same = [...document.querySelectorAll(element.tagName)].filter((other) => labelOf(other) === label && /** @type {HTMLInputElement} */ (other).type === field.type && other.getAttribute("role") === element.getAttribute("role"));
     return { tag: element.tagName.toLowerCase(), type: field.type ?? "", role: element.getAttribute("role") ?? "", label, name: field.name ?? "", nth: Math.max(0, same.indexOf(element)) };
   };
-  const send = (/** @type {object} */ message) => void chrome.runtime.sendMessage({ kitefall: message }).catch(() => { /* The side panel was closed. */ });
+  // In Kitefall's own windows there is no extension, and the notes go straight to Kitefall. The page can't see this name.
+  const tell = /** @type {{ kitefallNote?: (note: string) => void }} */ (/** @type {unknown} */ (globalThis)).kitefallNote;
+  const send = (/** @type {object} */ message) => (tell ? tell(JSON.stringify(message)) : void /** @type {any} */ (globalThis).chrome.runtime.sendMessage({ kitefall: message }).catch(() => { /* The side panel was closed. */ }));
   // How long one row takes the user counts from their first touch, not from the first field they finish.
   const onBegin = (/** @type {Event} */ event) => { if (event.isTrusted) { stopBegin(); send({ began: true }); } };
   const stopBegin = () => { removeEventListener("keydown", onBegin, true); removeEventListener("pointerdown", onBegin, true); };

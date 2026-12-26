@@ -107,7 +107,13 @@ box and tick box, and writes your answers on a clean copy as a PDF. The photo it
 
 ### Show it once, and it types the whole list
 
-For the job everybody puts off: a list on one side, a website that wants it one row at a time on the other. In the
+For the job everybody puts off: a list on one side, a website that wants it one row at a time on the other.
+
+**Just say it.** Attach the list, on the board or from your phone: *Enter these students at college.example/students/new, session 2026-27*.
+Kitefall opens the page in its own Chrome, types the first row and asks before it saves it. Then it shows how it will do the others, and types
+them after your second yes. If the site needs a login, you sign in once in that window.
+
+**Or show it once.** For a page that is already open in your own Chrome, with your own login: in the
 [side panel](#add-the-side-panel-to-your-own-chrome), turn on **Work on this page** and press **Type a whole list here**.
 
 1. Add the list: Excel, OpenDocument, CSV, a table in Word, a PDF, or a photo of a list on paper.
@@ -125,6 +131,17 @@ list below. It can't pick dates in a calendar that only has buttons, type passwo
 
 To try it without touching a real website, run `npm run practice` in this folder. It opens a make-believe college office, and the list for it is
 in `practice/students.csv`. Two of its rows are wrong on purpose.
+
+### Clean up a folder
+
+Say *clean up my Downloads*. Kitefall looks at the names, sizes and dates of the loose files and shows you the folders it would sort them into.
+After your yes it moves them.
+
+- It works in Downloads, Desktop, Documents and Pictures, and files stay inside the folder you name.
+- It never renames, replaces or deletes a file. It doesn't look inside them either, except to find exact copies, which happens on this laptop. Those
+  go into a folder called Copies.
+- Folders, hidden files and unfinished downloads stay as they are.
+- *Put my Downloads back* undoes the last time.
 
 ### Last dates come back by themselves
 
@@ -300,8 +317,7 @@ Everything the board does is in the bot's menu:
 | `/you` | Your saved details, and what Kitefall learned |
 | `/settings` | Voice, the daily reminder, the weekly goal and your treat |
 
-Three things still need the laptop: signing in or typing a password in its Chrome, handing over a tab you have open, and typing a whole
-list into a website.
+Two things still need the laptop: signing in or typing a password in its Chrome, and handing over a tab you have open.
 
 Files you send can be up to 20 MB, and files that come back up to 50 MB. To move the bot to another Telegram account, delete
 `~/.kitefall/telegram.json` and restart.
@@ -344,6 +360,8 @@ Files go in `~/Kitefall`. To use another folder, set `KITEFALL_FOLDER`. Run `npm
   Your laptop asks Telegram for news, so nothing on it can be reached from outside. A button only ever answers the question it is under.
 - **Telegram can read bot chats.** They are not end to end encrypted, so results, pictures of the window, files and any saved detail you open there pass through its servers.
 - **Commands run in a sandbox** that sees only the work folder. It has no internet, no home folder and no keys.
+- **Your own folders** are out of reach, with one exception: Downloads, Desktop, Documents and Pictures can be sorted if you ask. The file names go to
+  Sarvam to decide what belongs together. If you didn't name the folder yourself, Kitefall asks before it even looks.
 - **Chrome uses its own profile**, separate from your everyday one, and can't open pages on your laptop or home network.
 - **Your own tabs are off limits** until you hand over that page, and Chrome asks you once for each website. It
   can't leave that website or use any other tab.

@@ -1,7 +1,8 @@
 # Kitefall
 
-Let go of everything you've been putting off. Say it once, and Kitefall does up to four jobs at once on your own laptop. It
-asks before anything final. When only you can finish something, it prepares the rest, leaves you one small step, and reminds you
+Let go of everything you've been putting off. Most assistants give you something to use. Kitefall goes and does it, on your own
+laptop: it types the marks into the website, fills in the form, sorts the folder, fills the cart. Say it once, and it does up to four
+jobs side by side. It asks before anything final. When only you can finish something, it prepares the rest, leaves you one small step, and reminds you
 each evening until it is done. It speaks English, and answers in Hinglish, Tamil or another of 11 languages when you use one.
 
 Bigger jobs get a crew: helpers look things up side by side, one agent does the work, and another one checks the result against
@@ -16,8 +17,11 @@ question for the break.
 Everything you put off hangs over you as a kite, and finishing it cuts the string. There are no points or streaks to lose, and
 [the reasons are in the research](docs/why-kites.md).
 
-A whole list to type into some website? Show it once. Type one row yourself while Kitefall watches, and it types the others, from a
-sheet or from a photo of a handwritten register. In our own test, 21 students went into a practice site in 13 seconds.
+A whole list to type into some website? Send it as a sheet or a photo of a handwritten register, and say where it goes. Kitefall types the
+first row, asks you, and does the others in seconds. In our own test on a practice site, 22 students were in 48 seconds after one
+message, with both questions answered at once. The 2 rows with mistakes came back with the reason. For a site that needs your own login, type one row yourself while it watches.
+
+A Downloads folder you're scared to open? "Clean it up." Kitefall sorts the files by what they're for, deletes nothing, and can put it all back.
 
 A paper form? Take a photo, even a crooked one. Kitefall gives it back flat, clean and filled in, ready to print and sign.
 

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -163,7 +163,8 @@ test("a plan for a moment survives a restart, has no clock, and is reached by it
   const nudge = first.add(plan);
   const job = first.add({ ...plan, title: "Find deals", reminder: null });
   first.prepare(nudge, [move]);
-  await new Promise((done) => setTimeout(done, 80));
+  // It is written in the background, which takes longer on a busy laptop.
+  for (let tries = 0; tries < 100 && !(await readFile(file, "utf8").catch(() => "")).includes(move.text); tries++) await new Promise((done) => setTimeout(done, 30));
   const again = await open();
   again.start();
   again.look(Date.parse("2999-01-02"));

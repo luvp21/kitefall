@@ -2,6 +2,7 @@ import { LOOKUP_TOOLS } from "./crew/lookups.ts";
 import { SCRIPTS, WRITING } from "./document-ai.ts";
 import { defineTool } from "./sarvam.ts";
 import type { Skill } from "./skills.ts";
+import { PLACE_NAMES } from "./tidy.ts";
 import { isMac } from "./system.ts";
 
 const text = { type: "string" };
@@ -13,6 +14,8 @@ export const TOOLS = [
   defineTool("type_text", "Replace the text in a field", { element: number, text }),
   defineTool("choose", "Choose an option in a dropdown by its visible label", { element: number, option: text }),
   defineTool("press_enter", "Press Enter in a field", { element: number }),
+  defineTool("open_list", "For a whole list with several rows that goes into a website, such as marks, students or products from a sheet or a photo of a register. First open the page and get to the empty form for ONE new entry, using hand_over if the user has to sign in. Then call this. Call it BEFORE you type anything into the form, as only what comes after it can be repeated. It reads the list, so don't read the file yourself. After it you type the first row, save it, and call type_the_rest.", { path: { type: "string", description: "The sheet, document, PDF or photo with the list, in the work folder" }, skip: { type: "integer", description: "How many rows from the top are on the website already. Usually 0" } }, ["path"]),
+  defineTool("type_the_rest", "After open_list, once the page has saved the first row you typed: types all the other rows the same way in seconds. The app shows the user what goes where and asks them first.", {}),
   defineTool("scroll_down", "Show the next part of the page", {}),
   defineTool("run_command", "Run a shell command in the user's work folder. It has no internet. Python, Node, ffmpeg, LibreOffice (soffice), markitdown, pandas, matplotlib, python-pptx, python-docx and openpyxl are available.", {
     purpose: { type: "string", description: "What this does, in 2 to 6 plain English words that anyone understands, such as: Running the tests" }, command: text,
@@ -40,6 +43,12 @@ export const TOOLS = [
   defineTool("open_tabs", "Open pages in the user's own browser, as tabs in the order they should look at them, with a numbered list in front. Use it when they want videos, shops, listings or pages opened. Call it once, when the choice is final. Give the exact pages you found with search, products or find_videos, such as the product's own page. Never write an address yourself, and never give a shop's search page.", {
     tabs: { type: "array", description: "1 to 10 pages, the first one to look at first", items: { type: "object", properties: { url: text, title: text, why: { type: "string", description: "What they get from it, in at most 14 words, in the language you were told to write in. Don't say first or second, as the number is shown next to it." } }, required: ["url", "title", "why"] } },
   }),
+  defineTool("look_in_folder", "See the names, sizes and dates of the files that lie loose in one of the user's own folders, to tidy it. These folders are outside your work folder, so commands can't reach them.", { folder: { type: "string", enum: PLACE_NAMES } }),
+  defineTool("sort_folder", "Move the loose files in that folder into folders inside it, all in one call. The app shows the user what goes where and asks them first. Nothing is deleted. Use 4 to 9 folders with plain names by what the files are for, such as Bills, College, Photos or Apps, rather than by type alone. Put exact copies in one called Copies. Leave a file out if you can't tell what it is.", {
+    folder: { type: "string", enum: PLACE_NAMES },
+    groups: { type: "array", items: { type: "object", required: ["into"], properties: { into: { type: "string", description: "The folder's name" }, files: { type: "array", items: text, description: "Exact file names. These go before endings" }, endings: { type: "array", items: text, description: "All files with these endings that no group names, such as jpg" } } } },
+  }),
+  defineTool("put_back", "Undo the last time you sorted that folder", { folder: { type: "string", enum: PLACE_NAMES } }),
   defineTool("show_file", "Show a finished document, slides, spreadsheet, PDF, picture or chart from the work folder to the user on the board. Use it for everything you make that can be looked at.", { path: text }),
   defineTool("use_skill", "Read the instructions of one of your skills before you start that kind of work.", { name: text }),
   defineTool("my_details", "Read what the user saved about themselves, such as their name, email, phone, college and address. Use it before you ask them for any of it, and before you fill in any form, as the user rarely repeats what is saved. A name field is never left empty when their name is saved.", {}),
@@ -57,7 +66,9 @@ export const TOOLS = [
   }),
 ];
 
-export const NEEDS_SANDBOX = ["run_command", "edit_file", "write_file", "transcribe", "read_document", "read_form", "fill_form", "read_video", "show_file"];
+/** A handed-over tab has the side panel for this. */
+export const NEEDS_OWN_WINDOW = ["open_list", "type_the_rest"];
+export const NEEDS_SANDBOX = [...NEEDS_OWN_WINDOW, "run_command", "edit_file", "write_file", "transcribe", "read_document", "read_form", "fill_form", "read_video", "show_file"];
 
 export const instructions = (skills: readonly Skill[], work: string) => `You are Kitefall, an agent working on the user's laptop. Finish the task yourself, one tool call at a time.
 Today is ${new Date().toLocaleDateString("en-IN", { dateStyle: "full" })}.
@@ -74,6 +85,7 @@ Today is ${new Date().toLocaleDateString("en-IN", { dateStyle: "full" })}.
 - The user has been putting this off, so leave them with as little as possible. Do all of it if you can. If part of it needs them in person, prepare everything around it: find the number, address, timings and papers, write what to say or the letter to sign, and leave only one small action in your_step.
 - A bill, form, notice or letter that the user still has to pay, sign, send or answer is not finished, even if they only asked what it says. Put that in your_step with the amount and the last date, such as: Pay ₹1,240 to the water board by 3 March, at its website.
 - "Do mahine se taal raha hoon" says how long the user has avoided this job. It says nothing about how long a problem has lasted, or what they told anyone. Never put it in a letter, form or message.
+- For a list with several rows that goes into a website, use open_list and type_the_rest. Never type more than the first row yourself.
 - For a paper form that has to be filled in, use the forms skill, read_form and fill_form. Never draw on a PDF or photo with your own script.
 - read_document guesses words it can't make out, and doesn't say so. When amounts or dates matter, check that they fit together, such as parts that add up to the total, and tell the user which one to check on the paper if they don't. Never make up what it left out.
 - You can't see pictures yourself, so never turn pages into images to look at them. To check a document, make a PDF copy in one command and use pdfinfo for the number of pages and pdftotext -layout for what is on each. A spreadsheet is for the screen, not for paper: read its numbers back with openpyxl, see that its charts are there, and leave print layout and page breaks alone unless the user asked for them. When it is right, call show_file once with the finished file.

@@ -1,4 +1,4 @@
-import type { Rows } from "./batch/desk.ts";
+import type { Rows } from "./batch/typing.ts";
 import type { Bench } from "./bench.ts";
 import type { Check } from "./crew/checker.ts";
 import type { Helper } from "./crew/helpers.ts";
@@ -216,7 +216,7 @@ export function createTasks(work: Work, onChange: (tasks: readonly Task[]) => vo
     again(id: string, from?: Source): boolean {
       const task = get(id);
       if (!task || !isOver(task) || task.tab) return false;
-      this.add([{ ...task, needs: [] }], { said: task.note.text, language: task.note.language, ...(from ? { from } : {}) });
+      this.add([{ ...task, rows: null, needs: [] }], { said: task.note.text, language: task.note.language, ...(from ? { from } : {}) });
       return true;
     },
     /** Forgets finished tasks. Tasks that are still going stay. */
