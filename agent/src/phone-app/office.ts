@@ -10,7 +10,7 @@ export type Office = {
   tasks: Pick<Tasks, "list" | "answer" | "stop" | "again" | "carryOn" | "tickStep" | "tickListed" | "forget">;
   later: { list: () => readonly Upcoming[]; remove: (id: string) => void };
   settings: { get: () => Settings; set: (update: Partial<Settings>) => Promise<Settings> };
-  mine: Pick<Details, "list" | "set" | "add">;
+  mine: Pick<Details, "list" | "all" | "set" | "add">;
   learned: Learned;
   lift: Lifter & { startOn: (goal: string) => void };
   tandem: Pair;

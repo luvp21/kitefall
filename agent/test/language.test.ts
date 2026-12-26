@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isWrittenIn, languageOf } from "../src/language.ts";
+import { isWrittenIn, languageOf, withoutDashes } from "../src/language.ts";
 
 test("answers in the language the user wrote in", () => {
   for (const said of ["I want to follow Andrej Karpathy to learn AI/ML, so open his 5 beginner videos and do notes from the first", "Book a table to me", "Compare laptops under 50k", "Résumé update"]) assert.equal(languageOf(said), "English", said);
@@ -25,4 +25,9 @@ test("knows whether a line can be read out in a language", () => {
   assert.equal(isWrittenIn("Hinglish", "Form तैयार है।"), true);
   assert.equal(isWrittenIn("Tamil", "மூன்று வேலை முடிந்தது."), true);
   assert.equal(isWrittenIn("Tamil", "Three jobs are done."), false);
+});
+
+test("a long dash becomes a comma, but not after a full stop", () => {
+  assert.equal(withoutDashes("Many more together. — Asha"), "Many more together. Asha");
+  assert.equal(withoutDashes("One idea — kept short"), "One idea, kept short");
 });

@@ -21,8 +21,9 @@ the laptop is closed, and starts when you open it.
 
 Up to four jobs run side by side. Talk or type, in English, Hindi, Hinglish or nine more Indian languages.
 
-**It knows you.** Tell it about yourself for a minute, or just use it: it remembers who you are, who your people are and how you write. So it
-doesn't ask the same thing twice, and no email comes back with [Your name] in it. You can see and remove everything it knows.
+**It knows you.** Tell it about yourself for a minute, or just use it: it remembers who you are, who your people are and how you write. What it
+doesn't know yet, such as your HOD's name, it asks once and keeps. No email comes back with [Your name] in it, and you can see and remove everything
+it knows.
 
 ## Try it
 

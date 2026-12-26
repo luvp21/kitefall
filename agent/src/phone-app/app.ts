@@ -135,7 +135,7 @@ export function createApp({ board, office, say, shot, sendFiles, isHinglish, now
     unlift: async () => { office().lift.stop(); return "stuck"; },
     add: async () => { await ask("detail"); return null; }, about: async () => { await ask("about"); return null; }, writing: async () => { await ask("writing"); return null; },
     unwriting: async () => { await office().settings.set({ writing: "" }); return "you"; }, edit: async (tag) => { await ask("value", { id: tag }); return null; },
-    undetail: async (tag) => { await office().mine.set(office().mine.list().filter(({ label }) => tagOf(label) !== tag)); return "you"; },
+    undetail: async (tag) => { await office().mine.set(office().mine.all().filter(({ label }) => tagOf(label) !== tag)); return "you"; },
     unway: async (id) => { await office().learned.forgetWay(id); return "learned"; },
     unknow: async (tag) => { const known = (await office().learned.list()).knowHow.find(({ name }) => tagOf(name) === tag); if (known) await office().learned.forgetKnowHow(known.name); return "learned"; },
     voice: async () => { await office().settings.set({ isVoiceOn: !office().settings.get().isVoiceOn }); return "settings"; },

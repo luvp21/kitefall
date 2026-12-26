@@ -487,6 +487,11 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
         remindedOf = new Set([...remindedOf, ...before.map(({ label }) => label)]);
         return `Not asked, because they told you before:\n${before.map(writtenFact).join("\n")}\nUse that. If you still need something else, ask only for the rest.`;
       }
+      const refused = askedBefore(words(question), details.skipped()).filter(({ label }) => !remindedOf.has(label));
+      if (refused.length > 0) {
+        remindedOf = new Set([...remindedOf, ...refused.map(({ label }) => label)]);
+        return `Not asked, because they didn't know or didn't want to say this before: ${refused.map(({ label }) => label).join(", ")}. Do without it. If you still need something else, ask only for that.`;
+      }
       const answer = await ask({ kind: "question", text: words(question) });
       known = [...known, `Asked “${words(question)}”, they answered: ${answer}`];
       // Remembering goes on by itself, so the job doesn't wait for it.
@@ -649,7 +654,7 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
   try {
     const letters = language === "English" || language === "Hinglish" ? "" : ", in the same letters the user wrote in";
     const result = await takeTurns<Result>({
-      messages: [{ role: "system", content: instructions(skills, workPath(folder)) }, { role: "user", content: `Task: ${task}${earlier}${tellMemory(details.list())}${tellWays(ways)}${tellWriting(writing)}${listFirst.hint}\n\nWrite everything the user reads in ${language}${letters}: the plan, summary, details, your_step, reasons and documents. Only a letter or form for someone else follows its own rules.${await firstLook()}` }],
+      messages: [{ role: "system", content: instructions(skills, workPath(folder)) }, { role: "user", content: `Task: ${task}${earlier}${tellMemory(details.list(), details.skipped())}${tellWays(ways)}${tellWriting(writing)}${listFirst.hint}\n\nWrite everything the user reads in ${language}${letters}: the plan, summary, details, your_step, reasons and documents. Only a letter or form for someone else follows its own rules.${await firstLook()}` }],
       tools, signal, perform, closing: "finish", close, onDraft, onTokens: report.used, hear, think,
       maxSteps: MAX_STEPS, maxTokens: MAX_TOKENS, wrapUpAfter: WRAP_UP_AFTER,
       mayGoOn: async () => await isApproved(inWords(language, "This is taking longer than usual. Keep going", "Isme zyada time lag raha hai. Chalta rahun")) || wasSetAside(),

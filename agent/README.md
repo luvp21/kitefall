@@ -190,9 +190,11 @@ Monday" is enough.
 
 - **It picks things up by itself.** Facts in the tasks you send, and your answers to its questions, are remembered. It tells you what it noted, and
   next to each fact the You page shows the words it came from. What holds only for one job, such as a date, is not kept.
-- **It doesn't ask twice.** Before a question reaches you, Kitefall looks whether you answered it before.
-- **It leaves no blanks.** A letter with a placeholder such as [Your name] is sent back to be finished before you see it. If something is really
-  missing, you get one question with everything in it.
+- **It asks once for what it doesn't know.** The first time you write to your landlord, it asks for their name and your flat, both in one question,
+  instead of writing "Dear Sir/Madam". The answer is kept for every later job. If two jobs wait for the same thing, one answer is enough for both.
+- **It doesn't ask twice.** Before a question reaches you, Kitefall looks whether you answered it before. "I'd rather not say" is an answer too: the
+  work is done without it, and the You page shows it as asked, in case you want to fill it in later.
+- **It leaves no blanks.** A letter with a placeholder such as [Your name] is sent back to be finished before you see it.
 - **It can write like you.** Paste an email you wrote, and what it writes in your name greets, talks and signs off like that.
 - **It works with websites too.** Save an address under a name, such as "College marks site", and you can just say that name.
 

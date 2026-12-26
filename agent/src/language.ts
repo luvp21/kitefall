@@ -44,4 +44,4 @@ export const spokenRules = (language: Language) => ({
 export const inWords = (language: Language, english: string, hinglish: string) => (language === "Hinglish" ? hinglish : english);
 
 /** A comma is easier on the eye and the ear than the long dashes models like. */
-export const withoutDashes = (text: string) => text.replace(/\s+[—–]\s+/g, ", ").trim();
+export const withoutDashes = (text: string) => text.replace(/([.!?,:;])\s+[—–]\s+/g, "$1 ").replace(/\s+[—–]\s+/g, ", ").trim();

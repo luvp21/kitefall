@@ -34,7 +34,7 @@ function start(moves: Parameters<typeof script>[0], more: Partial<Reporter> = {}
   const result = doTask(job, {
     folder, ways, onAnswer, onLesson: (lesson) => { lessons.push(lesson); }, said: "write the total, and book the train", others: ["Book the train"], earlier, trusted: "", language: "English", canRunCommands: true, isHandedOver: false,
     openSurface: async () => { if (!surface) throw new Error("no browser here"); return surface; }, allowedLocal: [], report, signal: new AbortController().signal, skills: [], plugins: [],
-    places: { home, store: join(home, ".store") }, keepFile: async (path) => path, rowsBefore: null, details: { list: () => saved, set: async (list) => [...list], add: async (item) => [item] }, readPages: async () => "", keepWebFile: async (url) => `Downloaded/${url.split("/").at(-1)}`, savePages: async () => {}, openTabs: async (urls) => { opened.push(...urls); return true; }, think: model.think,
+    places: { home, store: join(home, ".store") }, keepFile: async (path) => path, rowsBefore: null, details: { list: () => saved.filter(({ value }) => value), skipped: () => saved.filter(({ value }) => !value), all: () => saved, set: async (list) => [...list], add: async (item) => [item] }, readPages: async () => "", keepWebFile: async (url) => `Downloaded/${url.split("/").at(-1)}`, savePages: async () => {}, openTabs: async (urls) => { opened.push(...urls); return true; }, think: model.think,
   });
   return { model, steps, checks, asked, opened, lessons, result };
 }
@@ -207,6 +207,13 @@ test("what the user answers is passed on to be remembered, and what they said be
   assert.match(first, /- HOD: Dr\. Mehta/);
   assert.match(first, /my_details when a letter, form or message needs it: Phone/);
   assert.ok(!first.includes("00000 12345"), "a phone number goes only to a job that asks for it");
+});
+
+test("what they didn't want to say before isn't asked again", { skip }, async () => {
+  const { model, asked, result } = start([{ name: "ask_user", args: { question: "What is your roll number?" } }, done], {}, "Write to my HOD", [], "", { saved: [{ label: "Roll number", value: "", at: 1 }] });
+  await result;
+  assert.deepEqual(asked, []);
+  assert.match(model.asked[1].messages.at(-1)?.content ?? "", /didn't want to say this before: Roll number\. Do without it/);
 });
 
 test("a letter with a placeholder is sent back once", { skip }, async () => {

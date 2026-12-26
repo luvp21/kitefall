@@ -25,7 +25,7 @@ export const QUESTIONS = [
   { ask: "Why Telegram and not WhatsApp?", answer: "Meta doesn’t let assistants like this one work on WhatsApp in India. On Telegram you send it messages, photos and files the same way." },
   { ask: "What about the things only I can do?", answer: "It gets everything ready and leaves you one small step. Can’t get going? It cuts that step into tiny ones, or works next to you for 25 minutes and keeps its questions for the break." },
   { ask: "Does anyone check its work?", answer: "Files and bigger jobs are opened by a second agent that didn’t make them. It compares them with what you asked, and sends mistakes back." },
-  { ask: "What does it remember about me?", answer: "Who you are, who your people are, what you use and how you write, from your own words only. You can see each thing with the sentence it came from, remove it, or switch the remembering off. Passwords, cards and ID numbers are never kept." },
+  { ask: "What does it remember about me?", answer: "Who you are, who your people are, what you use and how you write, from your own words only. If something is missing, it asks once and keeps the answer. You can see each thing with the sentence it came from, remove it, or switch the remembering off. Passwords, cards and ID numbers are never kept." },
   { ask: "What leaves my laptop?", answer: "The pages and files a job reads, what it knows about you, and your voice, go to Sarvam to decide the next step. Photos and scans are kept there for 45 days by default. Messages from your phone pass through Telegram and the Kitefall server, which deletes each one once your laptop has it." },
   { ask: "Is it finished?", answer: "No, it’s an early version. Check its answers before you rely on them." },
 ];

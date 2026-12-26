@@ -300,7 +300,7 @@ export async function createControl({ give, attach, later, page, moments, port, 
       await pipeline(createReadStream(path), response).catch((cause: Error) => console.warn("A download stopped halfway:", cause.message));
       return;
     }
-    if (request.method === "GET" && pathname === "/api/details") { json(200, mine.list()); return; }
+    if (request.method === "GET" && pathname === "/api/details") { json(200, mine.all()); return; }
     if (request.method === "GET" && pathname === "/api/learned") { json(200, await learned.list()); return; }
     if (request.method === "GET" && pathname === "/api/page") {
       const picture = await page(searchParams.get("id") ?? "", Number(searchParams.get("n")));

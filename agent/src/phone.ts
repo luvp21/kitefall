@@ -296,6 +296,8 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
     await passOver(open);
   }
 
+  const tellFacts = (facts: readonly string[]) => `${words("I’ll remember this about you", "Tumhare baare me yaad rakh liya")}:\n${facts.map((fact) => `• ${fact}`).join("\n")}`;
+
   /** Starts what is in a message, and says in words what became of it. */
   async function takeWork(text: string, isSpoken: boolean, files: readonly string[], sentAt: number, own = text): Promise<Taken & { isShown?: boolean }> {
     const known = new Set(tasks().list().map(({ id }) => id));
@@ -309,7 +311,7 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
     const titles = isFollowed ? later : [...now, ...later];
     const parts = [
       noted.length > 0 && `${words("From now on", "Aage se yaad rahega")}: ${noted.join(", ")}`,
-      facts.length > 0 && `${words("I’ll remember this about you", "Tumhare baare me yaad rakh liya")}:\n${facts.map((fact) => `• ${fact}`).join("\n")}`,
+      facts.length > 0 && tellFacts(facts),
       passedOn.length > 0 && `${words("Passed on to", "Bata diya")}: ${passedOn.join(", ")}`,
       titles.length > 0 && `${isFollowed || now.length === 0 ? words("Kept for later", "Baad ke liye rakh liya") : words("Okay, the laptop is on it", "Theek hai, laptop sambhal lega")}:\n${titles.map((title) => `• ${title}`).join("\n")}`,
       late.length > 0 && `${words("Its time has passed, so I’m asking you now", "Iska time nikal gaya, isliye abhi pooch raha hoon")}: ${late.join(", ")}`,
@@ -443,6 +445,8 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
     /** Asks for the number of whoever a reminder is about. */
     askNumber: async (person: string) => { await app?.ask("number", { intro: `I don’t have a number for ${person} yet. ` }); },
     say: (text: string) => void say(text),
+    /** What they answered was kept. `helped` are other jobs that had asked for the same, and go on now. */
+    remembered: (facts: readonly string[], helped: readonly string[]) => void say([tellFacts(facts), helped.length > 0 && `${words("That was all I needed for this too", "Isse ye bhi ho jayega")}: ${helped.join(", ")}`].filter(Boolean).join("\n\n")),
     /** A reminder that is due. */
     ring(ring: Ring) {
       rang = { at: Date.now(), about: newName() };

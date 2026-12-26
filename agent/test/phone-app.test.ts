@@ -37,7 +37,7 @@ function setUp({ work = async () => ({ isDone: true, summary: "Ready", details: 
     machine: async () => ({ phone: null, cpu: 12, memoryGb: 6, totalGb: 15, cores: 8, canRunCommands: true, isExtensionOld: false, system: "ubuntu" }),
     later: { list: () => later, remove: (id) => { later = later.filter((item) => item.id !== id); } },
     settings: { get: () => settings, set: async (update) => (settings = { ...settings, ...update } as typeof settings) },
-    mine: { list: () => details, set: async (list) => (details = [...list]), add: async (item) => (details = [...details.filter(({ label }) => label !== item.label), item]) } as Office["mine"],
+    mine: { list: () => details, all: () => details, set: async (list) => (details = [...list]), add: async (item) => (details = [...details.filter(({ label }) => label !== item.label), item]) } as Office["mine"],
     learned: { list: async () => ({ ways: [{ id: "way", text: "Keep letters to one page", words: "", at: 1 }], knowHow: [] }), settle: async (_, isKept) => { did.push(`settle ${isKept}`); return true; }, forgetWay: async (id) => { did.push(`forget ${id}`); }, forgetKnowHow: async () => {}, introduce: async (text) => { did.push(`about ${text}`); return { facts: ["HOD: Dr. Mehta"], noted: [] }; } },
     lift: {
       get: () => lift, ask: () => {}, stop: () => { lift = null; }, start: (id) => { did.push(`lift ${id}`); }, answer: (text) => { did.push(`answer ${text}`); show({ mood: "thinking", heard: text }); },

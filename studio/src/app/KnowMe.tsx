@@ -8,6 +8,8 @@ import type { Act } from "./App";
 
 type Row = Detail & { key: string };
 const rowOf = (detail: Detail): Row => ({ ...detail, key: crypto.randomUUID() });
+/** Kitefall asked for it and they didn't say. A fact it picked up always has their words, and clearing one just forgets it. */
+const isUnsaid = ({ words, at }: Pick<Detail, "words" | "at">) => Boolean(at) && !words;
 const blank = (label = "") => rowOf({ label, value: "" });
 /** A quote is worth its line only if it tells more than the answer does. */
 const saysMore = (words: string, value: string) => words.length > value.length + 6;
@@ -56,14 +58,14 @@ export function KnowMe({ settings, act, say }: Props) {
 
   async function save(event: FormEvent) {
     event.preventDefault();
-    const details = (rows ?? []).filter(({ label, value }) => label.trim() && value.trim()).map(({ key: _, ...detail }) => detail);
+    const details = (rows ?? []).filter((row) => row.label.trim() && (row.value.trim() || isUnsaid(row))).map(({ key: _, ...detail }) => detail);
     await post("/api/details", { details }).then(() => say("Saved on this laptop."), (cause: Error) => say(cause.message));
   }
   const listOf = (shown: readonly Row[]) => (
-    <ul className="details">{shown.map(({ key, label, value, words }) => (
+    <ul className="details">{shown.map(({ key, label, value, words, at }) => (
       <li key={key}>
         <input value={label} onChange={(event) => change(key, { label: event.target.value })} aria-label="What it is" placeholder="Roll number" maxLength={60} />
-        <input value={value} onChange={(event) => change(key, { value: event.target.value })} aria-label={label || "Answer"} placeholder="Not filled in" maxLength={500} />
+        <input value={value} onChange={(event) => change(key, { value: event.target.value })} aria-label={label || "Answer"} placeholder={isUnsaid({ words, at }) ? "Asked once, you didn’t say" : "Not filled in"} maxLength={500} />
         <button className="round" type="button" onClick={() => setRows((old) => old?.filter((item) => item.key !== key) ?? null)} aria-label={`Remove ${label || "this row"}`}><X size={16} strokeWidth={1.75} /></button>
         {words && saysMore(words, value) && <p className="muted">You said: “{words}”</p>}
       </li>

@@ -58,6 +58,13 @@ test("an answer is remembered for the next job, unless the user switched that of
   assert.deepEqual(await off.learning.introduce("it is 21"), { facts: ["Roll number: 21"], noted: [] }, "telling it on purpose still counts");
 });
 
+test("not wanting to say is an answer too, but never replaces what is known", async () => {
+  const { details, learning } = await make("h.json", async () => [], { facts: [], isOnly: false, notSaid: ["Roll number", "HOD"] });
+  await details.add({ label: "HOD", value: "Dr. Mehta" });
+  await learning.hearAnswer("What is your roll number, and who is your HOD?", "leave it out");
+  assert.deepEqual([details.list().map(({ value }) => value), details.skipped().map(({ label }) => label)], [["Dr. Mehta"], ["Roll number"]]);
+});
+
 test("whoever tells about themselves means it from now on", async () => {
   const { ways, learning } = await make("g.json", async () => [way("Keep emails short", false)]);
   assert.deepEqual(await learning.introduce("I like short emails"), { facts: [], noted: ["Keep emails short"] });

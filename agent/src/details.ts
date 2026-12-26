@@ -5,7 +5,9 @@ import { isPrivateField } from "./gate.ts";
 const MAX_DETAILS = 200;
 const LONG = 25;
 export const detail = z.object({
-  label: z.string().trim().min(1).max(60), value: z.string().trim().min(1).max(500),
+  label: z.string().trim().min(1).max(60),
+  /** Empty if Kitefall asked and they didn't know or didn't want to say, so that nobody asks again. */
+  value: z.string().trim().max(500),
   /** Who it is about, if it is not the user: "Papa". */
   person: z.string().trim().max(40).optional(),
   /** What the user said when Kitefall picked this up, and when. Not there if they typed it in themselves. */
@@ -57,6 +59,10 @@ export async function openDetails(file: string) {
     await rename(`${file}.new`, file);
     return current;
   }
-  return { list: () => current, set, add: (item: Detail) => set([...current.filter(({ label }) => plain(label) !== plain(item.label)), item].slice(-MAX_DETAILS)) };
+  return {
+    /** What is known. */ list: () => current.filter(({ value }) => value !== ""),
+    /** What they were asked for and didn't say. */ skipped: () => current.filter(({ value }) => value === ""),
+    all: () => current, set, add: (item: Detail) => set([...current.filter(({ label }) => plain(label) !== plain(item.label)), item].slice(-MAX_DETAILS)),
+  };
 }
 export type Details = Awaited<ReturnType<typeof openDetails>>;

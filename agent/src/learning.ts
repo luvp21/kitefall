@@ -4,7 +4,7 @@ import { type Fact, NOTHING_TOLD, type Told, findFacts, written } from "./memory
 import type { Tasks } from "./tasks.ts";
 import { type Heard, type Ways, findWays } from "./ways.ts";
 
-type Options = { ways: Ways; knowHow: KnowHowBook; /** What it knows about the user. */ details: Pick<Details, "list" | "add">; /** The user can switch off that it remembers things about them. */ isRemembering: () => boolean; tasks: () => Pick<Tasks, "offer" | "takeOffer" | "noteLearned">; find?: typeof findWays; findAbout?: typeof findFacts };
+type Options = { ways: Ways; knowHow: KnowHowBook; /** What it knows about the user. */ details: Pick<Details, "list" | "all" | "add">; /** The user can switch off that it remembers things about them. */ isRemembering: () => boolean; tasks: () => Pick<Tasks, "offer" | "takeOffer" | "noteLearned">; find?: typeof findWays; findAbout?: typeof findFacts };
 
 /** Gets better at working for this user: from what they say about themselves and how they like things, and from jobs that went well. */
 export function createLearning({ ways, knowHow, details, isRemembering, tasks, find = findWays, findAbout = findFacts }: Options) {
@@ -31,7 +31,7 @@ export function createLearning({ ways, knowHow, details, isRemembering, tasks, f
 
   /** Finds what one message says about the user. `question` is what Kitefall had asked them. */
   const hearFacts = (said: string, question?: string): Promise<Told> =>
-    (isRemembering() ? findAbout(said, details.list(), question).catch((cause) => { shrug(cause); return NOTHING_TOLD; }) : Promise.resolve(NOTHING_TOLD));
+    (isRemembering() ? findAbout(said, details.all(), question).catch((cause) => { shrug(cause); return NOTHING_TOLD; }) : Promise.resolve(NOTHING_TOLD));
 
   /** Keeps it at once. The user sees it, with their own words, and can take it back. */
   async function keepFacts(facts: readonly Fact[]): Promise<Fact[]> {
@@ -42,11 +42,17 @@ export function createLearning({ ways, knowHow, details, isRemembering, tasks, f
     hear, keepStanding, offer, hearFacts, keepFacts,
     /** The user tells about themselves on purpose, so all of it holds from now on. */
     async introduce(said: string): Promise<{ facts: string[]; noted: string[] }> {
-      const [{ facts }, heard] = await Promise.all([findAbout(said, details.list()), hear(said)]);
+      const [{ facts }, heard] = await Promise.all([findAbout(said, details.all()), hear(said)]);
       return { facts: (await keepFacts(facts)).map(written), noted: await keepStanding(heard.map((way) => ({ ...way, isStanding: true }))) };
     },
-    /** An answer to a question of a job, so no other job asks for it again. */
-    hearAnswer: async (question: string, answer: string) => keepFacts((await hearFacts(answer, question)).facts),
+    /** An answer to a question of a job, so no other job asks for it again. That they don't know or won't say is an answer too. */
+    async hearAnswer(question: string, answer: string) {
+      const { facts, notSaid = [] } = await hearFacts(answer, question);
+      const kept = await keepFacts(facts);
+      const isNew = (label: string) => !details.all().some((item) => item.label.toLowerCase() === label.toLowerCase());
+      try { for (const label of notSaid.filter(isNew)) await details.add({ label, value: "", at: Date.now() }); } catch (cause) { shrug(cause as Error); }
+      return kept;
+    },
     /** For something said straight to one job. */
     async hearAbout(taskId: string, title: string, said: string) {
       const [heard, { facts }] = await Promise.all([hear(said, [title]), hearFacts(said)]);

@@ -183,3 +183,16 @@ test("a question that takes any words doesn't swallow a new request", async () =
   stop();
   assert.deepEqual(answers, ["Find shoes under 2000: size 9", "Which city are you leaving from: Surat"]);
 });
+
+test("an answer that is remembered is said, with the other jobs it helped", async () => {
+  const sent: string[] = [];
+  const phone = createPhone({
+    isHolding: () => false, tasks: () => createTasks(async () => ({ isDone: true, summary: "", details: "", files: [] }), () => {}), past: [], shot: async () => null, listen: async () => "", answerRing: async () => null,
+    line: { name: "Phone", pauseMs: 5, stop: () => {}, poll: async () => [], send: async (text) => { sent.push(text); }, sendDocument: async () => {} },
+    openFile: async () => null, give: async () => ({ now: [], later: [] }), attach: async (name) => name,
+  });
+  phone.remembered(["HOD: Dr. Mehta"], ["Bonafide email"]);
+  phone.remembered(["Landlord: Mr Shah"], []);
+  await new Promise((done) => setTimeout(done, 10));
+  assert.deepEqual(sent, ["I’ll remember this about you:\n• HOD: Dr. Mehta\n\nThat was all I needed for this too: Bonafide email", "I’ll remember this about you:\n• Landlord: Mr Shah"]);
+});

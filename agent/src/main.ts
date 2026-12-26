@@ -6,10 +6,10 @@ import { type Chrome, openChrome } from "./browser.ts";
 import { createCaller } from "./call-user.ts";
 import { createCheckIn, needsUser, openSteps } from "./checkin.ts";
 import { createDesk } from "./batch/desk.ts";
-import { openDetails } from "./details.ts";
+import { type Detail, openDetails } from "./details.ts";
 import { openKnowHow } from "./know-how.ts";
 import { createLearning } from "./learning.ts";
-import { isOnlyFacts, tellMemory, NOTHING_TOLD, tellWriting, written } from "./memory.ts";
+import { askedBefore, isOnlyFacts, tellMemory, NOTHING_TOLD, tellWriting, written } from "./memory.ts";
 import { isOnlyWays, openWays } from "./ways.ts";
 import { openCentral } from "./central.ts";
 import { openTelegram } from "./telegram.ts";
@@ -101,6 +101,20 @@ const settings = await openSettings(join(home, "settings.json"));
 const details = await openDetails(join(home, "details.json"));
 const ways = await openWays(join(home, "ways.json"));
 const knowHow = openKnowHow(OWN_SKILLS, { taken: await readdir(BUILT_IN_SKILLS) });
+/** Two jobs may wait for the same thing. The user says it once, and both go on. Gives back the names of the jobs this helped. */
+function answerOthers(facts: readonly Detail[]): string[] {
+  return tasks.list().flatMap(({ id, title, question }) => {
+    const known = question?.kind === "question" ? askedBefore(question.text, facts) : [];
+    return known.length > 0 && tasks.answer(id, known.map(written).join(", ")) ? [title] : [];
+  });
+}
+/** What they answer is kept. The board shows that as a step of the job, and the phone has to be told. */
+async function keepAnswer(from: Source, question: string, answer: string): Promise<Detail[]> {
+  const facts = await learning.hearAnswer(question, answer);
+  const helped = answerOthers(facts);
+  if (from === "phone" && facts.length > 0) phone?.remembered(facts.map(written), helped);
+  return facts;
+}
 const learning = createLearning({ ways, knowHow, details, isRemembering: () => settings.get().isRemembering, tasks: () => tasks });
 const speaker = createSpeaker();
 const phoneLine = env.KITEFALL_SERVER ? await openTelegram(openCentral(env.KITEFALL_SERVER, join(home, "server.json")), join(home, "telegram.json"))
@@ -151,7 +165,7 @@ const tasks = createTasks(
     folder, said: task.note.text, language: task.note.language, canRunCommands,
     others: tasks.list().filter(({ id, note }) => note.id === task.note.id && id !== task.id).map(({ title }) => title),
     earlier: tellEarlier(earlierOf(task)) + tellProgress(task), trusted: earlierOf(task).flatMap(({ list }) => (list ?? []).map(({ url }) => url)).join(" "),
-    allowedLocal, report: keepGoing(report, tandem.isHolding), signal, skills: await loadSkills(), ways: ways.list(), writing: settings.get().writing, onLesson: (lesson) => learning.learn(task.id, lesson), onAnswer: learning.hearAnswer, details, isHandedOver: task.tab !== null,
+    allowedLocal, report: keepGoing(report, tandem.isHolding), signal, skills: await loadSkills(), ways: ways.list(), writing: settings.get().writing, onLesson: (lesson) => learning.learn(task.id, lesson), onAnswer: (question, answer) => keepAnswer(task.note.from, question, answer), details, isHandedOver: task.tab !== null,
     // A page the user handed over is worked on alone, so its text can never reach their other accounts.
     plugins: task.tab ? [] : plugins.tools,
     readPages, keepWebFile: webFiles.keep, savePages: (pages) => history.savePages(task.id, pages),
@@ -223,6 +237,7 @@ async function sortOut(text: string, from: Source, files: readonly string[] = []
   ]);
   const noted = await learning.keepStanding(heard);
   const facts = await learning.keepFacts(about.facts);
+  answerOthers(facts);
   // "From now on keep it to one page" still changes what is going on, but it is no new job. Neither is "my HOD is Dr. Mehta".
   const found = shareFiles(ownWords === text && (isOnlyWays(text, heard) || isOnlyFacts(text, about, heard)) ? jobs.filter(({ isChange }) => isChange) : jobs, files);
   const told = found.flatMap(({ about, isChange, details }) => (about !== null && isChange && tasks.tell(recent[about].id, found.length === 1 ? text : details) ? [recent[about]] : []));
@@ -379,7 +394,7 @@ const CHOICES = {
 };
 let asking = new AbortController();
 const ringer = createRinger({
-  numberOf: (person) => findNumber(person, details.list()), write: (ring) => writeMessage(ring, tellMemory(details.list()) + tellWriting(settings.get().writing)),
+  numberOf: (person) => findNumber(person, details.list()), write: (ring) => writeMessage(ring, tellMemory(details.list(), details.skipped()) + tellWriting(settings.get().writing)),
   // What has a last date speaks up once more on that day.
   settle(id) { routines.settle(id); keepLastDates(tasks.list()); },
   ask(ring) {

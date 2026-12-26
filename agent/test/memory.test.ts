@@ -65,6 +65,17 @@ test("a changed fact takes the place of the old one, and an edited page keeps wh
   assert.deepEqual((await openDetails(join(folder, "details.json"))).list(), [{ label: "city", value: "Pune", words: "I moved to Pune", at: 1 }, { label: "HOD", value: "Dr. Mehta" }]);
 });
 
+test("what they wouldn't say is kept as asked, and never asked again", async () => {
+  const { think } = script([{ name: "save_facts", args: { facts: [], not_said: [{ label: "Roll number", words: "rather not say" }, { label: "ATM PIN", words: "rather not say" }, { label: "HOD's email", words: "I forgot" }], is_only_telling: false } }]);
+  assert.deepEqual((await findFacts("I'd rather not say", [], "What is your roll number?", think)).notSaid, ["Roll number"], "a secret and something they never said are left out");
+  const details = await openDetails(join(folder, "skipped.json"));
+  await details.add({ label: "Roll number", value: "", at: 1 });
+  assert.deepEqual([details.list(), details.skipped().length], [[], 1]);
+  assert.match(tellMemory(details.list(), details.skipped()), /never ask again: Roll number$/);
+  await details.add({ label: "roll number", value: "21", at: 2 });
+  assert.deepEqual([details.list().length, details.skipped()], [1, []], "they can still say it later");
+});
+
 test("a long college name can be searched for, an address can't", () => {
   const list = [{ label: "College", value: "Riverside College of Engineering" }, { label: "Home", value: "12 Lake Road, Bhopal, near the park" }];
   assert.equal(carriesDetails("Riverside College of Engineering exam dates", list), false);
