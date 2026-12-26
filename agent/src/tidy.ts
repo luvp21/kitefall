@@ -6,10 +6,13 @@ import { pipeline } from "node:stream/promises";
 import { z } from "zod";
 import type { Reporter } from "./worker.ts";
 
-/** The only places outside the work folder where files can be moved, and only inside that same folder. */
-const PLACES = { Downloads: /download/i, Desktop: /desktop/i, Documents: /document/i, Pictures: /picture|photo/i } as const;
+/** The only places outside the work folder that files can go to. Speech is written down in the user's own script. */
+const PLACES = {
+  Downloads: /download|डाउनलोड|ડાઉનલોડ/i, Desktop: /desktop|डेस्कटॉप|डेस्कटाप|ડેસ્કટોપ/i, Documents: /document|डॉक्यूमेंट|ડોક્યુમેન્ટ/i, Pictures: /picture|photo|फोटो|फ़ोटो|ફોટો/i,
+} as const;
 export type Place = keyof typeof PLACES;
 export const PLACE_NAMES = Object.keys(PLACES) as Place[];
+export const isNamedIn = (said: string, place: Place) => PLACES[place].test(said);
 
 const MOST_FILES = 600;
 const MOST_FOLDERS = 20;
@@ -92,7 +95,7 @@ export function createTidy({ home, store, said, report }: Options) {
     const place = readPlace(args.folder);
     if (!place) return `Only these folders can be tidied: ${PLACE_NAMES.join(", ")}.`;
     // A website could ask for this too, so without the user's own word for it they are asked.
-    if (!PLACES[place].test(said) && (await report.ask({ kind: "approve", text: `Read the names of the files in ${place}` })) !== "yes") return "The user said NO. Go on without that folder.";
+    if (!isNamedIn(said, place) && (await report.ask({ kind: "approve", text: `Read the names of the files in ${place}` })) !== "yes") return "The user said NO. Go on without that folder.";
     report.step("file", `Looking through ${place}`);
     const items = await looseFiles(join(home, place)).catch((cause) => { if (isCode(cause, "ENOENT")) return null; throw cause; });
     if (!items) return `There is no ${place} folder.`;

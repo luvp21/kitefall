@@ -45,6 +45,7 @@ function Detail({ task, act, say, onClose }: { task: Task; act: Act; say: (text:
       <h2>{task.title}</h2>
       <p className="muted">{when(task.addedAt)}{task.tab && `, on ${new URL(task.tab.site).hostname}`}{task.note.from === "phone" && ", from your phone"}{task.putOffDays > 0 && `, put off for ${putOff(task.putOffDays)}`}</p>
       {task.result?.summary && <p className="summary">{task.result.summary}</p>}
+      {Boolean(task.result?.files.length) && <section><h3>Files</h3><Files task={task} act={act} say={say} /></section>}
       <YourStep task={task} onTick={(isDone) => void act("/api/step", { id: task.id, isDone })} />
       <Learned task={task} act={act} />
       {task.list && (
@@ -60,7 +61,6 @@ function Detail({ task, act, say, onClose }: { task: Task; act: Act; say: (text:
       {!isFinished && <Tell task={task} act={act} />}
       {picture && <img className="last" src={picture} alt={isFinished ? "The window as Kitefall left it" : "The window right now"} />}
       {(bench?.pages || !picture) && hasBench(bench) && <Bench id={task.id} bench={bench} />}
-      {Boolean(task.result?.files.length) && <section><h3>Files</h3><Files task={task} act={act} say={say} /></section>}
       {task.check && <section><CheckList check={task.check} plan={task.plan} /></section>}
       {task.plan && <section><h3>The plan</h3><PlanSteps plan={task.plan} /></section>}
       {helpers && helpers.length > 0 && <section><h3>What the helpers found</h3><Facts helpers={helpers} /></section>}

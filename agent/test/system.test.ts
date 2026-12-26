@@ -32,6 +32,15 @@ test("writes a folder's name into the Mac rules without letting it add rules", (
   assert.ok(!rules.includes('(subpath "/Users")'));
 });
 
+test("a folder the user opened on a Mac is readable, and only changeable if they said so", () => {
+  const rules = writeRules("/Users/a/Kitefall", "/private/tmp/x", [], false, [{ path: "/Users/a/Documents", at: "/Users/a/Documents", canChange: false }, { path: "/Users/a/Desktop", at: "/Users/a/Desktop", canChange: true }]);
+  const writes = rules.split("\n").filter((rule) => rule.startsWith("(allow file-write* "));
+  assert.ok(writes.some((rule) => rule.includes('(subpath "/Users/a/Desktop")')));
+  assert.ok(!writes.some((rule) => rule.includes("Documents")));
+  assert.ok(rules.indexOf("(deny file-read* file-write*") > rules.indexOf(writes[0]), "hidden files are covered up after the folder is let in");
+  assert.ok(rules.lastIndexOf('(subpath "/Users/a/Kitefall")') > rules.lastIndexOf("(deny file-read* file-write*"), "the work folder is never covered up");
+});
+
 test("measures this laptop", async () => {
   const { memoryGb, totalGb } = await watchMachine()();
   assert.ok(memoryGb > 0 && memoryGb <= totalGb + 1, `${memoryGb} of ${totalGb}`);

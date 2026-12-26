@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Shared } from "../folders.ts";
 import { deletesFiles } from "../gate.ts";
 import type { Language } from "../language.ts";
 import { withoutDashes } from "../language.ts";
@@ -68,20 +69,20 @@ const describeWork = ({ said, task, plan, summary, details, files, opened, pages
   section("This work was looked at before. Check exactly these points again, and no new ones", earlier),
 ].filter(Boolean).join("\n");
 
-type Options = { folder: string; workPlace: string; language: Language; library: Library; onDoing: (doing: string) => void; onTokens: (used: number) => void; think?: typeof nextMove };
+type Options = { folder: string; workPlace: string; /** Folders of the user this job could reach. The checker may read them too. */ shared: readonly Shared[]; language: Language; library: Library; onDoing: (doing: string) => void; onTokens: (used: number) => void; think?: typeof nextMove };
 
 /** A second agent with fresh eyes. It sees the request and the result, not the reasoning, and its folder is locked by the sandbox. Null if it came to no verdict. */
-export async function checkWork(work: Work, { folder, workPlace, language, library, onDoing, onTokens, think }: Options): Promise<Pick<Check, "points" | "fixes"> | null> {
+export async function checkWork(work: Work, { folder, workPlace, shared, language, library, onDoing, onTokens, think }: Options): Promise<Pick<Check, "points" | "fixes"> | null> {
   const lookups = createLookups(library, { step: (_, doing) => onDoing(doing), enough: MAX_LOOKUPS, most: MAX_LOOKUPS });
   return takeTurns<Pick<Check, "points" | "fixes">>({
-    messages: [{ role: "system", content: instructions(language) }, { role: "user", content: `${describeWork(work)}\n\nThe work folder is ${workPlace}.` }],
+    messages: [{ role: "system", content: instructions(language) }, { role: "user", content: `${describeWork(work)}\n\nThe work folder is ${workPlace}.${shared.length > 0 ? ` The user also opened these folders for this work, and you can read them: ${shared.map(({ at }) => at).join(", ")}.` : ""}` }],
     tools: [...TOOLS, VERDICT], signal: library.signal, closing: "verdict", maxSteps: MAX_STEPS, maxMs: MAX_MS, onTokens, think,
     async perform({ name, args }) {
       if (name === "read_pages") return lookups.actions.read_pages(args);
       if (name !== "look" || typeof args.command !== "string") return "There is no such tool.";
       onDoing(typeof args.purpose === "string" && args.purpose.trim() ? args.purpose.trim().slice(0, 60) : "Looking at the files");
       if (deletesFiles(args.command)) return "You may only look.";
-      const { code, output, timedOut } = await run(folder, args.command, { signal: library.signal, isReadOnly: true, timeLimitMs: COMMAND_MS });
+      const { code, output, timedOut } = await run(folder, args.command, { signal: library.signal, isReadOnly: true, shared, timeLimitMs: COMMAND_MS });
       return `${timedOut ? "Stopped: it took too long" : `Exit code ${code}`}\n${output.slice(-MAX_OUTPUT)}`;
     },
     async close({ args }) {

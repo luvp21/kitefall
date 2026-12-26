@@ -31,6 +31,8 @@ export function noteAfter(text: string, { added, later, passedOn, noted, unseen,
   if (notes.length > 0) return notes.join(". ");
   return added > 0 ? null : text ? `No job in “${text}”. Say what you want done.` : "Say what you want done with it.";
 }
+/** Chrome saves it where the user keeps their downloads. */
+export const fileAddress = (id: string, file: string) => `${BASE}/api/made?id=${encodeURIComponent(id)}&file=${encodeURIComponent(file)}`;
 export const pageAddress = (id: string, number: number, at: number) => `${BASE}/api/page?id=${id}&n=${number}&at=${at}`;
 export async function loadTask(id: string): Promise<Task> {
   const response = await fetch(`${BASE}/api/task?id=${encodeURIComponent(id)}`);

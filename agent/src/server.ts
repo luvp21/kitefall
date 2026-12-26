@@ -1,5 +1,8 @@
-import { readFile } from "node:fs/promises";
+import { createReadStream } from "node:fs";
+import { readFile, stat } from "node:fs/promises";
 import { type IncomingMessage, type ServerResponse, createServer } from "node:http";
+import { basename } from "node:path";
+import { pipeline } from "node:stream/promises";
 import { z } from "zod";
 import { MAX_FILE, MAX_FILES, attachedPath, readName, withFiles } from "./attached.ts";
 import type { Desk } from "./batch/desk.ts";
@@ -104,11 +107,11 @@ type Bell = { get: () => Ring | null; answer: (heard: Heard) => Promise<boolean>
 export type Learned = { list: () => Promise<{ ways: readonly Way[]; knowHow: KnowHow[] }>; settle: (taskId: string, isKept: boolean) => Promise<boolean>; forgetWay: (id: string) => Promise<void>; forgetKnowHow: (name: string) => Promise<void> };
 type Options = {
   give: (text: string, isSpoken: boolean, files: readonly string[]) => Promise<Given>; /** Keeps a file from the user, and returns where it is. */ attach: (name: string, data: Buffer) => Promise<string>; later: { list: () => Upcoming[]; remove: (id: string) => void }; page: (id: string, number: number) => Promise<Buffer | null>;
-  moments: Pick<Moments, "sites" | "opened" | "meet">; port: number; tasks: Tasks; bridge: Bridge; everyday: Pick<Everyday, "poll" | "met" | "leave" | "tell" | "noted">; desk: Pick<Desk, "open" | "learn" | "start">; machine: () => Promise<Health>; settings: { get: () => Settings; set: (update: Partial<Settings>) => Promise<Settings> }; mine: Details; tell: (id: string, text: string) => boolean; learned: Learned; ring: Bell; lift: Lifter; tandem: Pair; shot: (id: string) => Promise<Buffer | null>; showFile: (file: string) => Promise<boolean>; openList: (task: Task) => Promise<boolean>;
+  moments: Pick<Moments, "sites" | "opened" | "meet">; port: number; tasks: Tasks; bridge: Bridge; everyday: Pick<Everyday, "poll" | "met" | "leave" | "tell" | "noted">; desk: Pick<Desk, "open" | "learn" | "start">; machine: () => Promise<Health>; settings: { get: () => Settings; set: (update: Partial<Settings>) => Promise<Settings> }; mine: Details; tell: (id: string, text: string) => boolean; learned: Learned; ring: Bell; lift: Lifter; tandem: Pair; shot: (id: string) => Promise<Buffer | null>; showFile: (file: string) => Promise<boolean>; /** Where a file of the work folder really is. */ findFile: (file: string) => Promise<string | null>; openList: (task: Task) => Promise<boolean>;
 };
 
 /** The control page. Only this laptop can open it, and only this page and our own extension can give orders. */
-export async function createControl({ give, attach, later, page, moments, port, tasks, bridge, everyday, desk, machine, settings, mine, tell: tellTask, learned, ring, lift, tandem, shot, showFile, openList }: Options) {
+export async function createControl({ give, attach, later, page, moments, port, tasks, bridge, everyday, desk, machine, settings, mine, tell: tellTask, learned, ring, lift, tandem, shot, showFile, findFile, openList }: Options) {
   const extension = `chrome-extension://${await extensionId()}`;
   const newest = await extensionVersion();
   let isRenewed = false;
@@ -278,6 +281,17 @@ export async function createControl({ give, attach, later, page, moments, port, 
       const picture = await shot(searchParams.get("id") ?? "");
       if (picture) response.writeHead(200, { "Content-Type": "image/jpeg", "Cache-Control": "no-store" }).end(picture);
       else response.writeHead(204).end();
+      return;
+    }
+    if (request.method === "GET" && pathname === "/api/made") {
+      // Only what a job handed in, and always as a download. It never opens as a page of this app.
+      const file = searchParams.get("file") ?? "";
+      const isFromTask = tasks.list().find((task) => task.id === searchParams.get("id"))?.result?.files.includes(file);
+      const path = isFromTask ? await findFile(file) : null;
+      const about = path && await stat(path).catch(() => null);
+      if (!path || !about || !about.isFile()) { response.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" }).end("That file isn’t in the work folder any more."); return; }
+      response.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Length": about.size, "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(basename(path)).replace(/['()*]/g, (sign) => `%${sign.charCodeAt(0).toString(16).toUpperCase()}`)}`, "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store" });
+      await pipeline(createReadStream(path), response).catch((cause: Error) => console.warn("A download stopped halfway:", cause.message));
       return;
     }
     if (request.method === "GET" && pathname === "/api/details") { json(200, mine.list()); return; }

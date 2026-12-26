@@ -51,6 +51,9 @@ button, input, textarea { font: inherit; color: inherit; }
 .btn:hover { background: var(--line-2); }
 .btn:active { transform: scale(.98); }
 .btn:disabled { background: var(--well); color: var(--ink-3); cursor: default; }
+.downloads { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.downloads .btn { max-width: 100%; }
+.downloads .btn span { overflow: hidden; text-overflow: ellipsis; }
 .btn.dark:not(:disabled) { background: var(--ink); color: var(--page); }
 .btn.dark:hover:not(:disabled) { background: var(--ink-hover); }
 .btn.yes:not(:disabled) { background: var(--kite); color: var(--on-kite); }

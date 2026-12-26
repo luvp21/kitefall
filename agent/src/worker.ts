@@ -1,3 +1,5 @@
+import { stat } from "node:fs/promises";
+import { join } from "node:path";
 import { missed } from "./aim.ts";
 import { createListFirst } from "./batch/list-first.ts";
 import { createOwnList } from "./batch/own-list.ts";
@@ -31,6 +33,8 @@ import { createShutSites, tellShut } from "./shut-sites.ts";
 import type { Skill } from "./skills.ts";
 import { CHANGED, type StepKind, type Task } from "./tasks.ts";
 import { NEEDS_OWN_WINDOW, NEEDS_SANDBOX, TOOLS, instructions } from "./tools.ts";
+import { createFolders } from "./folders.ts";
+import { createSaveCopy } from "./save-copy.ts";
 import { createTidy } from "./tidy.ts";
 import { type LeftKind, readKind } from "./left-to.ts";
 import { type Way, tellWays } from "./ways.ts";
@@ -105,8 +109,10 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
   const links = createLinks({ said: `${said || task}\n${trusted}`, allowedLocal, lookUpVideo });
   /** Pages in the user's own Chrome are for their eyes. After one of those, no new address may be opened out of sight, as it could carry something away. */
   let hasSeenTheirs = false;
+  /** The same goes for files in a folder of theirs that they opened. */
+  let hasOpenedFolder = false;
   const readSafely: Context["readPages"] = async (urls) => {
-    const unknown = hasSeenTheirs ? urls.filter((url) => !links.isKnown(url) && !travel.knows(url)) : [];
+    const unknown = hasSeenTheirs || hasOpenedFolder ? urls.filter((url) => !links.isKnown(url) && !travel.knows(url)) : [];
     if (unknown.length > 0) return `Not read, because these links didn't come from a search or from the user: ${unknown.join(" ")}`;
     return readPages(urls);
   };
@@ -181,6 +187,8 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
   let ownReads = 0;
   // Only their own words open one of their folders, never the title a model gave the job.
   const tidy = createTidy({ ...places, said, report: { step, ask, show: report.show } });
+  const folders = createFolders({ home: places.home, folder, ask: async (what) => (await isApproved(what) ? null : notDone()) });
+  const saveCopy = createSaveCopy({ home: places.home, folder, said, report: { step, ask } });
   const elementNumber = (value: unknown) => { if (typeof value !== "number" || !Number.isInteger(value)) throw new Error("Give the element's number"); return value; };
 
   async function press(action: "click" | "enter", element: unknown, meant: unknown): Promise<string> {
@@ -317,6 +325,12 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
     look_in_folder: tidy.look,
     sort_folder: tidy.sort,
     put_back: tidy.putBack,
+    async open_folder({ folder: wanted, to }) {
+      const told = await folders.open(words(wanted), to === "change");
+      hasOpenedFolder ||= folders.list().length > 0;
+      return told;
+    },
+    save_copy: ({ path, folder: place }) => saveCopy(nameOf(words(path)), place),
     async scroll_down() {
       step("web", "Reading further down");
       await (await getSurface()).scroll();
@@ -340,7 +354,7 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
         shownAt = Date.now();
         report.show({ output: lastLines(soFar) });
       };
-      const { code, output, timedOut } = await run(folder, line, { signal, onOutput });
+      const { code, output, timedOut } = await run(folder, line, { signal, onOutput, shared: await folders.shared() });
       const checks = readChecks(output);
       did = [...did, { purpose: words(purpose), command: line, isOk: code === 0 && !timedOut, output: output.slice(-MAX_OUTPUT) }];
       report.show({ output: lastLines(output), ...(checks ? { checks } : {}) });
@@ -530,8 +544,10 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
   });
   const ownList = () => lastList.map(({ title, url }) => `${title}: ${url}`);
 
+  /** A file from an earlier job was checked then. Handing it over once more doesn't change it. */
+  const hasNewFile = async (files: readonly string[]) => (await Promise.all(files.map((file) => stat(join(folder, file)).then(({ mtimeMs }) => mtimeMs >= startedAt, () => true)))).some(Boolean);
   /** A typed list was checked row by row, and moved files were counted. Only work somebody else can look at is worth the wait: files, or a job big enough to need a plan. What was only sent, or put in a cart, can't be seen from outside. */
-  const isWorthChecking = ({ isDone, files }: Result) => isDone && !isHandedOver && !list.isTyped() && !tidy.isDone() && canRunCommands && checks < MAX_CHECKS && (files.length > 0 || (plan !== null && sent.length === 0 && !hasFilledCart));
+  const isWorthChecking = ({ isDone }: Result, hasNew: boolean) => isDone && !isHandedOver && !list.isTyped() && !tidy.isDone() && canRunCommands && checks < MAX_CHECKS && (hasNew || (plan !== null && sent.length === 0 && !hasFilledCart));
   /** Reads the page again and compares it with what was typed. A second agent can't do that, as it would open the form anew and find it empty. */
   async function readPageBack(): Promise<{ isRead: boolean; fixes: string | null }> {
     if (!surface || puts.length === 0 || sent.length > 0) return { isRead: false, fixes: null };
@@ -558,7 +574,7 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
     const found = await checkWork({
       said: request(), task, plan, summary: result.summary, details: result.details, files: result.files, opened: ownList(), pages: shownPages, done: log, helpers, refused, sent, known,
       earlier: before?.points.map(({ what }) => what) ?? [], ways: ways.map((way) => way.text),
-    }, { folder, workPlace: workPath(folder), language, library, onDoing: (doing) => show({ doing }), onTokens: report.used, think })
+    }, { folder, workPlace: workPath(folder), shared: await folders.shared().catch(() => []), language, library, onDoing: (doing) => show({ doing }), onTokens: report.used, think })
       .catch((cause: Error) => { signal.throwIfAborted(); console.warn("The work could not be checked:", cause.message); return null; });
     if (!found) { lastCheck = null; report.crew({ check: null }); return null; }
     const isPassed = found.fixes.length === 0;
@@ -589,7 +605,7 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
       }
       const back = result.isDone ? await readPageBack() : { isRead: false, fixes: null };
       if (back.fixes) return { again: back.fixes };
-      const fixes = isWorthChecking(result) && (!back.isRead || result.files.length > 0) ? await check(result) : null;
+      const fixes = isWorthChecking(result, await hasNewFile(result.files)) && (!back.isRead || result.files.length > 0) ? await check(result) : null;
       if (fixes) return { again: fixes };
       // Whatever the user said in the last moments still counts.
       const late = hear();

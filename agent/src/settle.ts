@@ -7,6 +7,19 @@ const stateOf = ({ status, question }: Task) => `${status} ${question?.text ?? "
 export const hasMovedOn = (news: readonly Task[], now: readonly Task[]) =>
   news.some((task) => task.question !== null && now.find(({ id }) => id === task.id)?.question?.text !== task.question.text);
 
+/** Two results this close together are heard as one. */
+const NEAR_MS = 20_000;
+/** Lets one result after another be told, and says for each whether another one was told right before it. */
+export function createTellings(nearMs = NEAR_MS, now = Date.now) {
+  let turn: Promise<unknown> = Promise.resolve();
+  let lastAt = -Infinity;
+  return (tell: (isAlone: boolean) => Promise<boolean>): Promise<void> => {
+    const told = turn.then(async () => { if (await tell(now() - lastAt > nearMs)) lastAt = now(); });
+    turn = told.catch(() => { /* Whoever asked hears about it. */ });
+    return told;
+  };
+}
+
 /** Speaks up once every job from one message is either over or needs the user, instead of after each one. */
 export function watchSettled(onSettled: (all: Task[], news: Task[]) => void, past: readonly Task[] = []) {
   let told: ReadonlyMap<string, string> = new Map(past.map((task) => [task.id, stateOf(task)]));

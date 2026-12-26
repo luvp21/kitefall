@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { dirname } from "node:path";
+import type { Opened } from "./folders.ts";
 import type { Jailed } from "./jail-linux.ts";
 import { TOOLBOX } from "./paths.ts";
 import { SKILL_MOUNTS } from "./skills.ts";
@@ -23,8 +24,9 @@ const parentsOf = (path: string): string[] => (path === "/" ? [] : [dirname(path
  * Rules for macOS's own sandbox. Everything is refused unless it is listed, so there is no internet, home folder, keychain,
  * clipboard or way to control other apps. Later rules win over earlier ones.
  */
-export function writeRules(work: string, temporary: string, readable: readonly string[], isReadOnly = false): string {
-  const folders = [...SYSTEM_FOLDERS, ...readable, work, temporary];
+export function writeRules(work: string, temporary: string, readable: readonly string[], isReadOnly = false, shared: readonly Opened[] = []): string {
+  const folders = [...SYSTEM_FOLDERS, ...readable, work, temporary, ...shared.map(({ path }) => path)];
+  const changeable = isReadOnly ? [] : [work, ...shared.filter(({ canChange }) => canChange).map(({ path }) => path)];
   // Programs look at each folder on the way to a file. They learn that it exists, but not what else is in it.
   const parents = [...new Set(folders.flatMap(parentsOf))];
   return `(version 1)
@@ -43,9 +45,16 @@ export function writeRules(work: string, temporary: string, readable: readonly s
 (allow file-read* (literal "/dev/null") (literal "/dev/zero") (literal "/dev/random") (literal "/dev/urandom") (subpath "/dev/fd"))
 (allow file-write-data (literal "/dev/null") (literal "/dev/zero") (subpath "/dev/fd"))
 (allow file-ioctl (literal "/dev/null"))
-(allow file-write* ${isReadOnly ? "" : `(subpath ${quote(work)}) `}(subpath ${quote(temporary)}))
+(allow file-write* ${[...changeable, temporary].map((path) => `(subpath ${quote(path)})`).join(" ")})
+${shared.map(({ path }) => coverUp(path)).join("\n")}${shared.length > 0 ? `\n${ownAgain(work, temporary, isReadOnly)}` : ""}
 ${ownSockets(temporary)}`;
 }
+
+/** The work folder may be inside a folder the user opened, and nothing in it is covered up. */
+const ownAgain = (work: string, temporary: string, isReadOnly: boolean) => `(allow file-read* (subpath ${quote(work)}) (subpath ${quote(temporary)}))
+(allow file-write* ${isReadOnly ? "" : `(subpath ${quote(work)}) `}(subpath ${quote(temporary)}))`;
+/** Hidden files and keys in a folder the user opened stay out of sight. */
+const coverUp = (path: string) => `(deny file-read* file-write* (require-all (subpath ${quote(path)}) (require-any (regex #"/\\.[^/]+") (regex #"/id_(rsa|dsa|ecdsa|ed25519)") (regex #"\\.(kdbx?|pem|p12|pfx|ppk|jks|keystore)$"))))`;
 
 /** Lets programs talk to each other through a socket in their own temporary folder. This reaches no network. */
 const ownSockets = (temporary: string) => `(allow system-socket (socket-domain AF_UNIX))
@@ -55,7 +64,7 @@ const ownSockets = (temporary: string) => `(allow system-socket (socket-domain A
 const real = (path: string): Promise<string> => realpath(path, "utf8").catch(() => path);
 
 /** Starts a command in macOS's own sandbox, with a folder for temporary files that is removed afterwards. */
-export async function startOnMac(folder: string, nodeHome: string, command: string, args: readonly string[], { isPreview, isReadOnly }: { isPreview: boolean; isReadOnly: boolean }): Promise<Jailed> {
+export async function startOnMac(folder: string, nodeHome: string, command: string, args: readonly string[], { isPreview, isReadOnly, shared }: { isPreview: boolean; isReadOnly: boolean; shared: readonly Opened[] }): Promise<Jailed> {
   const [work, temporary] = await Promise.all([realpath(folder, "utf8"), mkdtemp(TEMPORARY).then((path) => realpath(path, "utf8"))]);
   const readable = await Promise.all([nodeHome, TOOLBOX, OWN_PYTHON, ...SKILL_MOUNTS.map(([from]) => from)].map(real));
   const env = {
@@ -66,7 +75,7 @@ export async function startOnMac(folder: string, nodeHome: string, command: stri
     OSL_SOCKET_PATH: temporary,
   };
   // Its own process group, so that ending it also ends whatever it started.
-  const child = spawn("/usr/bin/sandbox-exec", ["-p", `${writeRules(work, temporary, readable, isReadOnly)}${isPreview ? `\n${OFFICE_RULE}` : ""}`, "/bin/sh", "-c", command, "sh", ...args], { cwd: work, env, stdio: "pipe", detached: true });
+  const child = spawn("/usr/bin/sandbox-exec", ["-p", `${writeRules(work, temporary, readable, isReadOnly, shared)}${isPreview ? `\n${OFFICE_RULE}` : ""}`, "/bin/sh", "-c", command, "sh", ...args], { cwd: work, env, stdio: "pipe", detached: true });
   const stop = () => {
     try {
       if (child.pid) process.kill(-child.pid, "SIGKILL");

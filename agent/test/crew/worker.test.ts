@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
@@ -20,7 +20,7 @@ let folder = "";
 before(async () => { folder = await mkdtemp(join(tmpdir(), "kitefall-work-")); await writeFile(join(folder, "keep.txt"), "mine"); });
 after(() => rm(folder, { recursive: true, force: true }));
 
-function start(moves: Parameters<typeof script>[0], more: Partial<Reporter> = {}, job = "Write the total\nWrite 40 into total.txt", ways: readonly Way[] = [], earlier = "", { surface, saved = [] }: { surface?: Surface; saved?: Detail[] } = {}) {
+function start(moves: Parameters<typeof script>[0], more: Partial<Reporter> = {}, job = "Write the total\nWrite 40 into total.txt", ways: readonly Way[] = [], earlier = "", { surface, saved = [] }: { surface?: Surface; saved?: Detail[] } = {}, home = folder) {
   const lessons: Lesson[] = [];
   const opened: string[] = [];
   const model = script(moves);
@@ -34,7 +34,7 @@ function start(moves: Parameters<typeof script>[0], more: Partial<Reporter> = {}
   const result = doTask(job, {
     folder, ways, onLesson: (lesson) => { lessons.push(lesson); }, said: "write the total, and book the train", others: ["Book the train"], earlier, trusted: "", language: "English", canRunCommands: true, isHandedOver: false,
     openSurface: async () => { if (!surface) throw new Error("no browser here"); return surface; }, allowedLocal: [], report, signal: new AbortController().signal, skills: [], plugins: [],
-    places: { home: folder, store: join(folder, ".store") }, keepFile: async (path) => path, rowsBefore: null, details: { list: () => saved, set: async (list) => [...list], add: async (item) => [item] }, readPages: async () => "", savePages: async () => {}, openTabs: async (urls) => { opened.push(...urls); return true; }, think: model.think,
+    places: { home, store: join(home, ".store") }, keepFile: async (path) => path, rowsBefore: null, details: { list: () => saved, set: async (list) => [...list], add: async (item) => [item] }, readPages: async () => "", savePages: async () => {}, openTabs: async (urls) => { opened.push(...urls); return true; }, think: model.think,
   });
   return { model, steps, checks, asked, opened, lessons, result };
 }
@@ -279,4 +279,31 @@ test("something new instead of a yes is heard first, and the step is asked about
   assert.match(next, /Instead of a yes or a no[\s\S]*Make it two pizzas/);
   assert.doesNotMatch(next, /said NO/);
   assert.deepEqual(pressed, [true], "only after the yes");
+});
+
+test("handing over a file from an earlier job is quick, and its folder is the one they named", { skip }, async () => {
+  await writeFile(join(folder, "old.pdf"), "from before");
+  await utimes(join(folder, "old.pdf"), 1, 1);
+  const { steps, asked, checks, model, result } = start([{ name: "save_copy", args: { path: "/work/old.pdf", folder: "Desktop" } }, { name: "finish", args: { is_done: true, summary: "It is there", files: ["old.pdf"] } }]);
+  assert.equal((await result).isDone, true);
+  assert.deepEqual([asked, checks.length], [["Put a copy of old.pdf in Desktop"], 0], "nobody named the Desktop here, and nothing new was made");
+  assert.match(model.last(), /said NO/);
+  assert.deepEqual(steps, []);
+});
+
+test("a folder outside the work folder opens after a yes, and stays shut after a no", { skip }, async () => {
+  await mkdir(join(folder, "../outside-home/College"), { recursive: true });
+  const home = join(folder, "../outside-home");
+  await writeFile(join(home, "College/marks.txt"), "Ravi 40");
+  const moves = [{ name: "open_folder", args: { folder: "college", to: "look" } }, { name: "run_command", args: { command: "cat /folders/College/marks.txt", purpose: "Reading the marks" } }, { name: "finish", args: { is_done: true, summary: "Ravi has 40", files: [] } }];
+  const yes: string[] = [];
+  const opened = start(moves, { ask: async ({ text }) => { yes.push(text); return "yes"; } }, undefined, undefined, undefined, undefined, home);
+  await opened.result;
+  assert.deepEqual(yes, ["Read files in College"]);
+  assert.match(opened.model.last(), /Ravi 40/);
+  const shut = start(moves, {}, undefined, undefined, undefined, undefined, home);
+  await shut.result;
+  assert.deepEqual(shut.asked, ["Read files in College"]);
+  assert.doesNotMatch(shut.model.last(), /Ravi 40/);
+  await rm(home, { recursive: true });
 });

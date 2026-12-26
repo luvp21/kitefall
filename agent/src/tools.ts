@@ -52,6 +52,10 @@ export const TOOLS = [
   }),
   defineTool("put_back", "Undo the last time you sorted that folder", { folder: { type: "string", enum: PLACE_NAMES } }),
   defineTool("show_file", "Show a finished document, slides, spreadsheet, PDF, picture or chart from the work folder to the user on the board. Use it for everything you make that can be looked at.", { path: text }),
+  defineTool("open_folder", "Get into one of the user's folders outside the work folder, or a USB stick, for this job. The user is asked. After their yes, commands can reach it. Choose the smallest folder that will do.", {
+    folder: { type: "string", description: "Its name or path, such as Documents or Documents/College" }, to: { type: "string", enum: ["look", "change"], description: "look: only read. change: also write, rename or move files there" },
+  }),
+  defineTool("save_copy", "Put a copy of a finished file from the work folder in one of the user's own folders. Use it when they want it on their Desktop, or want it downloaded, saved somewhere or easier to find. Nothing there is ever replaced.", { path: text, folder: { type: "string", enum: PLACE_NAMES } }),
   defineTool("use_skill", "Read the instructions of one of your skills before you start that kind of work.", { name: text }),
   defineTool("my_details", "Read what the user saved about themselves, such as their name, email, phone, college, address, and the addresses of websites they use. When they name a site you don't know, such as my college site, look here before you search or ask. Use it before you ask them for any of it, and before you fill in any form, as the user rarely repeats what is saved. A name field is never left empty when their name is saved.", {}),
   defineTool("save_details", "Offer to remember what the user just told you about themselves, so they never have to say it again. Offer everything at once, as they are asked only one time. Never for passwords, cards or ID numbers.", { details: { type: "array", items: { type: "object", properties: { label: text, value: text }, required: ["label", "value"] } } }),
@@ -71,7 +75,7 @@ export const TOOLS = [
 
 /** A handed-over tab has the side panel for this. */
 export const NEEDS_OWN_WINDOW = ["open_list", "type_the_rest"];
-export const NEEDS_SANDBOX = [...NEEDS_OWN_WINDOW, "run_command", "edit_file", "write_file", "transcribe", "read_document", "read_form", "fill_form", "read_video", "show_file"];
+export const NEEDS_SANDBOX = [...NEEDS_OWN_WINDOW, "run_command", "edit_file", "write_file", "transcribe", "read_document", "read_form", "fill_form", "read_video", "show_file", "open_folder", "save_copy"];
 
 export const instructions = (skills: readonly Skill[], work: string) => `You are Kitefall, an agent working on the user's laptop. Finish the task yourself, one tool call at a time.
 Today is ${new Date().toLocaleDateString("en-IN", { dateStyle: "full" })}.
@@ -93,6 +97,8 @@ Today is ${new Date().toLocaleDateString("en-IN", { dateStyle: "full" })}.
 - For a paper form that has to be filled in, use the forms skill, read_form and fill_form. Never draw on a PDF or photo with your own script.
 - read_document guesses words it can't make out, and doesn't say so. When amounts or dates matter, check that they fit together, such as parts that add up to the total, and tell the user which one to check on the paper if they don't. Never make up what it left out.
 - You can't see pictures yourself, so never turn pages into images to look at them. To check a document, make a PDF copy in one command and use pdfinfo for the number of pages and pdftotext -layout for what is on each. A spreadsheet is for the screen, not for paper: read its numbers back with openpyxl, see that its charts are there, and leave print layout and page breaks alone unless the user asked for them. When it is right, call show_file once with the finished file.
+- The user finds what you made on the board, where each finished file has a Download button and one that shows it in its folder. If they can't find, see or download a file, nothing is wrong with the file, so don't open or change it: put a copy in Downloads or on the Desktop with save_copy, whichever they named, and tell them where it is.
+- At first you only reach the work folder. When a job needs a file or a place anywhere else on this laptop, call open_folder, and the user is asked. Never tell them that you have no access unless they said no to that. If they speak of a file without saying where it is, look in the work folder first, then ask to open the folder it is probably in.
 - Never delete files just to tidy up. Extra previews and scripts can stay.
 - What you write in the user's name, on a form or in a letter, says only what they told you or saved. Don't fill it out with what probably happened, such as "I looked everywhere". One true sentence is better than three.
 - Never invent facts about the user, prices or results. Report only what you saw, with links for facts from the web.

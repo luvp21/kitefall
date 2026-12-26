@@ -7,7 +7,7 @@ const FINAL_WORDS = /\b(submit|send|pay|buy|purchase|place (your )?order|order n
 const FINAL_LINK_WORDS = /\b(delete|unsubscribe|pay now|buy now|place (your )?order|confirm|log ?out|sign ?out)\b/i;
 const PROMISES = /\b(agree|confirm|accept|certify|declare|consent|authori[sz]e|terms)\b|सहमत|घोषणा/i;
 const PRIVATE_FIELD = new RegExp(PRIVATE_WORDS, "i");
-const DELETES = /(^|[\s;&|(`])(rm|rmdir|unlink|shred|truncate)\s|-delete\b|rmtree|os\.(remove|unlink)|unlinkSync|rmSync|git\s+(clean|reset\s+--hard|checkout\s+--)/;
+const DELETES = /(^|[\s;&|(`])(rm|rmdir|unlink|shred|truncate)\s|-delete\b|rmtree|os\.(remove|unlink|removedirs)|\.unlink\(|unlinkSync|\brmSync|\brm\(|git\s+(clean|reset\s+--hard|checkout\s+--)/;
 
 const ADDS_TO_CART = /^add\b.{0,80}\bto (your |the |my )?(cart|basket|bag)$/i;
 const FILLS_CART = /\badd\b.{0,80}\bto (your |the |my )?(cart|basket|bag)\b/i;

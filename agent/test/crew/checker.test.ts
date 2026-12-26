@@ -15,7 +15,7 @@ let folder = "";
 before(async () => { folder = await mkdtemp(join(tmpdir(), "kitefall-check-")); await writeFile(join(folder, "bill.txt"), "total 40"); });
 after(() => rm(folder, { recursive: true, force: true }));
 const work: Work = { said: "add up the bill", task: "Add up the bill", plan: { steps: [], doneWhen: ["The total is right"] }, summary: "The total is 50", details: "", files: ["bill.txt"], opened: [], pages: null, done: ["Writing bill.txt"], helpers: [], refused: [], sent: [], known: [], earlier: [], ways: ["Write amounts with a comma"] };
-const check = (think: ReturnType<typeof script>["think"], doing: string[] = []) => checkWork(work, { folder, workPlace: workPath(folder), language: "English", library: makeLibrary(), onDoing: (now) => doing.push(now), onTokens: () => {}, think });
+const check = (think: ReturnType<typeof script>["think"], doing: string[] = []) => checkWork(work, { folder, workPlace: workPath(folder), shared: [], language: "English", library: makeLibrary(), onDoing: (now) => doing.push(now), onTokens: () => {}, think });
 const wrong = { name: "verdict", args: { points: [{ what: "Total is right", is_met: false, proof: "The file says 40", fix: "Say 40 instead of 50" }, { what: "File is there", is_met: true, proof: "bill.txt", fix: "" }] } };
 
 test("sees the request and the result, and says what is wrong", async () => {

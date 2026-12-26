@@ -40,7 +40,7 @@ import { openRoutines } from "./routines.ts";
 import { openSettings } from "./settings.ts";
 import { CHROME, OPEN_FOLDER, SYSTEM, isMac } from "./system.ts";
 import { type Kite, cutLine, kitesOf, reachedGoal, watchCuts } from "./sky.ts";
-import { hasMovedOn, watchSettled } from "./settle.ts";
+import { createTellings, hasMovedOn, watchSettled } from "./settle.ts";
 import { keepOwn, shareOut } from "./share-out.ts";
 import { loadSkills } from "./skills.ts";
 import { type Earlier, splitTasks } from "./split.ts";
@@ -251,19 +251,22 @@ const phone = phoneLine && createPhone({
 });
 
 /** Jobs from the laptop are answered on its speakers. Voice notes from the phone are answered with one. */
-async function tellHowItWent(all: readonly Task[], news: readonly Task[]) {
-  if (tandem.isHolding()) return;
+async function tellHowItWent(all: readonly Task[], news: readonly Task[], isAlone: boolean): Promise<boolean> {
+  if (tandem.isHolding()) return false;
   const { from, isSpoken } = all[0].note;
   const isForPhone = from === "phone";
-  if (isForPhone ? !phone || !isSpoken : !settings.get().isVoiceOn) return;
-  const line = await composeLine(all, news, all[0].note.language);
+  if (isForPhone ? !phone || !isSpoken : !settings.get().isVoiceOn) return false;
+  const line = await composeLine(all, news, all[0].note.language, isAlone);
   const recording = await speak(line, isForPhone ? "mp3" : "wav");
   // Whatever was answered in the meantime is told together with the rest, once that is over.
-  if (hasMovedOn(news, tasks.list())) return;
-  if (isForPhone) { await phone?.sendVoice(recording); return; }
-  await playLine(line, recording);
+  if (hasMovedOn(news, tasks.list())) return false;
+  // The next one is put into words while this one is heard.
+  if (isForPhone) await phone?.sendVoice(recording);
+  else void playLine(line, recording, () => !hasMovedOn(news, tasks.list()));
+  return true;
 }
-const playLine = (line: string, recording: Buffer) => speaker.play(recording, () => { const { isVoiceOn } = settings.get(); if (isVoiceOn) control.showSaid(line); return isVoiceOn; });
+const tellInTurn = createTellings();
+const playLine = (line: string, recording: Buffer, isStillTrue = () => true) => speaker.play(recording, () => { const isWanted = settings.get().isVoiceOn && isStillTrue(); if (isWanted) control.showSaid(line); return isWanted; });
 
 /** Says one of the fixed lines. In a language that has none, the English one is translated first. */
 const sayLine = (line: string, language: Language, what: string) => void forSpeaking(line, language).then(async (words) => playLine(words, await speak(words, "wav"))).catch((cause) => console.error(`${what} could not be said out loud:`, cause));
@@ -420,7 +423,7 @@ async function remind() {
 }
 const checkIn = createCheckIn(() => void remind().catch((cause) => console.error("The check-in failed:", cause)));
 checkIn.setTime(settings.get().checkInAt);
-const tellIfSettled = watchSettled((all, news) => void tellHowItWent(all, news).catch((cause) => console.error("It could not be said out loud:", cause)), history.past);
+const tellIfSettled = watchSettled((all, news) => void tellInTurn((isAlone) => tellHowItWent(all, news, isAlone)).catch((cause) => console.error("It could not be said out loud:", cause)), history.past);
 const tellIfCut = watchCuts((news) => {
   // While both work, only what the user finished may pull them out of it. The rest waits for the break.
   const [now, held] = tandem.isHolding() ? [news.filter(({ isYours }) => isYours), news.filter(({ isYours }) => !isYours)] : [news, []];
@@ -477,7 +480,7 @@ const control = await createControl({
   moments, port, tasks, bridge, everyday, desk, machine: health, mine: details, tell: tellTask, learned,
   ring: { get: ringer.get, answer: (heard) => answerRing(heard, false), saveNumber },
   tandem: { get: tandem.get, start: startTandem, again: goAgain, break: tandem.takeBreak, stop: tandem.stop },
-  lift: { ...liftOrders, start: startLift }, settings: allSettings, shot: lastPicture, showFile, openList: openAll,
+  lift: { ...liftOrders, start: startLift }, settings: allSettings, shot: lastPicture, showFile, findFile, openList: openAll,
 });
 
 async function takeShot(id: string, mayComeForward = false) {

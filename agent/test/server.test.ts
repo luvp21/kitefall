@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { request } from "node:http";
 import { after, before, test } from "node:test";
@@ -17,7 +18,7 @@ const forgotten: string[] = [];
 const page = { url: "https://example.com/", title: "Example", by: "", why: "", seconds: null, doneAt: null };
 const settings = { isInMyChrome: false, isVoiceOn: false, checkInAt: "", weekGoal: 0, treat: "" };
 const ringing = { language: "English" as const, id: "r1", title: "Mumma ko call", details: "", person: "Mumma", at: 0, mood: "asking" as const, isListening: false, number: null, message: "", round: 0, moment: null, step: null, moves: [], putOffDays: 0 };
-const tasks = createTasks(async (_, report) => { report.step("file", "Writing a.txt"); report.list([page]); return { isDone: true, summary: "ok", details: "", files: ["a.txt"] }; }, () => {});
+const tasks = createTasks(async ({ title }, report) => { report.step("file", "Writing a.txt"); report.list([page]); return { isDone: true, summary: "ok", details: "", files: title === "Deck" ? ["Made/deck (1).pptx", "gone.pdf"] : ["a.txt"] }; }, () => {});
 const LIST_ID = "7d8f7a0e-6a51-4f0f-9a53-0c1f3f1f2a10";
 const reachedPlans: string[] = [];
 const given: [string, readonly string[]][] = [];
@@ -32,7 +33,7 @@ const control = await createControl({
   settings: { get: () => settings, set: async (update) => ({ ...settings, ...update }) }, ring: { get: () => ringing, answer: async ({ kind }) => { answered.push(kind); return true; }, saveNumber: async (number) => number.length > 9 }, tandem: { get: () => null, start: async () => ({ now: [], later: [] }), again: () => {}, break: () => {}, stop: () => {} }, lift: { get: () => null, start: () => {}, done: () => {}, ask: () => {}, answer: () => {}, stop: () => {} }, mine: { list: () => [], set: async (list) => list, add: async (item) => [item] },
   tell: (task, text) => tasks.tell(task, text), learned: { list: async () => ({ ways: [], knowHow: [] }), settle: async (task, isKept) => { settled.push([task, isKept]); return true; }, forgetWay: async (way) => { forgotten.push(way); }, forgetKnowHow: async (name) => { forgotten.push(name); } },
   moments: { meet: () => {}, sites: () => [{ id: "plan", site: "youtube.com" }], opened: (plan) => { reachedPlans.push(plan); return true; } }, port: PORT, tasks, bridge: createBridge(() => false), everyday, desk, machine: async () => ({ cpu: 1, memoryGb: 1, totalGb: 2, cores: 2, canRunCommands: true, isExtensionOld: false, system: "ubuntu" as const }),
-  shot: async (id) => (id === "known" ? Buffer.from("jpg") : null), showFile: async (file) => { shown.push(file); return true; }, openList: async ({ list }) => { opened.push(...(list ?? []).map(({ url }) => url)); return true; },
+  shot: async (id) => (id === "known" ? Buffer.from("jpg") : null), showFile: async (file) => { shown.push(file); return true; }, findFile: async (file) => (file.startsWith("Made/") ? fileURLToPath(new URL(`../package.json`, import.meta.url)) : null), openList: async ({ list }) => { opened.push(...(list ?? []).map(({ url }) => url)); return true; },
 });
 let id = "";
 before(async () => { [id] = tasks.add([{ title: "A", details: "b" }], { said: "do a" }); await control.start(); });
@@ -172,4 +173,16 @@ test("only the extension can ask for work in the user's Chrome", async () => {
   assert.equal(everyday.isHere(), true);
   await post("/api/everyday", { isOn: false }, { origin });
   assert.equal(everyday.isHere(), false);
+});
+
+test("a finished file can be downloaded, and nothing else of the work folder can", async () => {
+  const [made] = tasks.add([{ title: "Deck", details: "Deck" }], { said: "make a deck" });
+  while (!tasks.list().find((task) => task.id === made)?.result) await new Promise((done) => setTimeout(done, 5));
+  const ask = (id: string, file: string) => fetch(`${base}/api/made?${new URLSearchParams({ id, file })}`);
+  const answer = await ask(made, "Made/deck (1).pptx");
+  assert.equal(answer.status, 200);
+  assert.match(answer.headers.get("content-disposition") ?? "", /^attachment; filename\*=UTF-8''package\.json$/);
+  assert.equal(answer.headers.get("content-type"), "application/octet-stream");
+  assert.match(await answer.text(), /"kitefall-agent"/);
+  assert.deepEqual([(await ask(made, "gone.pdf")).status, (await ask(made, "Made/other.txt")).status, (await ask("nobody", "Made/deck (1).pptx")).status], [404, 404, 404]);
 });

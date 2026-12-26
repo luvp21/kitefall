@@ -54,9 +54,9 @@ button.title { display: block; max-width: 100%; padding: 0; border: 0; backgroun
 .detail section { margin-top: 28px; }
 .detail blockquote { margin: 8px 0 0; color: var(--ink-2); overflow-wrap: anywhere; }
 .files, .steps { margin: 8px 0 0; padding: 0; list-style: none; }
-.files button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
-.files span { overflow-wrap: anywhere; }
-.files button:hover span { text-decoration: underline; text-underline-offset: 3px; }
+.files li { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.files li > svg { flex: none; color: var(--ink-3); }
+.files span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .steps li { display: flex; justify-content: space-between; gap: 16px; padding: 4px 0; }
 .steps time { flex: none; color: var(--ink-3); }
 .detail footer { position: sticky; bottom: 0; display: flex; gap: 8px; margin: auto -24px 0; padding: 16px 24px; background: linear-gradient(transparent, var(--surface) 12px); }

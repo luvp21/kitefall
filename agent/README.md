@@ -73,7 +73,7 @@ npm run tools
 
 ### What is different on a Mac
 
-- Commands run in macOS's own sandbox. It gives them the work folder and system programs, but no internet, home folder, keychain,
+- Commands run in macOS's own sandbox. It gives them the work folder, folders you opened and system programs, but no internet, keychain,
   clipboard or other apps. Unlike on Ubuntu, a command can't start a small web server and talk to it, and there is no memory limit.
 - Word files are shown on the board as usual, but Kitefall can't turn them into PDFs for you.
 - macOS asks once whether your terminal may use the microphone. Kitefall needs that, and ffmpeg, to hear you when it asks what is in the way.
@@ -144,6 +144,13 @@ After your yes it moves them.
   go into a folder called Copies.
 - Folders, hidden files and unfinished downloads stay as they are.
 - *Put my Downloads back* undoes the last time.
+
+### Get your files, and let it into a folder
+
+- Every finished file has a **Download** button on the board, in the job itself and in the side panel.
+- “Put it on my Desktop” or “save it in Downloads” puts a copy there. A file that is there already is never replaced.
+- When a job needs another folder, such as “add a total to marks.csv in Documents, College”, it asks first: “Read and change files in
+  Documents/College”. Your yes counts for that job only.
 
 ### Last dates come back by themselves
 
@@ -362,9 +369,11 @@ Files go in `~/Kitefall`. To use another folder, set `KITEFALL_FOLDER`. Run `npm
 - **The Telegram bot listens to one person.** Whoever sends the code shown on this laptop first is its owner, and nobody else gets an answer.
   Your laptop asks Telegram for news, so nothing on it can be reached from outside. A button only ever answers the question it is under.
 - **Telegram can read bot chats.** They are not end to end encrypted, so results, pictures of the window, files and any saved detail you open there pass through its servers.
-- **Commands run in a sandbox** that sees only the work folder. It has no internet, no home folder and no keys.
-- **Your own folders** are out of reach, with one exception: Downloads, Desktop, Documents and Pictures can be sorted if you ask. The file names go to
-  Sarvam to decide what belongs together. If you didn't name the folder yourself, Kitefall asks before it even looks.
+- **Commands run in a sandbox** that sees the work folder and the folders you opened for that job. It has no internet and no keys.
+- **Your yes opens a folder** for one job, to read only or also to change files. Hidden files and keys in it stay covered up. The whole home
+  folder, hidden folders such as `.ssh`, the folders where browsers keep sign-ins and Kitefall's own program never open.
+- **Sorting a folder** works in Downloads, Desktop, Documents and Pictures. The file names go to Sarvam to decide what belongs together. If you
+  didn't name the folder yourself, Kitefall asks before it even looks.
 - **Chrome uses its own profile**, separate from your everyday one, and can't open pages on your laptop or home network.
 - **Your own tabs are off limits** until you hand over that page, and Chrome asks you once for each website. It
   can't leave that website or use any other tab.

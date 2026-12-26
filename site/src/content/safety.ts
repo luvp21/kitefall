@@ -1,7 +1,7 @@
 export const PROTECTIONS = [
   { id: "yes", title: "Your yes comes from you", text: "Final buttons, promises such as “I agree” and form submissions wait for you. A page can’t send a form behind an innocent-looking button." },
   { id: "private", title: "Private details stay yours", text: "Kitefall never types passwords, card details or ID numbers. When a page needs them, it stops and lets you fill them in." },
-  { id: "folder", title: "Commands get one folder", text: "They run in a sandbox with no internet, no home folder and no keys. Without the sandbox, they don’t run at all." },
+  { id: "folder", title: "Commands get one folder", text: "They run in a sandbox with no internet and no keys. Any other folder of yours opens only after your yes, for that one job." },
   { id: "tidy", title: "Tidying can be undone", text: "Downloads, Desktop, Documents and Pictures can be sorted if you ask. Kitefall goes by names, sizes and dates, and only compares files on your laptop to find copies. It moves them after your yes, deletes none, and can put them back." },
   { id: "chrome", title: "Chrome is kept apart", text: "Jobs use their own Chrome profile and can’t open pages on your laptop or home network." },
   { id: "tabs", title: "Your tabs are off limits", text: "It can only use a page you hand over from the side panel. Chrome asks you once for each website, and Kitefall can’t leave that site." },
