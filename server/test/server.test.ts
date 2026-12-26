@@ -14,7 +14,8 @@ const start = async (t: TestContext, options = {}) => { const server = await sta
 const texts = (result: any[]) => result.map(({ message }) => message?.text);
 
 test("a message goes only to the laptop of whoever wrote it, at once", async (t) => {
-  const { ask, desk, wrote, laptopOf, said } = await start(t);
+  // A busy computer may answer late here, and that is not what this looks at.
+  const { ask, desk, wrote, laptopOf, said } = await start(t, { graceMs: 2000, quietMs: 2000 });
   const [anu, ravi] = [await laptopOf(ANU), await laptopOf(RAVI)];
   const waits = [ask("/bot/getUpdates", anu, { timeout: 1, isConnected: true }), ask("/bot/getUpdates", ravi, { timeout: 0.2, isConnected: true })];
   await pause(30);

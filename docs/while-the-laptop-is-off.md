@@ -8,6 +8,9 @@ With a [Kitefall server](../server/README.md), the bot answers right away, even 
 
 When Kitefall starts, or the laptop wakes up, it gets everything that is waiting and answers with one message that follows all the jobs. When all of them are over, one line says how it went.
 
+The board opens by itself then, unless it is open already. Your messages hang from a line as you wrote them, fold into kites once their
+jobs are known, and fall when they are done. What is left at the end is yours, with a button that starts it.
+
 - **Times count from when you wrote it.** "Tomorrow" means the day after you sent it, not the day after you opened the laptop.
 - **A reminder whose time has passed** rings at once, says what time it was for, and asks what to do.
 - **A last date that has passed** means it asks if you still want it before it does anything.
@@ -31,6 +34,21 @@ Turn on "Use my signed-in Chrome" in the side panel, and Chrome asks you once. J
 ## CAPTCHAs are yours
 
 Kitefall never tries to solve one. It fills in everything else, then calls you with a pop-up on the laptop, and on the phone for jobs you sent from there. Once you have done it, the job goes on by itself.
+
+## How long it takes
+
+On 26 December 2026 we sent four messages to a test copy while it was off, then started it. The four: read an electricity bill, fill in an
+internship form, type 18 rows of marks into a college site, and make five slides. We did that three times, and counted
+from the moment the messages arrived, about 1.5 seconds after the start.
+
+| | First | Second | Third |
+|---|---|---|---|
+| All four jobs had started after | 7 s | 8 s | 8 s |
+| Everything was over after | 80 s | 70 s | 85 s |
+| Done, and left for the user | 2 and 2 | 2 and 2 | 2 and 2 |
+
+Each question got its yes after about three seconds. The bill still has to be paid by a person, and the site refused one row because the
+file said 84 marks out of 70. The form and the marks site are practice pages of ours, and the bill is made up.
 
 ## What we don't know
 

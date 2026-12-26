@@ -1,47 +1,25 @@
 # Kitefall
 
-Let go of everything you've been putting off. Most assistants give you something to use. Kitefall goes and does it, on your own
-laptop: it types the marks into the website, fills in the form, sorts the folder, fills the cart. Say it once, and it does up to four
-jobs side by side. It asks before anything final. When only you can finish something, it prepares the rest, leaves you one small step, and reminds you
-each evening until it is done. It speaks English, and answers in Hinglish, Tamil or another of 11 languages when you use one.
+**Don't carry it into 2027.** Send Kitefall what you've put off. It gets done on your own laptop, and it asks before anything final.
 
-Bigger jobs get a crew: helpers look things up side by side, one agent does the work, and another one checks the result against
-what you asked before you see it. [How it works, and where the ideas come from](docs/crew.md).
+![Four messages from a phone hang on a line. The laptop opens, they turn into jobs, and fall one by one as they are done.](docs/kitefall.webp)
 
-It learns as you go. Say "from now on, keep notices to 5 lines" once and it sticks. When a job with your own files passes its check, the
-method is kept for next time. You can see and remove everything it learned.
+*A real run, sped up. Four messages were sent while Kitefall was off. 85 seconds after it came on, 2 were done and 2 were down to a small
+step. The bill, the marks and both websites were made up for the test.*
 
-Can't get going? Work on it together for 25 minutes: Kitefall does the boring jobs, cuts yours into tiny moves, and saves every
-question for the break.
+Think of something on the way home and you'd text it to yourself, where it stays. Send it to Kitefall on Telegram instead. It waits while
+the laptop is closed, and starts when you open it.
 
-Everything you put off hangs over you as a kite, and finishing it cuts the string. There are no points or streaks to lose, and
-[the reasons are in the research](docs/why-kites.md).
+| You say | It does |
+|---|---|
+| "Enter these marks on the college site" | Types the first row and asks you. Then it does the rest, and says which rows the site refused, and why |
+| "Fill in the internship form" | Fills it with your saved details, and waits for your yes |
+| "Papa's electricity bill, how much and by when?" | Reads the scan, checks the sums, and reminds you before the last date |
+| "I've put off the dentist for two months" | Writes down what to say, and leaves you one small step |
 
-A whole list to type into some website? Send it as a sheet or a photo of a handwritten register, and say where it goes. Kitefall types the
-first row, asks you, and does the others in seconds. In our own test on a practice site, 22 students were in 48 seconds after one
-message, with both questions answered at once. The 2 rows with mistakes came back with the reason. For a site that needs your own login, type one row yourself while it watches.
+Up to four jobs run side by side. Talk or type, in English, Hindi, Hinglish or nine more Indian languages.
 
-A Downloads folder you're scared to open? "Clean it up." Kitefall sorts the files by what they're for, deletes nothing, and can put it all back.
-
-A paper form? Take a photo, even a crooked one. Kitefall gives it back flat, clean and filled in, ready to print and sign.
-
-A bill or a page of handwritten notes? Drop in a photo. Kitefall reads it, checks that the amounts add up and leaves you one step,
-such as what to pay and by when. The day before the last date, it reminds you.
-
-"When I next open YouTube, remind me about my assignment." It notices the moment, and has the first small step ready. Which sites you
-open never leaves Chrome.
-
-Something only you can do? At 7:58 it asks whether to call Mum now or message instead, with the number or the words ready.
-
-- **`agent/`** runs on your Ubuntu laptop or Mac: it splits what you said into jobs, works in Chrome and a sandboxed folder, and keeps
-  the history. Start with [its README](agent/README.md).
-- **`studio/`** is the interface: the live board, the task history and the Chrome side panel.
-- **`server/`** receives what you send from your phone, also while the laptop is off, and passes it on. [Its README](server/README.md)
-  says what it can and can't see.
-- **`site/`** is the website, built with Next.js.
-- **`web/`** and **`android/`** hold Bada Bhai, an earlier shopping advisor from the same project.
-
-## Quick start
+## Try it
 
 You need Ubuntu or macOS, and a [Sarvam API key](https://indus.sarvam.ai/key-management).
 
@@ -49,16 +27,46 @@ You need Ubuntu or macOS, and a [Sarvam API key](https://indus.sarvam.ai/key-man
 git clone https://github.com/luvp21/bada-bhai kitefall && kitefall/install.sh
 ```
 
-It lists what it will install and asks before it starts. Then type `kitefall`. The board opens at http://127.0.0.1:4747. Prefer to do it
-yourself? [Every step by hand](agent/README.md#set-up-by-hand).
+It lists what it will install and asks first. Then type `kitefall`, and the board opens at http://127.0.0.1:4747. To write to it from your
+phone, [connect the Telegram bot](agent/README.md#talk-to-it-from-your-phone).
 
-## The website
+## What Sarvam does in it
 
-`site/` is a Next.js app: the landing page with a board that replays a real run, the showcase, the install guide and the safety
-page.
+Every decision is made by a Sarvam model. Without a key, nothing happens.
 
-```bash
-cd site && npm install && npm run dev     # http://localhost:3000
-```
+| Job | Model |
+|---|---|
+| Splitting what you said into jobs, using Chrome and files, checking the result | `deepseekv4.1-flash-1214`, and `deepseekv4.1-flash-1017` when it can't be reached |
+| Short answers while you talk | `sarvam-105b-conversations` |
+| Telling a yes from a no, in your own words | `sarvam-prism` |
+| Hearing you, and speaking | `saaras:v4` and `bulbul:v4-flash` |
+| Reading scans, bills and handwriting | Document AI |
 
-Set `NEXT_PUBLIC_SITE_URL` to the public address when you build it, so shared links and the sitemap point to the right place.
+## How well it works
+
+Our own tests from 26 December 2026, on one Ubuntu laptop.
+
+| Test | Result |
+|---|---|
+| Four messages sent while it was off, three times | Over after about 80, 70 and 85 seconds. 2 done and 2 down to a small step, each time ([details](docs/while-the-laptop-is-off.md#how-long-it-takes)) |
+| 24 rows typed into a practice site | 22 were in after 48 seconds. The other 2 had mistakes, and came back with the reason |
+| A syllabus from a college website, made into slides | There after 97 seconds, and checked by a second agent after 136 |
+
+Real websites can still stop it, above all with a CAPTCHA. It hasn't filled in a real electricity or college form yet, and the Mac
+version has had far less testing. Check its answers before you rely on them.
+
+## What it won't do
+
+- **It asks first** before it submits, sends, buys or deletes. The rule is in the code, so a website can't talk it out of it.
+- **It never types** passwords, card details, one-time codes or ID numbers, and it never pays or solves a CAPTCHA. It calls you.
+
+What a job reads goes to Sarvam. Messages from your phone pass through Telegram and our server, which
+[says what it can see](server/README.md#what-it-can-see). The rest stays on your laptop.
+
+## Read more
+
+- **[`agent/`](agent/README.md)** does the work on your laptop. [How its helpers and checkers work](docs/crew.md)
+- **[`server/`](server/README.md)** keeps your messages [while the laptop is off](docs/while-the-laptop-is-off.md).
+- **`studio/`** is the board and the Chrome side panel, and **`site/`** the website (`cd site && npm install && npm run dev`).
+- **[Why kites, and not points](docs/why-kites.md)**, with the research behind it.
+- **`web/`** and **`android/`** hold Bada Bhai, an earlier shopping advisor from the same project.
