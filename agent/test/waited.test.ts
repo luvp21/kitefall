@@ -3,7 +3,7 @@ import { test } from "node:test";
 import type { Incoming } from "../src/line.ts";
 import { createPhone } from "../src/phone.ts";
 import { type Task, createTasks } from "../src/tasks.ts";
-import { closingWords, noteWait, timeFor } from "../src/waited.ts";
+import { closingWords, hasWaited, noteWait, timeFor } from "../src/waited.ts";
 
 const at = (clock: string, day = "2026-12-26") => Date.parse(`${day}T${clock}:00`);
 const job = { repeat: "once" as const, time: "20:00", date: "2026-12-26", weekday: "", inMinutes: 0 };
@@ -24,6 +24,14 @@ test("only what the wait changed is noted, and a last date that passed is asked 
   const late = noteWait({ details: "Electricity bill", due: "2026-12-26" }, at("23:00"), at("08:00", "2026-12-27"));
   assert.match(late, /last date, 2026-12-26, has passed.*ask_user/s);
   assert.doesNotMatch(noteWait({ details: "Bill", due: "2026-12-27" }, at("23:00"), at("08:00", "2026-12-27")), /has passed/, "the last day itself is still in time");
+});
+
+test("what was sent before the laptop was opened has waited, however short that was", () => {
+  const sentAt = at("12:00"), now = sentAt + 20_000;
+  assert.equal(hasWaited({ sentAt }, now), false);
+  assert.equal(hasWaited({ sentAt }, now, sentAt + 15_000), true, "the lid was closed for a moment");
+  assert.equal(hasWaited({ sentAt }, now, sentAt - 5000), false);
+  assert.equal(hasWaited({ sentAt, about: "1" }, now, now), false, "a button belongs to its question");
 });
 
 const over = (status: Task["status"], more: Partial<Task> = {}) => ({ status, question: null, result: null, stepDoneAt: null, sent: [], ...more }) as unknown as Task;
@@ -57,4 +65,23 @@ test("messages that waited are all started, told as one, and finished with one l
   assert.equal(sent.at(-1), "Both jobs that waited for the laptop: 2 done.");
   assert.equal(settled, 4);
   assert.deepEqual(shown, [["fill the form", "find a cooker"], ["0", "fill the form", "1"], ["1", "find a cooker", "1"]], "the board shows the messages first, and then the jobs in them");
+});
+
+test("after a short sleep new work has waited, but a reply goes to what it answers", async () => {
+  const sent: string[] = [], shown: string[][] = [];
+  const wrote = (text: string): Incoming => ({ text, sentAt: Date.now() - 10_000, voice: async () => null, files: async () => [] });
+  let inbox = [wrote("stop"), wrote("fill the form"), wrote("yes")];
+  const tasks = createTasks(async () => ({ isDone: true, summary: "ok", details: "", files: [] }), (list) => phone?.review(list));
+  const phone: ReturnType<typeof createPhone> = createPhone({
+    isHolding: () => false, tasks: () => tasks, past: [], shot: async () => null, listen: async () => "", openFile: async () => null, attach: async (name) => name, answerRing: async () => null,
+    line: { name: "Phone", pauseMs: 5, awakeSince: () => Date.now() - 1000, stop: () => {}, poll: async () => { const now = inbox; inbox = []; return now; }, send: async (text) => { sent.push(text); } },
+    arrived: (messages) => { shown.push(messages.map(({ text }) => text)); return () => {}; },
+    give: async (text) => { tasks.add([{ title: text, details: "" }], { from: "phone" }); return { now: [text], later: [] }; },
+  });
+  phone.start();
+  for (let tries = 0; tries < 200 && !sent.some((text) => /no open question/.test(text)); tries++) await new Promise((done) => setTimeout(done, 5));
+  phone.stop();
+  assert.deepEqual(shown, [["fill the form"]]);
+  assert.match(sent[0], /laptop is back/);
+  assert.ok(sent.some((text) => /no open question/.test(text)), "a yes is still answered");
 });

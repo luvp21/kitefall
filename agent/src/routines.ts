@@ -12,6 +12,8 @@ const routine = z.object({ id: z.uuid(), title: z.string(), details: z.string(),
   moment: moment.nullable().default(null),
   /** The step it belongs to, if a finished job left one with a last date. */
   step: z.object({ taskId: z.string(), lastDate: z.string() }).nullable().default(null), addedAt: z.number().default(0),
+  /** For what repeats: the last of its times that was dealt with, so none is lost while the laptop is off, and none comes twice. */
+  cameAt: z.number().default(0),
   /** How long it had been put off when it was handed over. */
   putOffDays: z.number().default(0),
   /** The first small steps, worked out ahead so that starting takes one tap. */
@@ -22,6 +24,8 @@ export type Upcoming = Routine & { next: number | null };
 
 /** How long before its time a reminder speaks up. */
 export const EARLY_MS = 2 * 60_000;
+/** Work that repeats and was missed while the laptop was off still starts within this time, once. After that, its next time is near enough. */
+const CATCH_UP_MS = 12 * 60 * 60_000;
 const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 type Said = { repeat: "now" | "once" | "daily" | "weekdays" | "weekly"; time: string; date: string; weekday: string; inMinutes?: number };
 
@@ -66,28 +70,38 @@ export async function openRoutines(file: string, onDue: (routine: Routine) => vo
     clocks.delete(id);
     save(routines.filter((item) => item.id !== id));
   }
+  const cameAt = (id: string, at: number) => save(routines.map((item) => (item.id === id ? { ...item, cameAt: at } : item)));
   function run(item: Routine) {
     onDue(item);
     if (item.isOnce) remove(item.id);
-    else onChange(list());
+    else cameAt(item.id, Date.now());
   }
-  /** Reminders are looked at every second, as they come before the time on their clock. */
+  /** The latest time of something that repeats which has come but was not dealt with. Yesterday's medicine is not asked about any more. */
+  function missedOf({ id, addedAt, cameAt: last, reminder }: Routine, until: number): number | null {
+    const since = reminder ? new Date(until).setHours(0, 0, 0, 0) - 1 : until - CATCH_UP_MS;
+    const nextAfter = (time: number) => clocks.get(id)?.nextRun(new Date(time))?.getTime() ?? Infinity;
+    let found: number | null = null;
+    for (let at = nextAfter(Math.max(addedAt, last, since)); at <= until; at = nextAfter(at)) found = at;
+    return found;
+  }
+  /** Reminders are looked at every second, as they come before the time on their clock. These are the one-time ones that rang since the start. */
   const rung = new Map<string, number>();
-  const nextOf = (item: Routine) => (item.moment ? null : item.isOnce ? Date.parse(item.when) : clocks.get(item.id)?.nextRun()?.getTime() ?? null);
   const wind = (item: Routine) => { if (!item.moment) clocks.set(item.id, item.reminder ? new Cron(item.when, { paused: true }) : new Cron(item.when, { protect: true, unref: true }, () => run(item))); };
 
   return {
     list,
-    /** Starts the clocks. A one-time job that came due while the laptop was off starts now. */
+    /** Starts the clocks. A job that came due while the laptop was off starts now. */
     start() {
       for (const item of routines) {
-        if (!item.moment && !item.reminder && item.isOnce && Date.parse(item.when) <= Date.now()) run(item);
-        else wind(item);
+        const isWork = !item.moment && !item.reminder;
+        if (isWork && item.isOnce && Date.parse(item.when) <= Date.now()) { run(item); continue; }
+        wind(item);
+        if (isWork && !item.isOnce && missedOf(item, Date.now()) !== null) run(item);
       }
       onChange(list());
     },
-    add(item: Omit<Routine, "id" | "addedAt" | "moves" | "moment" | "step" | "putOffDays"> & Partial<Pick<Routine, "moment" | "step" | "putOffDays">>): string {
-      const added = { moment: null, step: null, moves: [], putOffDays: 0, ...item, id: crypto.randomUUID(), addedAt: Date.now() };
+    add(item: Omit<Routine, "id" | "addedAt" | "cameAt" | "moves" | "moment" | "step" | "putOffDays"> & Partial<Pick<Routine, "moment" | "step" | "putOffDays">>): string {
+      const added = { moment: null, step: null, moves: [], putOffDays: 0, ...item, id: crypto.randomUUID(), addedAt: Date.now(), cameAt: 0 };
       wind(added);
       save([...routines, added]);
       return added.id;
@@ -104,9 +118,12 @@ export async function openRoutines(file: string, onDue: (routine: Routine) => vo
     /** Speaks up for every reminder whose time is near. A one-time reminder stays on the list until it is dealt with, so a restart can't lose it. */
     look(now = Date.now()) {
       for (const item of routines) {
-        const at = item.reminder && nextOf(item);
-        if (!at || at - now > (item.reminder?.isExact ? 0 : EARLY_MS) || rung.get(item.id) === at) continue;
-        rung.set(item.id, at);
+        if (!item.reminder || item.moment) continue;
+        const until = now + (item.reminder.isExact ? 0 : EARLY_MS);
+        const at = item.isOnce ? Date.parse(item.when) : missedOf(item, until);
+        if (at === null || at > until || rung.get(item.id) === at) continue;
+        if (item.isOnce) rung.set(item.id, at);
+        else cameAt(item.id, at);
         onRing(item, at);
       }
     },

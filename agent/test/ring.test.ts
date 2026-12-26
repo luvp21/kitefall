@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -9,7 +9,7 @@ import { findNumber, readNumber, spokenQuestion, writtenQuestion } from "../src/
 import { type Routine, openRoutines } from "../src/routines.ts";
 
 const MINUTE = 60_000;
-const mumma: Routine = { id: "00000000-0000-4000-8000-000000000001", language: "Hinglish", title: "Mumma ko call", details: "Diwali ke baare mein", when: "2999-01-01T20:00:00", said: "", from: "laptop", isOnce: true, reminder: { person: "Mumma", isExact: false }, moment: null, step: null, addedAt: 0, putOffDays: 0, moves: [] };
+const mumma: Routine = { id: "00000000-0000-4000-8000-000000000001", language: "Hinglish", title: "Mumma ko call", details: "Diwali ke baare mein", when: "2999-01-01T20:00:00", said: "", from: "laptop", isOnce: true, reminder: { person: "Mumma", isExact: false }, moment: null, step: null, addedAt: 0, cameAt: 0, putOffDays: 0, moves: [] };
 const water: Routine = { ...mumma, id: "00000000-0000-4000-8000-000000000002", title: "Paani peena", reminder: { person: "", isExact: false } };
 
 function setUp() {
@@ -100,6 +100,59 @@ test("a reminder speaks up two minutes early, once, and survives a restart", asy
   } finally {
     await rm(folder, { recursive: true });
   }
+});
+
+test("what repeats is not lost while the laptop is off, and comes once", async (t) => {
+  const folder = await mkdtemp(join(tmpdir(), "kitefall-daily-"));
+  const file = join(folder, "later.json");
+  const [rings, ran]: [number[], string[]] = [[], []];
+  const open = async () => { const routines = await openRoutines(file, ({ title }) => ran.push(title), (_, at) => rings.push(at), () => {}); t.after(routines.stop); routines.start(); return routines; };
+  /** Saving goes on behind the scenes, and takes longer on a busy computer. */
+  async function saved(isIt: (cameAt: number) => boolean) {
+    for (let tries = 0; tries < 400 && !isIt(JSON.parse(await readFile(file, "utf8"))[0].cameAt ?? 0); tries++) await new Promise((done) => setTimeout(done, 5));
+  }
+  t.after(() => rm(folder, { recursive: true }));
+  const on = (day: number, hour: number, minute = 0) => new Date(2026, 11, day, hour, minute).getTime();
+  const daily = { ...water, when: "0 20 * * *", isOnce: false, addedAt: on(26, 9) };
+  await writeFile(file, JSON.stringify([daily]));
+
+  const first = await open();
+  first.look(on(26, 19, 57));
+  assert.deepEqual(rings, []);
+  first.look(on(26, 19, 58)); first.look(on(26, 20));
+  assert.deepEqual(rings, [on(26, 20)], "two minutes early, and once");
+  first.look(on(27, 21));
+  assert.deepEqual(rings.slice(1), [on(27, 20)], "asleep at eight, opened at nine");
+  await saved((at) => at === on(27, 20));
+  const second = await open();
+  second.look(on(27, 22));
+  assert.equal(rings.length, 2, "a restart doesn't ask again");
+  second.look(on(29, 8));
+  assert.equal(rings.length, 2, "yesterday's is over");
+  second.look(on(29, 23));
+  assert.equal(rings.at(-1), on(29, 20));
+  await saved((at) => at === on(29, 20));
+
+  const now = new Date();
+  const [hourAgo, dayAgo] = [new Date(now.getTime() - 60 * MINUTE), now.getTime() - 24 * 60 * MINUTE];
+  const report = { ...daily, reminder: null, title: "Report", when: `${hourAgo.getMinutes()} ${hourAgo.getHours()} * * *`, addedAt: dayAgo };
+  await writeFile(file, JSON.stringify([report, { ...report, id: mumma.id, title: "New one", addedAt: now.getTime() }]));
+  await open();
+  await saved((at) => at > 0);
+  await open();
+  assert.deepEqual(ran, ["Report"], "work that was missed starts once");
+});
+
+test("today's question takes the place of yesterday's about the same thing", () => {
+  const { ringer, log } = setUp();
+  ringer.add(water, MINUTE); ringer.add(mumma, MINUTE);
+  ringer.add(water, 5 * MINUTE);
+  assert.equal(ringer.get()?.at, 5 * MINUTE);
+  ringer.drop(water.id);
+  assert.equal(ringer.get()?.title, "Mumma ko call");
+  ringer.drop(mumma.id);
+  assert.equal(ringer.get(), null, "nothing is asked twice");
+  assert.equal(log.filter((line) => line.startsWith("ask Paani")).length, 2);
 });
 
 test("finds and reads phone numbers", () => {

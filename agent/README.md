@@ -272,7 +272,7 @@ kite falls, Kitefall tells you how long it hung and how little it took, and it's
 ### Do it later, or every day
 
 Say when: "tonight at 11", "tomorrow at 9 am" or "every day at 8 pm". Jobs for later are listed on the Tasks page and start by themselves while
-Kitefall is running. A one-time job that was missed starts the next time you open it.
+Kitefall is running. A job that was missed starts the next time you open it: one-time jobs always, repeating ones once and up to 12 hours late.
 
 ### Reminders that help you do it
 
@@ -286,7 +286,7 @@ At 7:58, two minutes early, Kitefall asks out loud, in a pop-up, on the board an
 
 Without an answer it asks twice more over about 12 minutes, waits another 20, then leaves it on your list. "In 10 minutes" comes exactly on time, not early.
 After asking, the microphone listens for one answer, 15 seconds at most, unless Kitefall is muted. Kitefall has to be running: a one-time reminder that was
-missed comes up the next time you start it, but a missed daily one waits for its next time.
+missed comes up the next time you open the laptop, and a daily one does if it is still the same day.
 
 ### Reminders for the right moment
 

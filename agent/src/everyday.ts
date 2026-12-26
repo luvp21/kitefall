@@ -12,6 +12,7 @@ const GAP_MS = 5000;
 const PATIENCE_MS = 5000;
 const OPENS_WITHIN_MS = 30_000;
 const LOOK_MS = 250;
+const BOARD_WITHIN_MS = 2000;
 const PICTURE_EVERY_MS = 2500;
 const DATA_URL = "data:image/jpeg;base64,";
 
@@ -78,6 +79,11 @@ export function createEveryday({ bridge, launch, holdMs = HOLD_MS, gapMs = GAP_M
       const send = bridge().sender({ panel: EVERYDAY, tabId, site: null }, signal);
       const last = bridge().sender({ panel: EVERYDAY, tabId, site: null });
       return { tabId, surface: { ...surfaceBy(send), isTheirs: true, open: async (url) => { await send("open", url); }, release: async (wasStopped) => { await last(wasStopped ? "close" : "rest"); }, list: listIn(tabId, send, signal) }, picture: pictureBy(last) };
+    },
+    /** Brings the board to the front in the Chrome they use. False if that Chrome isn't there or doesn't answer soon. */
+    async showBoard(): Promise<boolean> {
+      if (!isHere() || !isNewest) return false;
+      return bridge().sender({ panel: EVERYDAY, tabId: 0, site: null }, AbortSignal.timeout(BOARD_WITHIN_MS))("board").then(() => true, () => false);
     },
     /** Opens pages for the user to look at. `tabId` is the tab of the job that found them, if it had one. */
     async openPages(urls: readonly string[], tabId: number | null) { await bridge().sender({ panel: EVERYDAY, tabId: tabId ?? 0, site: null })("pages", urls); },

@@ -9,7 +9,8 @@ const WAITED_MS = 2 * 60_000;
 const day = new Intl.DateTimeFormat("en-IN", { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" });
 const dateOf = (time: number) => new Date(time).toLocaleDateString("en-CA");
 
-export const hasWaited = ({ about, sentAt }: Pick<Incoming, "about" | "sentAt">, now = Date.now()) => !about && now - sentAt > WAITED_MS;
+/** `awakeSince` is when the laptop was opened. Without it, only what is old enough counts. */
+export const hasWaited = ({ about, sentAt }: Pick<Incoming, "about" | "sentAt">, now = Date.now(), awakeSince = 0) => !about && (now - sentAt > WAITED_MS || sentAt < awakeSince);
 
 /**
  * "At 8" means 8 o'clock after it was sent. A reminder whose time has passed keeps that time, so it rings at once and asks.

@@ -19,6 +19,8 @@ export type Central = {
   forget: () => void;
   /** Ends when a question that is held for a long time should be asked again, as nothing may come back on the old connection. */
   renewed: () => AbortSignal;
+  /** When this laptop was last opened, or Kitefall started. */
+  awakeSince: () => number;
   start: () => void; stop: () => void;
 };
 
@@ -38,7 +40,16 @@ export function openCentral(address: string, file: string, { now = Date.now, loo
   let timer: NodeJS.Timeout | undefined;
   let isDown = false;
   let isForgotten = false;
+  let lookedAt = now();
+  let wokeAt = lookedAt;
 
+  /** A message can come in before the next look, so whoever needs to know looks for themselves. True if the laptop was asleep. */
+  function look(): boolean {
+    const hasSlept = timer !== undefined && now() - lookedAt > SLEPT_MS;
+    lookedAt = now();
+    if (hasSlept) { wokeAt = lookedAt; useNewConnections(); renew(); }
+    return hasSlept;
+  }
   async function reach(path: string, headers: Record<string, string> = {}): Promise<unknown> {
     const response = await fetch(url + path, { method: "POST", headers, signal: AbortSignal.timeout(ASK_TIMEOUT_MS) }).catch(() => { throw new Error("There is no connection to the Kitefall server"); });
     if (response.status === 401) forget();
@@ -71,15 +82,13 @@ export function openCentral(address: string, file: string, { now = Date.now, loo
     url, headers, forget,
     link: async () => link.parse(await reach("/v1/link", await headers())),
     renewed: () => held.signal,
+    awakeSince: () => { look(); return wokeAt; },
     start() {
       if (timer) return;
-      let lookedAt = now();
+      lookedAt = now();
       let saidAt = now();
       timer = setInterval(() => {
-        const hasSlept = now() - lookedAt > SLEPT_MS;
-        lookedAt = now();
-        if (hasSlept) { useNewConnections(); renew(); }
-        if (!hasSlept && now() - saidAt < helloEveryMs) return;
+        if (!look() && now() - saidAt < helloEveryMs) return;
         saidAt = now();
         void hello();
       }, looksEveryMs);

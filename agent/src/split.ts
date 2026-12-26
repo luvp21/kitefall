@@ -55,7 +55,7 @@ Split it into separate jobs. Steps of one job stay together as one, and all work
 Work only the user can do in person, such as a call, a visit or a payment, is a job too: the agent prepares it for them. Getting ready for it is that same one job, never two: "I keep putting off calling the bank, write down what to say" is one job with the title "Call the bank", kind person and doer agent, as the agent writes the words. If they only name the call or the visit, its doer is user. Add nothing they didn't say, but write the name of a famous person, company or product correctly if it was misheard or misspelt. A question that can be answered or looked up is a job too: "What is 18% GST on 2,450?" If there is no job in it, save an empty list.
 Three jobs where the last one uses the results of both others, such as "compare laptops, add up my expenses, then write one page saying which laptop I can afford", stay three jobs, and the last one lists the other two in needs.
 Save every job in the message, also what the user keeps for themselves, and say in doer who does it. "main lab report likhunga, tum notes banao aur ticket dhundo" is three jobs: the lab report (user), the notes (agent) and the ticket (agent). "you" and "tum" always mean the agent.
-A line that starts with "Attached, in the work folder:" names files from the user. Copy the whole name of a file, with Attached/, into the details of every job that needs it, and of no other. Reading a file is never a job of its own, only what should be done with it is: "see what this bill says and pay it" is one job.
+A line that starts with "Attached, in the work folder:" names files from the user. Copy the whole name of a file, with Attached/, into the details of every job that needs it, and of no other. Reading a file is never a job of its own, only what should be done with it is: "see what this bill says and pay it" is one job. If the text of a file is given, name the job after what the file really is, such as "Pay the electricity bill", and never "the photo" or a guess: "bharna" is to pay a bill, but to fill in a form. Its last date is the due date of the job, and its amount belongs in details.
 Work with a deadline is a job that starts now: "kal tak chahiye" has repeat now. "roz raat 9 baje" is daily at 21:00. "kal subah 9 baje karna" is once, on that date at 09:00.
 "aaj raat 11 baje deals dhundh ke rakhna" is once, today at 23:00: a job with a time is never now. But "5 baje ki train dhundo" is now, with no time, as 5 o'clock belongs to the train and not to the job.
 "8 baje Mumma ko call karna hai" is a reminder, once, today at 20:00 if that is still ahead, with person Mumma. "10 minute baad yaad dilana" is a reminder, once, with in_minutes 10. The title of a reminder names only what the user has to do, in the language of the message, such as "Finish the assignment" or "Gas band karna", without "remind", "ask", "yaad dilana" or the time. In details, keep what it is about, but not the time or moment it waits for.
@@ -75,17 +75,17 @@ export const withoutRepeats = <T extends Pick<Job, "title" | "details">>(jobs: r
   jobs.filter((job, index) => !jobs.slice(0, index).some((earlier) => essence(earlier.title) === essence(job.title) || essence(earlier.details) === essence(job.details)));
 
 /** The quick model kept splitting one job into steps that then ran side by side, so the careful one does this. It takes about two seconds longer. */
-async function readTasks(said: string, earlier: readonly Earlier[], sentAt: number): Promise<z.infer<typeof saved>> {
+async function readTasks(said: string, earlier: readonly Earlier[], sentAt: number, attached: string): Promise<z.infer<typeof saved>> {
   // Streaming is what turns its thinking down.
-  const { move } = await nextMove(WORK_MODEL, [{ role: "system", content: prompt(earlier, sentAt) }, { role: "user", content: said }], [toolFor(earlier.length > 0)], undefined, "save_tasks", () => { /* Nothing to show yet. */ });
+  const { move } = await nextMove(WORK_MODEL, [{ role: "system", content: prompt(earlier, sentAt) }, { role: "user", content: said + attached }], [toolFor(earlier.length > 0)], undefined, "save_tasks", () => { /* Nothing to show yet. */ });
   return saved.parse(move?.args);
 }
 
-/** Turns one voice note or message into separate tasks. `about` is the place of an earlier job in the list that was given, or null. */
-export async function splitTasks(said: string, earlier: readonly Earlier[] = [], sentAt = Date.now()) {
-  const first = await readTasks(said, earlier, sentAt);
+/** Turns one voice note or message into separate tasks. `attached` is what its files say. `about` is the place of an earlier job in the list that was given, or null. */
+export async function splitTasks(said: string, earlier: readonly Earlier[] = [], sentAt = Date.now(), attached = "") {
+  const first = await readTasks(said, earlier, sentAt, attached);
   // Now and then the model finds nothing in a full sentence of work, so that one gets a second look.
-  const { language, tasks } = first.tasks.length === 0 && said.trim().split(/\s+/).length >= WORDS_OF_A_JOB ? await readTasks(`Find the work in this message, and save each job:\n${said}`, earlier, sentAt) : first;
+  const { language, tasks } = first.tasks.length === 0 && said.trim().split(/\s+/).length >= WORDS_OF_A_JOB ? await readTasks(`Find the work in this message, and save each job:\n${said}`, earlier, sentAt, attached) : first;
   const numbered = tasks.map((job, index) => ({ ...job, key: index + 1 }));
   const jobs = withoutRepeats(numbered).slice(0, MAX_TASKS).map(({ put_off_days: putOffDays, is_reminder: isReminder, in_minutes: inMinutes, each_time: isEachTime, is_change: isChange, needs_end: needsEnd, about, person, needs, ...job }) => ({
     ...job, putOffDays, inMinutes, isEachTime, reminder: isReminder ? { person, isExact: inMinutes > 0 } : null,

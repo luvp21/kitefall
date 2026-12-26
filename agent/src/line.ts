@@ -20,6 +20,7 @@ export type Line = {
   name: string; /** How long to rest between two looks for new messages. */ pauseMs: number;
   /** Set if a look for new messages can take long. Pages in the chat are then kept up to date on their own, this often. */ followsEveryMs?: number;
   /** The largest file it can send, if that is less than usual. */ maxDocumentBytes?: number;
+  /** When the laptop was last opened. What was sent before that waited for it, however short that was. */ awakeSince?: () => number;
   poll: () => Promise<Incoming[]>; send: (text: string, extras?: Extras) => Promise<void>;
   /** Only where messages can be changed. */ board?: Board;
   /** Only where files can be sent as they are. */ sendDocument?: (name: string, data: Buffer) => Promise<void>;

@@ -109,6 +109,33 @@ test("voice notes, photos and documents are fetched, and an album is one message
   assert.deepEqual(await sheet.files(), [{ name: "Marks.xlsx", data: Buffer.from("bytes") }]);
 });
 
+test("a note and what was forwarded with it are one message, and everything else stays apart", async () => {
+  const date = Math.floor(Date.now() / 1000) - 3600;
+  const [papa, bill] = [{ forward_origin: { type: "user" } }, { photo: [{ file_id: "bill", file_size: 5 }] }];
+  const heard = async (...items: Record<string, unknown>[]) => {
+    const file = await paired("together.json");
+    pretendTelegram([items.map((item) => wrote({ date, ...item }))]);
+    const news = await (await openTelegram(TOKEN, file)).poll();
+    return Promise.all(news.map(async ({ text, files }) => [text, (await files()).length]));
+  };
+  assert.deepEqual(await heard({ text: "pay this" }, { ...bill, ...papa }), [["pay this", 1]]);
+  assert.deepEqual(await heard({ text: "do this" }, { text: "Call the gas man", ...papa }), [["do this\nCall the gas man", 0]]);
+  assert.deepEqual(await heard({ text: "Pay it by Monday", ...papa }, { ...bill, ...papa }), [["Pay it by Monday", 1]]);
+  assert.deepEqual(await heard({ text: "Buy milk", ...papa }, { text: "Call the gas man", ...papa }), [["Buy milk", 0], ["Call the gas man", 0]]);
+  assert.deepEqual(await heard({ text: "pay this" }, { ...bill, date: date + 60 }), [["pay this", 0], ["", 1]], "a minute later is another message");
+  assert.deepEqual(await heard({ text: "/status" }, bill), [["status", 0], ["", 1]]);
+});
+
+test("a picture that arrives a moment after its note is waited for", async () => {
+  const now = Math.floor(Date.now() / 1000);
+  const file = await paired("moment.json");
+  const note = wrote({ text: "pay this", date: now });
+  const calls = pretendTelegram([[note], [note, wrote({ photo: [{ file_id: "bill", file_size: 5 }], date: now })]]);
+  const news = await (await openTelegram(TOKEN, file, { gatherMs: 1 })).poll();
+  assert.deepEqual([news.length, news[0].text, (await news[0].files()).length], [1, "pay this", 1]);
+  assert.equal(calls.filter(({ method }) => method === "getUpdates")[1].body.offset, note.update_id, "a higher number would say that the note was dealt with");
+});
+
 test("a pressed button comes in with the question it belongs to", async () => {
   const file = await paired("press.json");
   const calls = pretendTelegram([[pressed("abc:yes"), pressed("abc:yes", 666)]]);

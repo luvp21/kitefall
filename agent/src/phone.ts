@@ -278,6 +278,8 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
     if (app && waitsSince && isForPage && !incoming.command) { await app.take(text, files); return; }
     if (STATUS.has(plain(text))) { await sendStatus(); return; }
     if (CANCEL.has(plain(text))) { await stopAll(); return; }
+    // "1 done" means the first on the list they were sent, whatever else is open.
+    if (/^\d/.test(text) && await takeTick(text)) return;
     // With a job's question and a reminder both open, the one that came last is the one being answered.
     if (rang && rang.at > (asked?.at ?? 0) && incoming.sentAt >= Math.floor(rang.at / SECOND) * SECOND) {
       const reply = await answerRing(text);
@@ -338,10 +340,19 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
     return { text, files, isSpoken: voice !== null };
   }
 
+  const isWork = ({ text, command }: Incoming) => !command && !STATUS.has(plain(text)) && !readAnswer(text);
+  /** After a short sleep, a reply still belongs to the question that is open. So only work that answers nothing has waited then. */
+  function isLate(incoming: Incoming): boolean {
+    if (hasWaited(incoming)) return true;
+    const isAsking = Boolean((asked && isOpen(asked)) || rang || app?.waitsSince());
+    const isReply = isAsking || CANCEL.has(plain(incoming.text)) || TICKED.test(plain(incoming.text));
+    return !isReply && isWork(incoming) && hasWaited(incoming, Date.now(), line.awakeSince?.());
+  }
+
   /** Everything that was sent while the laptop was off. An old yes, "status" or menu means nothing any more. */
   async function handleWaited(all: readonly Incoming[]) {
     const open = asked;
-    const work = all.filter(({ text, command }) => !command && !STATUS.has(plain(text)) && !readAnswer(text));
+    const work = all.filter(isWork);
     if (work.length > 0) {
       for (const { text } of work) if (text) noteLanguage(text);
       await say(work.length === 1
@@ -395,7 +406,7 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
     while (!isStopped) {
       try {
         const news = await line.poll();
-        const late = news.filter((incoming) => hasWaited(incoming));
+        const late = news.filter(isLate);
         if (late.length > 0) await handleWaited(late);
         for (const incoming of news.filter((item) => !late.includes(item))) {
           await handle(incoming).catch(tellFailed);

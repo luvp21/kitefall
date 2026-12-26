@@ -37,6 +37,17 @@ test("a job gets a tab of its own in the user's Chrome, and orders only reach th
   stop();
 });
 
+test("the board comes to the front in the user's Chrome, if that Chrome is there", async () => {
+  const { everyday, seen, start, stop } = connect(() => null);
+  assert.equal(await everyday.showBoard(), false, "nobody asks for orders");
+  start();
+  assert.equal(await everyday.showBoard(), true);
+  assert.deepEqual(seen.map(({ name }) => name), ["board"]);
+  everyday.met(false);
+  assert.equal(await everyday.showBoard(), false, "an older extension doesn't know this order");
+  stop();
+});
+
 test("Chrome that is closed is started, and one that never answers is given up on", async () => {
   let started = 0;
   const everyday = createEveryday({ bridge: () => createBridge(() => false), launch: async () => { started += 1; if (started === 2) void everyday.poll(); }, holdMs: 20, gapMs: 50, patienceMs: 0, opensWithinMs: 0 });

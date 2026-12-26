@@ -55,6 +55,13 @@ export function createRinger({ ask, quiet, numberOf, write, begin, handOver, lea
     if (next) open(next);
   }
   const queue = (next: Ring) => { if (ring) line = [...line, next]; else open(next); };
+  /** Yesterday's question about the same thing may still be open, as the laptop was closed since then. */
+  function queueNew(next: Ring) {
+    line = line.filter(({ id }) => id !== next.id);
+    resting = resting.filter(({ ring: { id } }) => id !== next.id);
+    if (ring?.id === next.id) open(next);
+    else queue(next);
+  }
   function rest(minutes: number, mood: Mood) {
     if (!ring) return;
     resting = [...resting, { ring: { ...ring, mood, round: 0, isListening: false }, until: now() + minutes * MINUTE }];
@@ -83,7 +90,7 @@ export function createRinger({ ask, quiet, numberOf, write, begin, handOver, lea
     get: () => ring,
     add({ id, title, details, reminder, language, moment, step, moves, putOffDays, addedAt }: Routine, at: number) {
       const waited = addedAt > 0 ? Math.max(0, Math.floor((now() - addedAt) / DAY_MS)) : 0;
-      queue({ id, language, title, details, person: reminder?.person ?? "", at, mood: "asking", isListening: false, number: null, message: "", round: 0, moment, step, moves, putOffDays: putOffDays > 0 || moment ? putOffDays + waited : 0 });
+      queueNew({ id, language, title, details, person: reminder?.person ?? "", at, mood: "asking", isListening: false, number: null, message: "", round: 0, moment, step, moves, putOffDays: putOffDays > 0 || moment ? putOffDays + waited : 0 });
     },
     /** What the user picked, by button, voice, pop-up or phone. Returns false if nothing is being asked. */
     async answer({ kind, minutes = SNOOZE_MINUTES }: Heard): Promise<boolean> {

@@ -37,9 +37,26 @@ type Media = z.infer<typeof media>;
 const message = z.object({
   date: z.number(), from: person, chat, text: z.string().optional(), caption: z.string().optional(), media_group_id: z.string().optional(),
   voice: media.optional(), audio: media.optional(), document: media.optional(), photo: z.array(media).optional(),
+  forward_origin: z.unknown().optional(),
 });
 type Message = z.infer<typeof message>;
 type Received = { id: number; item: Message };
+/** What is sent in one go has almost the same time. Its parts may still arrive one after the other. */
+const IN_ONE_GO_S = 2;
+const GATHER_MS = 450;
+const hasFile = ({ photo, document }: Message) => Boolean(photo ?? document);
+/** Voice notes and commands always stand alone. */
+const standsAlone = ({ voice, audio, text }: Message) => Boolean(voice ?? audio) || Boolean(text?.startsWith("/"));
+/** A picture that is forwarded with a note arrives as two messages, and makes no sense without it. */
+function goesWith(before: readonly Message[], item: Message): boolean {
+  const last = before.at(-1);
+  if (!last) return false;
+  if (item.media_group_id !== undefined && last.media_group_id === item.media_group_id) return true;
+  if (item.date - last.date > IN_ONE_GO_S || standsAlone(last) || standsAlone(item)) return false;
+  const isOwnNote = before.length === 1 && last.text !== undefined && !last.forward_origin;
+  if (isOwnNote) return Boolean(item.forward_origin) || hasFile(item);
+  return Boolean(last.forward_origin && item.forward_origin) && [last, item].some((one) => hasFile(one) && !one.caption);
+}
 const button = z.object({ text: z.string(), callback_data: z.string().optional() });
 const press = z.object({
   id: z.string(), from: person, data: z.string(),
@@ -85,7 +102,7 @@ async function saveOwner(file: string, saved: Owned) {
  * `through` is the token of the user's own bot, or the Kitefall server, which speaks the same language and keeps messages while
  * the laptop is off. The owner is whoever first sends the code that is shown on this laptop. Everybody else is ignored.
  */
-export async function openTelegram(through: string | Central, ownerFile: string, { code = randomBytes(8).toString("hex"), now = Date.now } = {}): Promise<Line> {
+export async function openTelegram(through: string | Central, ownerFile: string, { code = randomBytes(8).toString("hex"), now = Date.now, gatherMs = GATHER_MS } = {}): Promise<Line> {
   const server = typeof through === "string" ? null : through;
   const token = typeof through === "string" ? through : "";
   if (!server && !/^\d+:[\w-]{30,}$/.test(token)) throw new Error("TELEGRAM_BOT_TOKEN in .env is not a bot token. Copy the whole line that @BotFather gave you.");
@@ -94,6 +111,7 @@ export async function openTelegram(through: string | Central, ownerFile: string,
   const bot = server ? server.url : token.split(":")[0];
   const saved = await readOwner(ownerFile, bot);
   let owner = saved?.owner ?? null;
+  const startedAt = now();
   let isGreeted = false;
   let next = saved?.next ?? 0;
   /** Messages that were not dealt with yet. */
@@ -212,15 +230,32 @@ export async function openTelegram(through: string | Central, ownerFile: string,
   }
 
   /** The server holds the question until there is news. After a sleep it is asked again, as the old connection is dead. */
-  async function askServer(central: Central): Promise<unknown> {
+  async function askServer(central: Central, timeout: number, from: number): Promise<unknown> {
     const renewed = central.renewed();
-    try { return await call("getUpdates", { offset: next, done: done(), timeout: SERVER_LISTENS_S, isConnected: owner !== null }, false, renewed); }
+    try { return await call("getUpdates", { offset: from, done: Math.min(done(), from), timeout, isConnected: owner !== null }, false, renewed); }
     catch (cause) { if (renewed.aborted) return []; throw cause; }
+  }
+  /** Asking from a number on says that everything before it was dealt with. */
+  async function receive(isWaiting: boolean, from = next) {
+    const news = updates.parse(server
+      ? await askServer(server, isWaiting ? SERVER_LISTENS_S : 0, from)
+      : await call("getUpdates", { offset: from, timeout: isWaiting ? LISTENS_S : 0, allowed_updates: ["message", "callback_query"] }));
+    const fresh = news.filter(({ update_id: id }) => id >= next);
+    next = Math.max(next, ...fresh.map(({ update_id: id }) => id + 1));
+    return fresh;
+  }
+  /** Something was sent just now, so the picture that belongs to it may be a moment behind. */
+  function mayGoOn(update: unknown): boolean {
+    const { data: item } = message.safeParse(update);
+    return owner !== null && item?.from.id === owner && !standsAlone(item) && now() - item.date * SECOND < (IN_ONE_GO_S + 1) * SECOND;
   }
   async function poll(): Promise<Incoming[]> {
     if (!isGreeted) await greet();
-    const news = updates.parse(server ? await askServer(server) : await call("getUpdates", { offset: next, timeout: LISTENS_S, allowed_updates: ["message", "callback_query"] }));
-    next = Math.max(next, ...news.map(({ update_id: id }) => id + 1));
+    const first = await receive(true);
+    const isMore = mayGoOn(first.at(-1)?.message);
+    if (isMore) await new Promise((done) => setTimeout(done, gatherMs));
+    // What came first is not dealt with yet, so it is asked for again, and is not lost if this fails.
+    const news = isMore ? [...first, ...await receive(false, first[0].update_id).catch(() => [])] : first;
     let albums: readonly (readonly Received[])[] = [];
     let presses: readonly Incoming[] = [];
     for (const update of news) {
@@ -232,10 +267,10 @@ export async function openTelegram(through: string | Central, ownerFile: string,
       if (item.from.id !== owner) continue;
       if (/^\/start\b/.test(item.text ?? "")) continue;
       const last = albums.at(-1);
-      const isSameAlbum = item.media_group_id !== undefined && last?.[0].item.media_group_id === item.media_group_id;
+      const isPart = goesWith(last?.map((one) => one.item) ?? [], item);
       const received = { id: update.update_id, item };
       open = new Set([...open, update.update_id]);
-      albums = isSameAlbum && last ? [...albums.slice(0, -1), [...last, received]] : [...albums, [received]];
+      albums = isPart && last ? [...albums.slice(0, -1), [...last, received]] : [...albums, [received]];
     }
     if (albums.length > 0) tryCall("sendChatAction", { chat_id: owner, action: "typing" });
     return [...presses, ...albums.map(toIncoming)];
@@ -284,7 +319,7 @@ export async function openTelegram(through: string | Central, ownerFile: string,
   const send = (text: string, extras: Extras = {}) => inTurn(() => deliver(text, extras));
 
   return {
-    name: "Telegram", pauseMs: PAUSE_MS, poll, send, board, ...(server ? { followsEveryMs: SERVER_FOLLOWS_MS, maxDocumentBytes: SERVER_MAX_SENT_BYTES } : {}),
+    name: "Telegram", pauseMs: PAUSE_MS, poll, send, board, awakeSince: server ? server.awakeSince : () => startedAt, ...(server ? { followsEveryMs: SERVER_FOLLOWS_MS, maxDocumentBytes: SERVER_MAX_SENT_BYTES } : {}),
     sendDocument: (name, data) => inTurn(async () => { if (owner !== null) await upload("sendDocument", "document", data, name, {}); }),
     stop: () => server?.stop(),
   };

@@ -15,6 +15,7 @@ import { openTelegram } from "./telegram.ts";
 import { openWhatsApp } from "./whatsapp.ts";
 import { createEveryday } from "./everyday.ts";
 import { createBridge } from "./handed-tab.ts";
+import { type Look, carryLooks, firstLook, tellLooks } from "./first-look.ts";
 import { keepGoing } from "./focus.ts";
 import { openHistory } from "./history.ts";
 import { planLastDates } from "./last-dates.ts";
@@ -39,7 +40,7 @@ import { type Heard, KINDS, findNumber, numberLabel, readNumber, spokenQuestion,
 import { openRoutines } from "./routines.ts";
 import { openSettings } from "./settings.ts";
 import { CHROME, OPEN_FOLDER, SYSTEM, isMac } from "./system.ts";
-import { type Kite, cutLine, kitesOf, reachedGoal, watchCuts } from "./sky.ts";
+import { type Kite, cutLine, kitesOf, reachedGoal, watchCuts, writtenCut } from "./sky.ts";
 import { createTellings, hasMovedOn, watchSettled } from "./settle.ts";
 import { keepOwn, shareOut } from "./share-out.ts";
 import { loadSkills } from "./skills.ts";
@@ -185,9 +186,16 @@ const clockWords = new Intl.DateTimeFormat("en-IN", { weekday: "short", hour: "n
 async function give(text: string, isSpoken: boolean, from: Source, files: readonly string[] = [], sentAt = Date.now()): Promise<Given> {
   const stuck = !hasWaited({ sentAt }) && (from === "laptop" || phone?.hasPages) && files.length === 0 ? readStuck(text) : null;
   if (stuck) { startLift(null, stuck.goal, languageOf(text), from); return { now: [], later: [], isLift: true }; }
+  const looks = await firstLook(folder, files);
   const wordless = onlyFiles(text, files);
-  if (wordless) { tasks.add([wordless], { said: text, from, isSpoken, language: languageNow() }); return { now: [wordless.title], later: [] }; }
-  const { now, later, rang, unseen, passedOn, noted, heard, language } = await sortOut(text, from, files, sentAt);
+  if (wordless) {
+    // It is one job whatever is in there. Only its name comes from the file.
+    const [named] = looks.length === 0 ? [] : await splitTasks(text, [], sentAt, tellLooks(looks)).then(({ jobs }) => jobs, () => []);
+    const title = named?.title ?? wordless.title;
+    tasks.add([{ title, details: carryLooks(wordless.details, looks), due: named?.due }], { said: text, from, isSpoken, language: languageNow() });
+    return { now: [title], later: [] };
+  }
+  const { now, later, rang, unseen, passedOn, noted, heard, language } = await sortOut(text, from, files, sentAt, looks);
   if (now.length > 0) {
     const ids = tasks.add(now, { said: text, from, isSpoken, language });
     // Only "make it shorter" corrects something. A wish in new work is just part of that work.
@@ -207,10 +215,10 @@ function tellTask(id: string, text: string): boolean {
 const recentJobs = () => tasks.list().filter((task) => !isOver(task) || (task.status === "done" && task.startedAt !== null && Date.now() - (task.endedAt ?? 0) < REMEMBERED_MS)).slice(-MAX_RECENT);
 
 /** Finds the jobs in a message, and keeps the ones for another time. What changes a job that is going on is passed on to it. */
-async function sortOut(text: string, from: Source, files: readonly string[] = [], sentAt = Date.now()) {
+async function sortOut(text: string, from: Source, files: readonly string[] = [], sentAt = Date.now(), looks: readonly Look[] = []) {
   const recent = recentJobs();
   const [{ language, jobs }, heard] = await Promise.all([
-    splitTasks(text, recent.map((task): Earlier => ({ title: task.title, isGoingOn: !isOver(task), summary: task.result?.summary ?? "", waitsFor: task.question?.text ?? null })), sentAt), learning.hear(text, recent.map(({ title }) => title)),
+    splitTasks(text, recent.map((task): Earlier => ({ title: task.title, isGoingOn: !isOver(task), summary: task.result?.summary ?? "", waitsFor: task.question?.text ?? null })), sentAt, tellLooks(looks)), learning.hear(text, recent.map(({ title }) => title)),
   ]);
   const noted = await learning.keepStanding(heard);
   // "From now on keep it to one page" still changes what is going on, but it is no new job.
@@ -219,7 +227,7 @@ async function sortOut(text: string, from: Source, files: readonly string[] = []
   learning.offer(heard, told[0]?.id);
   const passedOn = told.map(({ title }) => title);
   const fresh = found.filter(({ about, isChange }) => about === null || !isChange || isOver(tasks.list().find(({ id }) => id === recent[about].id) ?? recent[about]));
-  const { own, handed } = keepOwn(text, fresh.map(({ about, ...job }) => ({ ...job, details: noteWait(job, sentAt), after: about === null ? [] : [recent[about].id] })));
+  const { own, handed } = keepOwn(text, fresh.map(({ about, ...job }) => ({ ...job, details: carryLooks(noteWait(job, sentAt), looks), after: about === null ? [] : [recent[about].id] })));
   const waits = (job: (typeof handed)[number]) => Boolean(timeFor(job, sentAt) ?? readMoment(job.opens, job.site));
   const now = handed.filter((job) => !waits(job));
   const timed = handed.filter(waits).map((job) => { const time = timeFor(job, sentAt); return { ...job, time, moment: time ? null : readMoment(job.opens, job.site) }; });
@@ -250,9 +258,14 @@ const lastPicture = async (id: string) => shots.get(id) ?? history.picture(id);
 const freshPicture = async (id: string) => { if (windows.has(id)) await takeShot(id, await idleMs() > AWAY_MS); return lastPicture(id); };
 /** What waited for the laptop hangs on the board until it is done. */
 const arrival = createArrival((state) => control.showArrival(state), (state) => sumUp(hungOf(state, tasks.list())) === null);
-/** The board opens by itself for it, as a tab, unless it is open already. */
+/** In the Chrome they use it comes to the front, also if it is open behind other tabs. Without the extension it opens as a new tab, unless it is open already. */
+async function showBoard() {
+  if (env.KITEFALL_HEADLESS || await everyday.showBoard() || control.isBoardOpen()) return;
+  openOutside(`http://127.0.0.1:${port}/`);
+}
+/** The board opens by itself for what waited. */
 function showArrived(messages: Parameters<typeof arrival.open>[0]) {
-  if (!control.isBoardOpen() && !env.KITEFALL_HEADLESS) openOutside(`http://127.0.0.1:${port}/`);
+  void showBoard();
   return arrival.open(messages);
 }
 const phone = phoneLine && createPhone({
@@ -364,7 +377,9 @@ const CHOICES = {
 };
 let asking = new AbortController();
 const ringer = createRinger({
-  numberOf: (person) => findNumber(person, details.list()), write: writeMessage, settle: routines.settle,
+  numberOf: (person) => findNumber(person, details.list()), write: writeMessage,
+  // What has a last date speaks up once more on that day.
+  settle(id) { routines.settle(id); keepLastDates(tasks.list()); },
   ask(ring) {
     asking.abort();
     asking = new AbortController();
@@ -404,12 +419,13 @@ async function askAloud(ring: Ring, signal: AbortSignal) {
 /** The number to dial and the text to send are on the board, so it opens if the user isn't looking at it. */
 async function answerRing(heard: Heard, needsBoard: boolean): Promise<boolean> {
   const { person, moment } = ringer.get() ?? {};
-  if (needsBoard && (person ? heard.kind === "call" || heard.kind === "message" : moment && heard.kind === "going")) openOutside(`http://127.0.0.1:${port}/`);
+  if (needsBoard && (person ? heard.kind === "call" || heard.kind === "message" : moment && heard.kind === "going")) void showBoard();
   return ringer.answer(heard);
 }
 async function answerFromPhone(text: string): Promise<string | null> {
   const ring = ringer.get();
   const heard = ring && await understand(ring, text);
+  const isHabit = routines.list().some(({ id, isOnce }) => id === ring?.id && !isOnce);
   if (!ring || !heard || ringer.get()?.id !== ring.id || !await ringer.answer(heard)) return null;
   const { person, number, message } = ringer.get() ?? ring;
   const words = (english: string, hinglish: string) => inWords(ring.language, english, hinglish);
@@ -417,7 +433,8 @@ async function answerFromPhone(text: string): Promise<string | null> {
   if (heard.kind === "call") return number ? `📞 ${person}: ${number}\n${words("Tap the number to call.", "Number pe tap karke call karo.")}` : words(`I don’t have a number for ${person} yet. Add it once on the laptop.`, `${person} ka number nahi pata. Laptop pe ek baar daal do.`);
   if (heard.kind === "message") return `${words("Send this", "Ye bhej do")}:\n\n${message}${number ? `\n\nhttps://wa.me/${number.slice(1)}?text=${encodeURIComponent(message)}` : ""}`;
   if (heard.kind === "later") return words(`Okay, I’ll remind you in ${heard.minutes ?? SNOOZE_MINUTES} minutes.`, `Theek hai, ${heard.minutes ?? SNOOZE_MINUTES} minute baad yaad dilaunga.`);
-  return heard.kind === "do_it" ? words("Okay, I’ll do it.", "Theek hai, main karta hoon.") : heard.kind === "going" ? words("Great. I’ll check in a bit.", "Badhiya. Thodi der mein poochunga.") : "👍";
+  return heard.kind === "do_it" ? words("Okay, I’ll do it.", "Theek hai, main karta hoon.") : heard.kind === "going" ? words("Great. I’ll check in a bit.", "Badhiya. Thodi der mein poochunga.")
+    : heard.kind === "done" && !isHabit ? writtenCut({ title: ring.title, hungDays: ring.putOffDays }, ring.language === "Hinglish") : "👍";
 }
 const ringLooks = setInterval(() => { routines.look(); ringer.look(); }, LIFT_LOOKS_EVERY_MS);
 const momentLooks = setInterval(() => void moments.look(), MOMENT_LOOKS_EVERY_MS);

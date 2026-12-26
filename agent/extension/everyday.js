@@ -77,6 +77,14 @@ async function openPages(first, urls) {
   opened.set(first, urls);
   await chrome.windows.update(windowId, { focused: true });
 }
+/** The board itself comes to the front, wherever the user left it. It opens if there is none. */
+async function showBoard() {
+  const home = `${KITEFALL}/`;
+  const tabs = await chrome.tabs.query({ windowType: "normal" });
+  const board = tabs.find(({ url }) => url === home) ?? tabs.find(isBoard) ?? await addTab(await findWindow(), home, true);
+  await chrome.tabs.update(board.id, { active: true, ...(board.url === home || board.pendingUrl === home ? {} : { url: home }) });
+  await chrome.windows.update(board.windowId, { focused: true });
+}
 async function closeTab(first, tabId) {
   await changeOurs(({ [first]: _, ...rest }) => rest);
   await chrome.tabs.remove(tabId);
@@ -104,6 +112,7 @@ async function takePicture(tabId, mayComeForward) {
 async function carryOut({ tabId: first, site, name, args }) {
   if (name === "new") return inTurn(() => openTab(...args));
   if (name === "pages") return inTurn(() => openPages(first, ...args));
+  if (name === "board") return inTurn(showBoard);
   const { [first]: tabId } = await readOurs();
   if (tabId === undefined) throw new Error("That tab was closed");
   if (name === "close") return closeTab(first, tabId);

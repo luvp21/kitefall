@@ -8,11 +8,16 @@ With a [Kitefall server](../server/README.md), the bot answers right away, even 
 
 When Kitefall starts, or the laptop wakes up, it gets everything that is waiting and answers with one message that follows all the jobs. When all of them are over, one line says how it went.
 
-The board opens by itself then, unless it is open already. Your messages hang from a line as you wrote them, fold into kites once their
+The board opens by itself then. If it is open behind other tabs, it comes to the front, as long as "Use my signed-in Chrome" is on.
+It doesn't matter how long the laptop was closed: what you sent before you opened it has waited. Your messages hang from a line as you wrote them, fold into kites once their
 jobs are known, and fall when they are done. What is left at the end is yours, with a button that starts it.
 
+- **A picture or a PDF is read first**, so its job is called "Pay the electricity bill" and not "the photo". A note and the picture you
+  forwarded with it are one message. For a made-up bill, amount, last date and reminder were ready 12 to 18 seconds after the start.
 - **Times count from when you wrote it.** "Tomorrow" means the day after you sent it, not the day after you opened the laptop.
 - **A reminder whose time has passed** rings at once, says what time it was for, and asks what to do.
+- **Something that repeats** isn't lost. A daily reminder that was missed rings when you open the laptop, if it is still the same day.
+  A daily job that was missed starts once, up to 12 hours late.
 - **A last date that has passed** means it asks if you still want it before it does anything.
 - **An old "yes" or "status"** is ignored. A yes only ever answers the question that is open.
 - A message that was dealt with is written down, so a restart doesn't do it twice.

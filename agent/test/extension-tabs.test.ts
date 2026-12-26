@@ -83,6 +83,20 @@ test("it stays behind what the user is doing, and behind the board", async () =>
   assert.equal(find(next).active, true, "a list of pages is not the board");
 });
 
+test("the board comes to the front wherever it is, and opens only if there is none", async () => {
+  add(2, `${BOARD}list?id=1`, true); add(2, `${BOARD}tasks`, false); add(2, "https://video.example/", true);
+  await order("board");
+  assert.equal(inFront(2), BOARD, "it was left on another page of the board");
+  add(2, "https://video.example/2", true);
+  await order("board");
+  assert.equal(inFront(2), BOARD);
+  assert.equal(tabs.filter(({ url }) => url === BOARD).length, 1);
+  tabs = []; add(1, "https://mail.example/", true);
+  await order("board");
+  assert.equal(inFront(), BOARD);
+  assert.equal(windowsNow(), 1);
+});
+
 test("a new window is only opened when there is none", async () => {
   tabs = []; lastWindow = null;
   await order("new", 0, false);
