@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { createRota } from "./rota.ts";
 import { type Streamed, gather, readDraft } from "./stream.ts";
 
 const URL_CHAT = "https://api.sarvam.ai/v2/chat/completions";
@@ -6,6 +7,9 @@ const URL_CHAT = "https://api.sarvam.ai/v2/chat/completions";
 export const WORK_MODEL = "deepseekv4.1-flash-1214";
 /** Listens and talks. Very quick, but not careful enough for the work itself. */
 export const TALK_MODEL = "sarvam-105b-conversations";
+/** Takes over when the work model is slow or down. Two others were quicker to reach, but one obeyed an order hidden in an email. */
+const BACKUP_MODEL = "deepseekv4.1-flash-1017";
+const rota = createRota({ [WORK_MODEL]: [BACKUP_MODEL], [TALK_MODEL]: [WORK_MODEL] });
 const TIMEOUT_MS = 60_000;
 /** Long scripts take a while to write, so a reply that is still coming in may go on for longer. */
 const LONGEST_MS = 300_000;
@@ -14,6 +18,11 @@ const ATTEMPTS = 4;
 const ATTEMPTS_OVER_LIMIT = 10;
 const LONGEST_PAUSE_MS = 10_000;
 const OVER_LIMIT = 429;
+const NOT_FOUND = 404;
+/** With a backup ready, this much silence is enough. The work model usually starts to answer within two seconds. */
+const QUIET_MS = 12_000;
+/** An answer that comes in one piece is silent until it is complete. */
+const QUIET_WHOLE_MS = 30_000;
 const MAX_TOKENS = 24_000;
 /** With more thinking, the same script took 31 seconds instead of 8. */
 const EFFORT = "low";
@@ -72,46 +81,74 @@ async function readWhole(response: Response): Promise<Streamed> {
   return { call: message.tool_calls?.[0], text: message.content ?? "", tokens: usage?.total_tokens ?? 0 };
 }
 
-/** Asks the model for its next move. Busy servers are retried, other errors are not. */
+type Ask = { model: string; messages: readonly Message[]; tools: readonly Tool[]; signal?: AbortSignal; only?: string; onDraft?: (text: string) => void; /** How long it may say nothing. */ quietMs: number };
+class Refused extends Error {
+  readonly status: number;
+  constructor(status: number, text: string) { super(`Sarvam returned ${status}: ${text.slice(0, 300)}`); this.status = status; }
+}
+
+/** Runs something that has to show signs of life. The wait ends by itself, even if what was asked never notices that it was called off. */
+async function whileAlive<T>(quietMs: number, signal: AbortSignal | undefined, work: (stop: AbortSignal, stillAlive: () => void) => Promise<T>): Promise<T> {
+  const stop = new AbortController();
+  const { promise: ended, reject } = Promise.withResolvers<never>();
+  const end = (reason: unknown) => { reject(reason); stop.abort(reason); };
+  const tooQuiet = () => end(new Error("No answer in time"));
+  const stopped = () => end(signal?.reason);
+  let timer = setTimeout(tooQuiet, quietMs);
+  const longest = setTimeout(tooQuiet, LONGEST_MS);
+  signal?.addEventListener("abort", stopped, { once: true });
+  try {
+    // Once it has begun to answer, a longer silence is no reason to start again elsewhere.
+    return await Promise.race([ended, work(stop.signal, () => { clearTimeout(timer); timer = setTimeout(tooQuiet, TIMEOUT_MS); })]);
+  } finally {
+    clearTimeout(timer);
+    clearTimeout(longest);
+    signal?.removeEventListener("abort", stopped);
+  }
+}
+
+/** Asks one model once. */
+const askOnce = (key: string, { model, messages, tools, signal, only, onDraft, quietMs }: Ask): Promise<Reply> => whileAlive(quietMs, signal, async (stop, stillAlive) => {
+  const response = await fetch(URL_CHAT, {
+    method: "POST",
+    headers: { "api-subscription-key": key, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model, messages, tools, temperature: 0, max_tokens: MAX_TOKENS,
+      ...(onDraft ? { stream: true, stream_options: { include_usage: true }, reasoning_effort: EFFORT } : {}),
+      tool_choice: only ? { type: "function", function: { name: only } } : "required",
+    }),
+    signal: stop,
+  });
+  if (!response.ok) throw new Refused(response.status, await response.text());
+  const { call, text, tokens } = onDraft && response.body ? await gather(response.body, (soFar) => { if (!stop.aborted) onDraft(readDraft(soFar)); }, stillAlive) : await readWhole(response);
+  return { move: readMove(call), text, tokens };
+});
+
+/** Asks the model for its next move. If it is slow, busy or down, its backup answers instead. Wrong requests are not repeated. */
 export async function nextMove(model: string, messages: readonly Message[], tools: readonly Tool[], signal?: AbortSignal, only?: string, onDraft?: (text: string) => void): Promise<Reply> {
   const key = process.env.SARVAM_API_KEY;
   if (!key) throw new Error("SARVAM_API_KEY is not set");
-  let problem = "";
-  let isOverLimit = false;
-  for (let failed = 0; ; failed += 1) {
+  // Counted only when nobody else is left to ask.
+  for (let failed = 0; ;) {
     signal?.throwIfAborted();
-    const pause = failed > 0 ? pauseAfter(failed, isOverLimit) : 0;
-    if (pause === null) break;
-    if (pause > 0) await wait(pause);
-    const quiet = new AbortController();
-    const giveUp = () => quiet.abort(new Error("No answer in time"));
-    let timer = setTimeout(giveUp, TIMEOUT_MS);
-    const stillAlive = () => { clearTimeout(timer); timer = setTimeout(giveUp, TIMEOUT_MS); };
+    const asked = rota.pick(model);
+    const hasOther = rota.hasOther(model, asked);
     try {
-      const response = await fetch(URL_CHAT, {
-        method: "POST",
-        headers: { "api-subscription-key": key, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          model, messages, tools, temperature: 0, max_tokens: MAX_TOKENS,
-          ...(onDraft ? { stream: true, stream_options: { include_usage: true }, reasoning_effort: EFFORT } : {}),
-          tool_choice: only ? { type: "function", function: { name: only } } : "required",
-        }),
-        signal: AbortSignal.any([quiet.signal, AbortSignal.timeout(LONGEST_MS), ...(signal ? [signal] : [])]),
-      });
-      if (response.ok) {
-        const { call, text, tokens } = onDraft && response.body ? await gather(response.body, (soFar) => onDraft(readDraft(soFar)), stillAlive) : await readWhole(response);
-        return { move: readMove(call), text, tokens };
-      }
-      isOverLimit = response.status === OVER_LIMIT;
-      problem = `Sarvam returned ${response.status}: ${(await response.text()).slice(0, 300)}`;
-      if (!isTemporary(response.status)) break;
+      const reply = await askOnce(key, { model: asked, messages, tools, signal, only, onDraft, quietMs: hasOther ? (onDraft ? QUIET_MS : QUIET_WHOLE_MS) : TIMEOUT_MS });
+      rota.answered(asked);
+      return reply;
     } catch (cause) {
       signal?.throwIfAborted();
-      isOverLimit = false;
-      problem = `Could not reach Sarvam: ${cause instanceof Error ? cause.message : String(cause)}`;
-    } finally {
-      clearTimeout(timer);
+      const status = cause instanceof Refused ? cause.status : null;
+      const problem = cause instanceof Refused ? cause.message : `Could not reach Sarvam: ${cause instanceof Error ? cause.message : String(cause)}`;
+      const isGone = status === NOT_FOUND && hasOther;
+      if (status !== null && !isTemporary(status) && !isGone) throw new Error(problem);
+      rota.failed(asked);
+      if (hasOther) { console.warn(`${asked} didn't answer, so ${rota.pick(model)} takes over for a minute. ${problem}`); continue; }
+      failed += 1;
+      const pause = pauseAfter(failed, status === OVER_LIMIT);
+      if (pause === null) throw new Error(problem);
+      await wait(pause);
     }
   }
-  throw new Error(problem);
 }

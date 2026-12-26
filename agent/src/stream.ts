@@ -23,11 +23,13 @@ export async function gather(body: ReadableStream<Uint8Array>, onArguments: (soF
     if (data === "[DONE]") { isFinished = true; return; }
     const { choices, usage } = chunk.parse(JSON.parse(data));
     const delta = choices[0]?.delta;
-    const piece = delta?.tool_calls?.find(({ index }) => index === 0);
-    const old = result.call ?? { id: "", function: { name: "", arguments: "" } };
-    const call = piece ? { id: old.id || (piece.id ?? ""), function: { name: old.function.name || (piece.function?.name ?? ""), arguments: old.function.arguments + (piece.function?.arguments ?? "") } } : result.call;
+    // Some models put two pieces of one call in the same packet.
+    const pieces = (delta?.tool_calls ?? []).filter(({ index }) => index === 0);
+    const call = pieces.reduce<Call | undefined>((old, { id, function: part }) => ({
+      id: old?.id || (id ?? ""), function: { name: old?.function.name || (part?.name ?? ""), arguments: (old?.function.arguments ?? "") + (part?.arguments ?? "") },
+    }), result.call);
     result = { call, text: result.text + (delta?.content ?? ""), tokens: usage?.total_tokens ?? result.tokens };
-    if (piece && call) onArguments(call.function.arguments);
+    if (pieces.length > 0 && call) onArguments(call.function.arguments);
   }
 
   for await (const bytes of body) {

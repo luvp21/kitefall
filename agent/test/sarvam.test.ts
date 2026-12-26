@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { nextMove, pauseAfter, untangle } from "../src/sarvam.ts";
+import { TALK_MODEL, WORK_MODEL, nextMove, pauseAfter, untangle } from "../src/sarvam.ts";
 
 const realFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = realFetch; });
@@ -30,4 +30,47 @@ test("an answer that was written inside another one goes back to its own place",
   assert.equal(untangle({ ...leaked, details: "Mine" }).details, "Mine");
   const page = { content: "<p>Hello</p>\n<b>you</b>", count: 0, empty: "" };
   assert.deepEqual(untangle(page), page);
+});
+
+/** Each model answers with its own name, unless it is down. Returns which ones were asked. */
+function models(down: Record<string, number>) {
+  const asked: string[] = [];
+  globalThis.fetch = async (_url, options) => {
+    const { model } = JSON.parse(String(options?.body));
+    asked.push(model);
+    return down[model] ? new Response("Trouble", { status: down[model] }) : Response.json({ choices: [{ message: { content: model } }] });
+  };
+  return asked;
+}
+
+test("the backup answers at once when the work model is down, and stays for the next question", async () => {
+  const { warn } = console;
+  console.warn = () => {};
+  const talk = models({ [TALK_MODEL]: 404, [WORK_MODEL]: 0 });
+  assert.equal((await nextMove(TALK_MODEL, [], [])).text, WORK_MODEL, "a model that is gone has a backup too");
+  assert.deepEqual(talk, [TALK_MODEL, WORK_MODEL]);
+  const asked = models({ [WORK_MODEL]: 503 });
+  const startedAt = Date.now();
+  const { text } = await nextMove(WORK_MODEL, [], []);
+  assert.notEqual(text, WORK_MODEL);
+  assert.ok(Date.now() - startedAt < 500, "nobody waits when somebody else can answer");
+  assert.equal((await nextMove(WORK_MODEL, [], [])).text, text);
+  assert.deepEqual(asked, [WORK_MODEL, text, text], "the one that failed isn't asked again right away");
+  console.warn = warn;
+});
+
+test("a wrong key or an empty balance is not tried on the backup", async () => {
+  for (const status of [400, 401, 402, 403]) {
+    const asked = models({ "some-model": status });
+    await assert.rejects(nextMove("some-model", [], []), new RegExp(`returned ${status}`));
+    assert.equal(asked.length, 1);
+  }
+});
+
+test("stopping a job ends the wait at once", async () => {
+  globalThis.fetch = () => new Promise(() => {});
+  const stop = new AbortController();
+  const answer = nextMove("some-model", [], [], stop.signal);
+  stop.abort(new Error("Stopped by the user"));
+  await assert.rejects(answer, /Stopped by the user/);
 });

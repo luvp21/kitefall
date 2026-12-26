@@ -1,3 +1,4 @@
+import { missed } from "./aim.ts";
 import { createListFirst } from "./batch/list-first.ts";
 import { createOwnList } from "./batch/own-list.ts";
 import type { Rows, Save } from "./batch/typing.ts";
@@ -163,10 +164,12 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
   const tidy = createTidy({ ...places, said, report: { step, ask, show: report.show } });
   const elementNumber = (value: unknown) => { if (typeof value !== "number" || !Number.isInteger(value)) throw new Error("Give the element's number"); return value; };
 
-  async function press(action: "click" | "enter", element: unknown): Promise<string> {
+  async function press(action: "click" | "enter", element: unknown, meant: unknown): Promise<string> {
     const page = await getSurface();
     const number = elementNumber(element);
     const facts = await page.facts(number);
+    const miss = missed(number, facts.label, meant);
+    if (miss) return miss;
     const name = short(facts.label || "this button", 50);
     const reason = needsYes(action, facts);
     const missing = reason && list.size() === 0 ? leftOut(facts.form?.empty ?? [], details.list()).filter(({ field }) => !remindedOf.has(field)) : [];
@@ -257,11 +260,13 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
       shutSites.opened(site);
       return "Opened.";
     },
-    click: ({ element }) => press("click", element),
-    press_enter: ({ element }) => press("enter", element),
-    async type_text({ element, text: value }) {
+    click: ({ element, name }) => press("click", element, name),
+    press_enter: ({ element, name }) => press("enter", element, name),
+    async type_text({ element, name, text: value }) {
       const page = await getSurface();
       const facts = await page.facts(elementNumber(element));
+      const miss = missed(elementNumber(element), facts.label, name);
+      if (miss) return miss;
       if (isPrivateField(facts)) return "This field is private. Use hand_over so the user can fill it in.";
       const listFirstAnswer = listFirst.beforeTyping();
       if (listFirstAnswer) return listFirstAnswer;
@@ -270,9 +275,11 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
       if (!facts.form?.isSearch) puts = withPut(puts, { label: facts.label, value: words(value) });
       return "Typed.";
     },
-    async choose({ element, option }) {
+    async choose({ element, name, option }) {
       const page = await getSurface();
       const { label } = await page.facts(elementNumber(element));
+      const miss = missed(elementNumber(element), label, name);
+      if (miss) return miss;
       const listFirstAnswer = listFirst.beforeTyping();
       if (listFirstAnswer) return listFirstAnswer;
       step("type", `${short(label || "Option", 40)}: ${short(words(option), 40)}`);

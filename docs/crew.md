@@ -42,6 +42,10 @@ and [DeerFlow](https://github.com/bytedance/deer-flow) handle helpers, loops and
   text and choice with what it put there. The second agent isn't asked, as it would open the form anew and find it empty.
 - **Your yes can be in your own words.** "Theek hai bhej do" or "ஆமா அனுப்பு" counts on the phone. Sarvam Prism gives a probability, and
   below 75% nothing is pressed. A yes with a change in it is not a yes.
+- **A second model stands by.** If the work model fails, or says nothing for 12 seconds, a backup takes over in the middle of the job and
+  the first one gets another try a minute later. The backup had to pass ten chores. One faster candidate didn't: it obeyed an order
+  hidden in an email.
+- **It says what it presses.** The model gives the name of a button as well as its number. If the two don't fit, nothing is pressed.
 
 ## What we measured
 
