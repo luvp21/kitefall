@@ -8,9 +8,13 @@ const fields = {
   /** How many things the user wants to finish this week, and what they promised themselves for it. 0 for no goal. */
   weekGoal: z.number().int().min(0).max(50),
   treat: z.string().trim().max(60),
+  /** Whether it remembers what the user says about themselves. */
+  isRemembering: z.boolean(),
+  /** Something the user wrote themselves, so that what is written in their name sounds like them. */
+  writing: z.string().trim().max(2000),
 };
 /** `isInMyChrome` is only ever switched in the extension, as Chrome has to allow it first. */
-const settings = z.object({ isInMyChrome: z.boolean().default(false), isVoiceOn: fields.isVoiceOn.default(true), checkInAt: fields.checkInAt.default("19:00"), weekGoal: fields.weekGoal.default(0), treat: fields.treat.default("") });
+const settings = z.object({ isInMyChrome: z.boolean().default(false), isVoiceOn: fields.isVoiceOn.default(true), checkInAt: fields.checkInAt.default("19:00"), weekGoal: fields.weekGoal.default(0), treat: fields.treat.default(""), isRemembering: fields.isRemembering.default(true), writing: fields.writing.default("") });
 /** Without the usual values, or a change to one setting would put all the others back to them. */
 export const settingsUpdate = z.object(fields).partial();
 export type Settings = z.infer<typeof settings>;

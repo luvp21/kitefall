@@ -23,7 +23,7 @@ function setUp({ work = async () => ({ isDone: true, summary: "Ready", details: 
   const said: string[] = [];
   const did: string[] = [];
   const sent: string[] = [];
-  let settings = { isInMyChrome: false, isVoiceOn: true, checkInAt: "19:00", weekGoal: 0, treat: "" };
+  let settings = { isInMyChrome: false, isVoiceOn: true, checkInAt: "19:00", weekGoal: 0, treat: "", isRemembering: true, writing: "" };
   let details = [{ label: "College", value: "Riverside College" }];
   let later: any[] = [{ id: "plan", title: "Call Mumma", next: Date.now() + 1000, isOnce: true, moment: null, reminder: null }];
   let lift: Lift | null = null;
@@ -36,9 +36,9 @@ function setUp({ work = async () => ({ isDone: true, summary: "Ready", details: 
     tasks, tell: (id, text) => { did.push(`tell ${text}`); return tasks.tell(id, text); }, openList: async () => true, saveNumber: async (number) => number.length >= 10,
     machine: async () => ({ phone: null, cpu: 12, memoryGb: 6, totalGb: 15, cores: 8, canRunCommands: true, isExtensionOld: false, system: "ubuntu" }),
     later: { list: () => later, remove: (id) => { later = later.filter((item) => item.id !== id); } },
-    settings: { get: () => settings, set: async (update) => (settings = { ...settings, ...update }) },
+    settings: { get: () => settings, set: async (update) => (settings = { ...settings, ...update } as typeof settings) },
     mine: { list: () => details, set: async (list) => (details = [...list]), add: async (item) => (details = [...details.filter(({ label }) => label !== item.label), item]) } as Office["mine"],
-    learned: { list: async () => ({ ways: [{ id: "way", text: "Keep letters to one page", words: "", at: 1 }], knowHow: [] }), settle: async (_, isKept) => { did.push(`settle ${isKept}`); return true; }, forgetWay: async (id) => { did.push(`forget ${id}`); }, forgetKnowHow: async () => {} },
+    learned: { list: async () => ({ ways: [{ id: "way", text: "Keep letters to one page", words: "", at: 1 }], knowHow: [] }), settle: async (_, isKept) => { did.push(`settle ${isKept}`); return true; }, forgetWay: async (id) => { did.push(`forget ${id}`); }, forgetKnowHow: async () => {}, introduce: async (text) => { did.push(`about ${text}`); return { facts: ["HOD: Dr. Mehta"], noted: [] }; } },
     lift: {
       get: () => lift, ask: () => {}, stop: () => { lift = null; }, start: (id) => { did.push(`lift ${id}`); }, answer: (text) => { did.push(`answer ${text}`); show({ mood: "thinking", heard: text }); },
       startOn: (goal) => { lift = { goal, language: "English", taskId: null, startedAt: 0, endedAt: null, moves: [{ text: "Open the file", say: "Open it.", minutes: 1 }, { text: "Write a line", say: "Write.", minutes: 2 }], at: 0, mood: "going", line: "Open it.", heard: "", restUntil: null }; },
@@ -223,4 +223,15 @@ test("long lists turn pages, and times are read the way people write them", () =
   assert.ok(jobPage(tasks.list()[0], false).text.includes("Job 0"));
   assert.deepEqual(["7:30 pm", "19:30", "9 am", "12 am", "12:15 pm", "25:00", "9", "soon"].map(readTime), ["19:30", "19:30", "09:00", "00:00", "12:15", null, null, null]);
   assert.notEqual(questionTag({ kind: "approve", text: "Send it", detail: "to A" }), questionTag({ kind: "approve", text: "Send it", detail: "to B" }));
+});
+
+test("they can tell about themselves on the phone, and show how they write", async () => {
+  const chat = setUp({});
+  await chat.app.press("about", 1);
+  await chat.app.take("My HOD is Dr. Mehta", []);
+  assert.ok(chat.did.includes("about My HOD is Dr. Mehta"));
+  assert.ok(chat.said.some((line: string) => line.includes("• HOD: Dr. Mehta")));
+  await chat.app.press("writing", 1);
+  await chat.app.take("Hi sir, quick one", []);
+  assert.equal(chat.office.settings.get().writing, "Hi sir, quick one");
 });

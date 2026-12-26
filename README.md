@@ -1,10 +1,11 @@
 # Kitefall
 
-**Don't carry it into 2027.** Send Kitefall what you've put off. It gets done on your own laptop, and it asks before anything final.
+**You put it off. Kitefall gets it done.** Send it your everyday tasks like a note to yourself. They get done on your own laptop, and it asks before
+anything final.
 
 ![Four messages from a phone hang on a line. The laptop opens, they turn into jobs, and fall one by one as they are done.](docs/kitefall.webp)
 
-*A real run, sped up. Four messages were sent while Kitefall was off. 85 seconds after it came on, 2 were done and 2 were down to a small
+*A real run, sped up. Four messages were sent while Kitefall was off. 52 seconds after it came on, 2 were done and 2 were down to a small
 step. The bill, the marks and both websites were made up for the test.*
 
 Think of something on the way home and you'd text it to yourself, where it stays. Send it to Kitefall on Telegram instead. It waits while
@@ -15,9 +16,13 @@ the laptop is closed, and starts when you open it.
 | "Enter these marks on the college site" | Types the first row and asks you. Then it does the rest, and says which rows the site refused, and why |
 | "Fill in the internship form" | Fills it with your saved details, and waits for your yes |
 | "Papa's electricity bill, how much and by when?" | Reads the scan, checks the sums, and reminds you before the last date |
+| "Email my HOD, I need leave on Monday" | Writes it with their name, your course and your roll number in it, because you told it once |
 | "I've put off the dentist for two months" | Writes down what to say, and leaves you one small step |
 
 Up to four jobs run side by side. Talk or type, in English, Hindi, Hinglish or nine more Indian languages.
+
+**It knows you.** Tell it about yourself for a minute, or just use it: it remembers who you are, who your people are and how you write. So it
+doesn't ask the same thing twice, and no email comes back with [Your name] in it. You can see and remove everything it knows.
 
 ## Try it
 
@@ -48,7 +53,8 @@ Our own tests from 26 December 2026, on one Ubuntu laptop.
 
 | Test | Result |
 |---|---|
-| Four messages sent while it was off, three times | Over after about 80, 70 and 85 seconds. 2 done and 2 down to a small step, each time ([details](docs/while-the-laptop-is-off.md#how-long-it-takes)) |
+| Four messages sent while it was off, four times | Over after about 80, 70, 85 and 52 seconds. 2 done and 2 down to a small step, each time ([details](docs/while-the-laptop-is-off.md#how-long-it-takes)) |
+| Four letters, after telling it once about a made-up student | No question and no blank in any of them, two runs out of two. Without the memory, all four had blanks |
 | 24 rows typed into a practice site | 22 were in after 48 seconds. The other 2 had mistakes, and came back with the reason |
 | A syllabus from a college website, made into slides | There after 97 seconds, and checked by a second agent after 136 |
 

@@ -74,10 +74,10 @@ const TEXTS = {
 };
 
 /** A short message to send instead of calling. */
-export async function writeMessage({ person, title, details, language }: Ring): Promise<string> {
+export async function writeMessage({ person, title, details, language }: Ring, about = ""): Promise<string> {
   const prompt = `The user meant to call someone now, but will send a WhatsApp message instead. Write it for them, as the user speaking directly to that person.
 Use only what the reminder says. Never invent news, plans, reasons, promises or a time, and don't mention the call or the reminder. If the reminder has no topic, only ask warmly how they are. No emoji, no signature.
-${language === "English" || language === "Hinglish" ? inWords(language, TEXTS.english, TEXTS.hinglish) : `Write it in casual ${language}, in its own script.`}`;
+${language === "English" || language === "Hinglish" ? inWords(language, TEXTS.english, TEXTS.hinglish) : `Write it in casual ${language}, in its own script.`}${about}`;
   const { move } = await nextMove(TALK_MODEL, [{ role: "system", content: prompt }, { role: "user", content: `To: ${person}\nReminder: ${title}\n${details}` }], [WRITE], undefined, "write");
   return z.object({ message: z.string().trim().min(1) }).parse(move?.args).message.slice(0, MAX_MESSAGE);
 }

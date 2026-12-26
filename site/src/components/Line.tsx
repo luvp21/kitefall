@@ -15,14 +15,13 @@ function tellOf(cut: number): string {
 }
 
 /** The app's own line, to try. What is put off hangs from one thread and pulls it down. Press a kite and it falls, and the line rises. */
-export function Line({ year }: { year: number }) {
+export function Line() {
   const [cut, setCut] = useState<readonly string[]>([]);
   const depths = sagInPixels(FULL.map((load, index) => (cut.includes(KITES[index].name) ? { ...load, weight: 0 } : load)), FULL, LOWEST);
   const thread = `M0 ${TIE}${KITES.map(({ at }, index) => `L${at} ${TIE + depths[index]}`).join("")}L100 ${TIE}`;
   return (
     <section className={css.line} aria-label="Things people put off, hanging on a line">
       <svg className={css.thread} viewBox={`0 0 100 ${TIE + LOWEST}`} preserveAspectRatio="none" aria-hidden="true"><path d={thread} style={{ d: `path("${thread}")` } as CSSProperties} vectorEffect="non-scaling-stroke" /></svg>
-      <span className={css.year} aria-hidden="true">{year}</span>
       <ul>
         {KITES.map(({ name, putOff, pattern, size, at }, index) => {
           const isCut = cut.includes(name);

@@ -16,12 +16,14 @@ const LONGEST_MINUTES = 90;
 const MOST_GOAL = 50;
 /** Pages that change by themselves while they are open. */
 const LIVE = new Set(["job", "jobs", "left", "together", "lift"]);
-type Wanted = "tell" | "answer" | "together" | "goal" | "trouble" | "detail" | "value" | "time" | "treat" | "number";
+type Wanted = "tell" | "answer" | "together" | "goal" | "trouble" | "detail" | "about" | "writing" | "value" | "time" | "treat" | "number";
 type Waiting = { what: Wanted; id: string; more: string; at: number };
 const PROMPTS: Record<Wanted, string> = {
   tell: "What should change? It hears you before its next move.", answer: "Write your answer, or say it in a voice note.",
   together: "Write or say everything on your plate, in one message.", goal: "What can’t you get going on?", trouble: "What’s in the way?",
   detail: "Write it as *name: value*, such as *College: Riverside College*.", value: "Write the new value.",
+  about: "Tell me about yourself, in any language, as text or a voice note: who you are, who your people are, what you use. I keep it, so I never have to ask twice.",
+  writing: "Send me something you wrote yourself, such as an email or a long message. What I write for you will sound like that.",
   time: "At what time? Such as *8:30 pm*.", treat: "What will you treat yourself to once the week’s goal is reached?", number: "Send me the number and I’ll keep it.",
 };
 type Options = {
@@ -57,8 +59,8 @@ export function createApp({ board, office, say, shot, sendFiles, isHinglish, now
       case "lift": return liftPage(office().lift.get());
       case "why": return whyPage();
       case "sky": return skyPage(tasks(), office().settings.get());
-      case "you": return youPage(office().mine.list());
-      case "detail": { const item = detailBy(id); return item ? detailPage(item) : youPage(office().mine.list()); }
+      case "you": return youPage(office().mine.list(), office().settings.get().writing !== "");
+      case "detail": { const item = detailBy(id); return item ? detailPage(item) : youPage(office().mine.list(), office().settings.get().writing !== ""); }
       case "learned": { const { ways, knowHow } = await office().learned.list(); return learnedPage(ways, knowHow); }
       case "settings": return settingsPage(office().settings.get(), await office().machine());
       default: return null;
@@ -131,7 +133,8 @@ export function createApp({ board, office, say, shot, sendFiles, isHinglish, now
     did: async (at) => { if (at === "back") office().lift.answer("I'm back, let's go on"); else if (office().lift.get()?.at === Number(at)) office().lift.done(); return "lift"; },
     because: async (index) => { const reason = REASONS[Number(index)]; if (reason) office().lift.answer(reason[1]); return "lift"; },
     unlift: async () => { office().lift.stop(); return "stuck"; },
-    add: async () => { await ask("detail"); return null; }, edit: async (tag) => { await ask("value", { id: tag }); return null; },
+    add: async () => { await ask("detail"); return null; }, about: async () => { await ask("about"); return null; }, writing: async () => { await ask("writing"); return null; },
+    unwriting: async () => { await office().settings.set({ writing: "" }); return "you"; }, edit: async (tag) => { await ask("value", { id: tag }); return null; },
     undetail: async (tag) => { await office().mine.set(office().mine.list().filter(({ label }) => tagOf(label) !== tag)); return "you"; },
     unway: async (id) => { await office().learned.forgetWay(id); return "learned"; },
     unknow: async (tag) => { const known = (await office().learned.list()).knowHow.find(({ name }) => tagOf(name) === tag); if (known) await office().learned.forgetKnowHow(known.name); return "learned"; },
@@ -172,6 +175,12 @@ export function createApp({ board, office, say, shot, sendFiles, isHinglish, now
     goal: async (text) => { office().lift.startOn(text); return "lift"; },
     trouble: async (text) => { office().lift.answer(text); return "lift"; },
     detail: saveDetail,
+    async about(text) {
+      const { facts, noted } = await office().learned.introduce(text);
+      await say([facts.length > 0 && `I’ll remember:\n${facts.map((fact) => `• ${fact}`).join("\n")}`, noted.length > 0 && `From now on: ${noted.join(", ")}`].filter(Boolean).join("\n\n") || "I found nothing new about you in that.");
+      return "you";
+    },
+    writing: async (text) => { await office().settings.set({ writing: text.trim().slice(0, 2000) }); return "you"; },
     value: async (text, { id }) => { const item = detailBy(id); return item ? keepDetail(item.label, text.trim()) : "you"; },
     async time(text) { const at = readTime(text); if (!at) { await ask("time"); return null; } await office().settings.set({ checkInAt: at }); return "settings"; },
     treat: async (text) => { await office().settings.set({ treat: text.trim().slice(0, 60) }); return "settings"; },

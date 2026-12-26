@@ -12,7 +12,6 @@
 .tail { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .tail .round { width: 36px; height: 36px; color: var(--ink-2); }
 .tail .round:hover { color: var(--ink); }
-.year-left { margin-right: 8px; color: var(--ink-2); white-space: nowrap; }
 .machine { display: flex; align-items: center; gap: 16px; min-height: 24px; color: var(--ink-2); white-space: nowrap; }
 .machine b { color: var(--ink); font-weight: 500; }
 .banner { flex: none; padding: 8px 24px; background: var(--kite-soft); color: var(--kite-ink); text-align: center; }
@@ -27,6 +26,5 @@ dialog::backdrop { background: var(--scrim) !important; }
 @media (max-width: 520px) {
   .top { gap: 8px; }
   .top .brand { font-size: 0; gap: 0; }
-  .year-left { display: none; }
   .top nav a { padding: 0 12px; }
 }

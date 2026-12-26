@@ -9,6 +9,7 @@ import { createDesk } from "./batch/desk.ts";
 import { openDetails } from "./details.ts";
 import { openKnowHow } from "./know-how.ts";
 import { createLearning } from "./learning.ts";
+import { isOnlyFacts, tellMemory, NOTHING_TOLD, tellWriting, written } from "./memory.ts";
 import { isOnlyWays, openWays } from "./ways.ts";
 import { openCentral } from "./central.ts";
 import { openTelegram } from "./telegram.ts";
@@ -100,7 +101,7 @@ const settings = await openSettings(join(home, "settings.json"));
 const details = await openDetails(join(home, "details.json"));
 const ways = await openWays(join(home, "ways.json"));
 const knowHow = openKnowHow(OWN_SKILLS, { taken: await readdir(BUILT_IN_SKILLS) });
-const learning = createLearning({ ways, knowHow, tasks: () => tasks });
+const learning = createLearning({ ways, knowHow, details, isRemembering: () => settings.get().isRemembering, tasks: () => tasks });
 const speaker = createSpeaker();
 const phoneLine = env.KITEFALL_SERVER ? await openTelegram(openCentral(env.KITEFALL_SERVER, join(home, "server.json")), join(home, "telegram.json"))
   : env.TELEGRAM_BOT_TOKEN ? await openTelegram(env.TELEGRAM_BOT_TOKEN.trim(), join(home, "telegram.json")) : await openWhatsApp(env);
@@ -150,7 +151,7 @@ const tasks = createTasks(
     folder, said: task.note.text, language: task.note.language, canRunCommands,
     others: tasks.list().filter(({ id, note }) => note.id === task.note.id && id !== task.id).map(({ title }) => title),
     earlier: tellEarlier(earlierOf(task)) + tellProgress(task), trusted: earlierOf(task).flatMap(({ list }) => (list ?? []).map(({ url }) => url)).join(" "),
-    allowedLocal, report: keepGoing(report, tandem.isHolding), signal, skills: await loadSkills(), ways: ways.list(), onLesson: (lesson) => learning.learn(task.id, lesson), details, isHandedOver: task.tab !== null,
+    allowedLocal, report: keepGoing(report, tandem.isHolding), signal, skills: await loadSkills(), ways: ways.list(), writing: settings.get().writing, onLesson: (lesson) => learning.learn(task.id, lesson), onAnswer: learning.hearAnswer, details, isHandedOver: task.tab !== null,
     // A page the user handed over is worked on alone, so its text can never reach their other accounts.
     plugins: task.tab ? [] : plugins.tools,
     readPages, keepWebFile: webFiles.keep, savePages: (pages) => history.savePages(task.id, pages),
@@ -183,7 +184,7 @@ const moments = watchMoments({ list: routines.list, idleMs, onMoment: ({ id }) =
 const clockWords = new Intl.DateTimeFormat("en-IN", { weekday: "short", hour: "numeric", minute: "2-digit" });
 
 /** Starts what can start now, and keeps the rest for its time. Returns the name of each job. */
-async function give(text: string, isSpoken: boolean, from: Source, files: readonly string[] = [], sentAt = Date.now()): Promise<Given> {
+async function give(text: string, isSpoken: boolean, from: Source, files: readonly string[] = [], sentAt = Date.now(), own = text): Promise<Given> {
   const stuck = !hasWaited({ sentAt }) && (from === "laptop" || phone?.hasPages) && files.length === 0 ? readStuck(text) : null;
   if (stuck) { startLift(null, stuck.goal, languageOf(text), from); return { now: [], later: [], isLift: true }; }
   const looks = await firstLook(folder, files);
@@ -195,13 +196,13 @@ async function give(text: string, isSpoken: boolean, from: Source, files: readon
     tasks.add([{ title, details: carryLooks(wordless.details, looks), due: named?.due }], { said: text, from, isSpoken, language: languageNow() });
     return { now: [title], later: [] };
   }
-  const { now, later, rang, unseen, passedOn, noted, heard, language } = await sortOut(text, from, files, sentAt, looks);
+  const { now, later, rang, unseen, passedOn, noted, facts, heard, language } = await sortOut(text, from, files, sentAt, looks, own);
   if (now.length > 0) {
     const ids = tasks.add(now, { said: text, from, isSpoken, language });
     // Only "make it shorter" corrects something. A wish in new work is just part of that work.
     learning.offer(heard, ids[now.findIndex(({ after }) => after.length > 0)]);
   }
-  return { now: now.map(({ title }) => title), later, rang, unseen, passedOn, noted };
+  return { now: now.map(({ title }) => title), later, rang, unseen, passedOn, noted, facts };
 }
 
 /** Something said straight to one job. */
@@ -215,14 +216,15 @@ function tellTask(id: string, text: string): boolean {
 const recentJobs = () => tasks.list().filter((task) => !isOver(task) || (task.status === "done" && task.startedAt !== null && Date.now() - (task.endedAt ?? 0) < REMEMBERED_MS)).slice(-MAX_RECENT);
 
 /** Finds the jobs in a message, and keeps the ones for another time. What changes a job that is going on is passed on to it. */
-async function sortOut(text: string, from: Source, files: readonly string[] = [], sentAt = Date.now(), looks: readonly Look[] = []) {
+async function sortOut(text: string, from: Source, files: readonly string[] = [], sentAt = Date.now(), looks: readonly Look[] = [], ownWords = text) {
   const recent = recentJobs();
-  const [{ language, jobs }, heard] = await Promise.all([
-    splitTasks(text, recent.map((task): Earlier => ({ title: task.title, isGoingOn: !isOver(task), summary: task.result?.summary ?? "", waitsFor: task.question?.text ?? null })), sentAt, tellLooks(looks)), learning.hear(text, recent.map(({ title }) => title)),
+  const [{ language, jobs }, heard, about] = await Promise.all([
+    splitTasks(text, recent.map((task): Earlier => ({ title: task.title, isGoingOn: !isOver(task), summary: task.result?.summary ?? "", waitsFor: task.question?.text ?? null })), sentAt, tellLooks(looks)), ownWords ? learning.hear(ownWords, recent.map(({ title }) => title)) : [], ownWords ? learning.hearFacts(ownWords) : NOTHING_TOLD,
   ]);
   const noted = await learning.keepStanding(heard);
-  // "From now on keep it to one page" still changes what is going on, but it is no new job.
-  const found = shareFiles(isOnlyWays(text, heard) ? jobs.filter(({ isChange }) => isChange) : jobs, files);
+  const facts = await learning.keepFacts(about.facts);
+  // "From now on keep it to one page" still changes what is going on, but it is no new job. Neither is "my HOD is Dr. Mehta".
+  const found = shareFiles(ownWords === text && (isOnlyWays(text, heard) || isOnlyFacts(text, about, heard)) ? jobs.filter(({ isChange }) => isChange) : jobs, files);
   const told = found.flatMap(({ about, isChange, details }) => (about !== null && isChange && tasks.tell(recent[about].id, found.length === 1 ? text : details) ? [recent[about]] : []));
   learning.offer(heard, told[0]?.id);
   const passedOn = told.map(({ title }) => title);
@@ -241,7 +243,7 @@ async function sortOut(text: string, from: Source, files: readonly string[] = []
     return [`${title} (${next ? clockWords.format(next) : "later"}${time.isOnce ? "" : ", repeats"})`];
   });
   const unseen = timed.flatMap(({ opens, moment }) => (moment === "unseen" ? [opens.trim()] : []));
-  return { own, now, later, rang, unseen, passedOn, noted, heard, language };
+  return { own, now, later, rang, unseen, passedOn, noted, facts: facts.map(written), heard, language };
 }
 
 /** Keeps something until its moment comes, and works out the first small steps right away. Returns how it is told to the user. */
@@ -270,7 +272,7 @@ function showArrived(messages: Parameters<typeof arrival.open>[0]) {
 }
 const phone = phoneLine && createPhone({
   isHolding: () => tandem.isHolding(), isHoldingAll: () => tandemFrom === "phone" && tandem.isHolding(), office: () => office, line: phoneLine, tasks: () => tasks, past: history.past, shot: freshPicture, listen,
-  give: (text, isSpoken, files, sentAt) => give(text, isSpoken, "phone", files, sentAt), attach: (name, data) => keepAttached(folder, name, data),
+  give: (text, isSpoken, files, sentAt, own) => give(text, isSpoken, "phone", files, sentAt, own), attach: (name, data) => keepAttached(folder, name, data),
   openFile: readMade, answerRing: answerFromPhone, arrived: showArrived,
 });
 
@@ -349,16 +351,16 @@ const tandem = createTandem({
 });
 /** One message with the whole pile: Kitefall takes what is boring, and the user gets one job to start on. */
 async function startTandem(text: string, minutes: number, files: readonly string[], from: Source = "laptop"): Promise<Given> {
-  const { own, now, later, unseen, passedOn, noted, language } = await sortOut(text, from, files);
+  const { own, now, later, unseen, passedOn, noted, facts, language } = await sortOut(text, from, files);
   const { yours, ours } = shareOut({ own, handed: now });
-  if (yours.length + ours.length === 0) return { now: [], later, unseen, passedOn, noted };
+  if (yours.length + ours.length === 0) return { now: [], later, unseen, passedOn, noted, facts };
   // They start on the first one. The others wait on their list.
   const [first] = yours.map((job) => ({ taskId: tasks.leave(job), title: job.title }));
   tandemFrom = from;
   tandem.start(minutes, first ?? null, language);
   if (ours.length > 0) tasks.add(ours, { said: text, from, language });
   if (first) startLift(first.taskId, "", undefined, from);
-  return { now: [...yours, ...ours].map(({ title }) => title), later, unseen, passedOn, noted };
+  return { now: [...yours, ...ours].map(({ title }) => title), later, unseen, passedOn, noted, facts };
 }
 /** Another round, with whatever is still left for the user. */
 function goAgain(from: Source = "laptop") {
@@ -377,7 +379,7 @@ const CHOICES = {
 };
 let asking = new AbortController();
 const ringer = createRinger({
-  numberOf: (person) => findNumber(person, details.list()), write: writeMessage,
+  numberOf: (person) => findNumber(person, details.list()), write: (ring) => writeMessage(ring, tellMemory(details.list()) + tellWriting(settings.get().writing)),
   // What has a last date speaks up once more on that day.
   settle(id) { routines.settle(id); keepLastDates(tasks.list()); },
   ask(ring) {
@@ -477,7 +479,7 @@ function showCuts(kites: Kite[]) {
 const readMachine = watchMachine();
 /** What the board on the laptop and the pages on the phone share. */
 const later = { list: routines.list, remove(id: string) { const step = routines.list().find((item) => item.id === id)?.step; routines.remove(id); ringer.drop(id); if (step) tasks.stopReminding(step.taskId); } };
-const learned = { list: async () => ({ ways: ways.list(), knowHow: await knowHow.list() }), settle: learning.settle, forgetWay: ways.forget, forgetKnowHow: knowHow.forget };
+const learned = { list: async () => ({ ways: ways.list(), knowHow: await knowHow.list() }), settle: learning.settle, forgetWay: ways.forget, forgetKnowHow: knowHow.forget, introduce: learning.introduce };
 const health = async (): Promise<Health> => ({ ...await readMachine(), phone: phoneLine?.name ?? null, canRunCommands, system: SYSTEM, isExtensionOld: everyday.isOld() });
 const allSettings = {
   get: settings.get,

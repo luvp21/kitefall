@@ -19,7 +19,9 @@ import { type Listed, createLinks } from "./links.ts";
 import { type Language, inWords, withoutDashes } from "./language.ts";
 import type { PluginTool } from "./plugins.ts";
 import { MAX_PAGES, canPreview, makePreview } from "./preview.ts";
-import { type Details, canKeep, carriesDetails, details as savedDetails, leftOut } from "./details.ts";
+import { blanksIn, findBlanks, tellBlanks } from "./blanks.ts";
+import { type Detail, type Details, carriesDetails, isContact, leftOut } from "./details.ts";
+import { askedBefore, tellMemory, tellWriting, written as writtenFact } from "./memory.ts";
 import { type Did, type Lesson, isKeepable } from "./know-how.ts";
 import { type PaperForm, fillForm, openForm, readAnswers, tellFilled, tellForm } from "./paper-form.ts";
 import { type Put, readBack, tellLost, withPut } from "./read-back.ts";
@@ -82,7 +84,7 @@ export type Reporter = {
   ask: (question: Question, settled?: Promise<string>) => Promise<string>;
 };
 export type Result = { isDone: boolean; summary: string; details: string; files: string[]; yourStep?: { text: string; minutes: number; lastDate: string | null; /** What is left, for the label. */ kind?: LeftKind } | null };
-type Context = { folder: string; /** How the user likes things done. */ ways: readonly Way[]; /** Told once, about a job that was done with the user's own files and passed its check. */ onLesson?: (lesson: Lesson) => void; /** The user's own message. */ said: string; /** Stands in for the model in tests. */ think?: typeof nextMove; /** Other jobs from the same message. Somebody else does those. */ others: readonly string[]; /** What earlier jobs pass on, or how far this one had come. */ earlier: string; /** Links the user already has from earlier jobs. */ trusted: string; language: Language; canRunCommands: boolean; isHandedOver: boolean; openSurface: () => Promise<Surface>; allowedLocal: readonly string[]; report: Reporter; signal: AbortSignal; skills: readonly Skill[]; plugins: readonly PluginTool[]; details: Details; readPages: (urls: string[]) => Promise<string>; /** Puts a file from a public website in the work folder and tells where. */ keepWebFile: (url: string, signal: AbortSignal) => Promise<string>; savePages: (pages: Buffer[]) => Promise<void>; /** False if the user is busy, so nothing was opened. */ openTabs: (urls: string[]) => Promise<boolean>; /** The user's home, and where the way back from tidying is kept. */ places: { home: string; store: string }; /** Keeps a file under a free name in the work folder. */ keepFile: Save; /** How far a list was typed before Kitefall was closed. */ rowsBefore: Rows | null };
+type Context = { folder: string; /** How the user likes things done. */ ways: readonly Way[]; /** Something they wrote themselves. */ writing?: string; /** Hears what they answered, to remember it. Gives back what was kept. */ onAnswer?: (question: string, answer: string) => Promise<readonly Detail[]>; /** Told once, about a job that was done with the user's own files and passed its check. */ onLesson?: (lesson: Lesson) => void; /** The user's own message. */ said: string; /** Stands in for the model in tests. */ think?: typeof nextMove; /** Other jobs from the same message. Somebody else does those. */ others: readonly string[]; /** What earlier jobs pass on, or how far this one had come. */ earlier: string; /** Links the user already has from earlier jobs. */ trusted: string; language: Language; canRunCommands: boolean; isHandedOver: boolean; openSurface: () => Promise<Surface>; allowedLocal: readonly string[]; report: Reporter; signal: AbortSignal; skills: readonly Skill[]; plugins: readonly PluginTool[]; details: Details; readPages: (urls: string[]) => Promise<string>; /** Puts a file from a public website in the work folder and tells where. */ keepWebFile: (url: string, signal: AbortSignal) => Promise<string>; savePages: (pages: Buffer[]) => Promise<void>; /** False if the user is busy, so nothing was opened. */ openTabs: (urls: string[]) => Promise<boolean>; /** The user's home, and where the way back from tidying is kept. */ places: { home: string; store: string }; /** Keeps a file under a free name in the work folder. */ keepFile: Save; /** How far a list was typed before Kitefall was closed. */ rowsBefore: Rows | null };
 
 const words = (value: unknown) => (typeof value === "string" ? value : "");
 const told = (value: unknown) => withoutDashes(words(value));
@@ -100,7 +102,7 @@ function readYourStep({ your_step: text, your_minutes: minutes, your_last_date: 
   return { text: told(text), minutes: Math.min(MAX_STEP_MINUTES, Math.max(1, Math.round(Number(minutes)) || 1)), lastDate: readLastDate(lastDate), kind: readKind(kind) ?? "other" };
 }
 
-export async function doTask(task: string, { folder, ways, onLesson, said, others, think, earlier, trusted, language, canRunCommands, isHandedOver, openSurface, allowedLocal, report, signal, skills, plugins, details, readPages, keepWebFile, savePages, openTabs, places, keepFile, rowsBefore }: Context): Promise<Result> {
+export async function doTask(task: string, { folder, ways, writing = "", onAnswer, onLesson, said, others, think, earlier, trusted, language, canRunCommands, isHandedOver, openSurface, allowedLocal, report, signal, skills, plugins, details, readPages, keepWebFile, savePages, openTabs, places, keepFile, rowsBefore }: Context): Promise<Result> {
   // With the sandbox blocked, offering these would only waste steps on certain failures.
   const ownTools = TOOLS.filter(({ function: { name } }) => (canRunCommands || !NEEDS_SANDBOX.includes(name)) && (!isHandedOver || !NEEDS_OWN_WINDOW.includes(name)));
   // A page the user handed over is worked on alone.
@@ -137,7 +139,7 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
   let did: readonly Did[] = [];
   let written: readonly string[] = [];
   let form: PaperForm | null = null;
-  let known: readonly string[] = [];
+  let known: readonly string[] = details.list().filter((item) => !isContact(item)).map(writtenFact);
   let used: readonly string[] = [];
   let corrections: readonly string[] = [];
   // An earlier job may pass on text from a website.
@@ -471,28 +473,24 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
     },
     async my_details() {
       const list = details.list();
-      if (list.length === 0) return "Nothing is saved yet. Ask the user for what you need, then offer to save it.";
+      if (list.length === 0) return "Nothing is saved yet. Ask the user for what you need, everything in one question. Their answer is remembered.";
       step("file", "Looking up your saved details");
-      const lines = list.map(({ label, value }) => `${label}: ${value}`);
+      const lines = list.map(writtenFact);
       known = [...new Set([...known, ...lines])];
       return lines.join("\n");
-    },
-    async save_details({ details: offered }) {
-      const given = savedDetails.safeParse(offered).data ?? [];
-      if (given.length === 0) return "Give each detail a label and a value.";
-      const items = given.filter(canKeep);
-      if (items.length === 0) return "Passwords, cards and ID numbers are never saved.";
-      const names = items.map(({ label }) => label.toLowerCase());
-      const what = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
-      if (!(await isApproved(`Remember your ${what} for next time`, items.length > 1 ? items.map(({ label, value }) => `${label}: ${value}`).join("\n") : items[0].value))) return wasSetAside() ? SET_ASIDE : "The user doesn't want it saved. Carry on.";
-      for (const item of items) await details.add(item);
-      return items.length < given.length ? "Saved, except for passwords, cards and ID numbers, which are never saved." : "Saved.";
     },
     async ask_user({ question }) {
       // An answer would be kept with the job, where a secret doesn't belong.
       if (isPrivateField({ type: "text", label: words(question) })) return "Not asked: never ask for passwords, card, account or ID numbers. The user fills those in themselves. Ask only for the rest, or go on without it.";
+      const before = askedBefore(words(question), details.list()).filter(({ label }) => !remindedOf.has(label));
+      if (before.length > 0) {
+        remindedOf = new Set([...remindedOf, ...before.map(({ label }) => label)]);
+        return `Not asked, because they told you before:\n${before.map(writtenFact).join("\n")}\nUse that. If you still need something else, ask only for the rest.`;
+      }
       const answer = await ask({ kind: "question", text: words(question) });
       known = [...known, `Asked “${words(question)}”, they answered: ${answer}`];
+      // Remembering goes on by itself, so the job doesn't wait for it.
+      void onAnswer?.(words(question), answer).then((kept) => { if (kept.length > 0) step("file", `Remembered for next time: ${kept.map(({ label }) => label).join(", ")}`); }, (cause: Error) => console.warn("An answer was not remembered:", cause.message));
       return `The user answered: ${answer}`;
     },
     async hand_over({ what }) {
@@ -513,7 +511,7 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
       if (moved !== plan) { plan = moved; report.crew({ plan }); }
     }
     const plugin = plugins.find(({ tool }) => tool.function.name === name);
-    const usesPage = !plugin && !["search", "find_videos", "read_pages", "plan", "send_helpers", "open_tabs", "use_skill", "my_details", "save_details", "ask_user", ...NEEDS_SANDBOX].includes(name);
+    const usesPage = !plugin && !["search", "find_videos", "read_pages", "plan", "send_helpers", "open_tabs", "use_skill", "my_details", "ask_user", ...NEEDS_SANDBOX].includes(name);
     let outcome: string;
     try {
       outcome = plugin ? await usePlugin(plugin, args) : await (actions[name] ?? (async () => "There is no such tool."))(args);
@@ -615,6 +613,7 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
   }
 
   let isToldOfStep = false;
+  let isToldOfBlanks = false;
   async function close({ args }: Move, isLast: boolean): Promise<Closed<Result>> {
     const result = readResult(args);
     if (!isLast) {
@@ -622,6 +621,8 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
         isToldOfStep = true;
         return { again: `Not finished yet: still_to_do is ${words(args.still_to_do)}, but your_step is empty. Finish again and say in your_step what the user has to do. If nothing is left for them, use nothing.` };
       }
+      const blanks = result.isDone && !form && !isToldOfBlanks ? [...findBlanks(`${result.summary}\n${result.details}`), ...canRunCommands ? await blanksIn(folder, result.files, signal) : []] : [];
+      if (blanks.length > 0) { isToldOfBlanks = true; step("crew", "Filling in what was left open"); return { again: tellBlanks([...new Set(blanks)], details.list().map(writtenFact)) }; }
       const back = result.isDone ? await readPageBack() : { isRead: false, fixes: null };
       if (back.fixes) return { again: back.fixes };
       const fixes = isWorthChecking(result, await hasNewFile(result.files)) && (!back.isRead || result.files.length > 0) ? await check(result) : null;
@@ -648,7 +649,7 @@ export async function doTask(task: string, { folder, ways, onLesson, said, other
   try {
     const letters = language === "English" || language === "Hinglish" ? "" : ", in the same letters the user wrote in";
     const result = await takeTurns<Result>({
-      messages: [{ role: "system", content: instructions(skills, workPath(folder)) }, { role: "user", content: `Task: ${task}${earlier}${tellWays(ways)}${listFirst.hint}\n\nWrite everything the user reads in ${language}${letters}: the plan, summary, details, your_step, reasons and documents. Only a letter or form for someone else follows its own rules.${await firstLook()}` }],
+      messages: [{ role: "system", content: instructions(skills, workPath(folder)) }, { role: "user", content: `Task: ${task}${earlier}${tellMemory(details.list())}${tellWays(ways)}${tellWriting(writing)}${listFirst.hint}\n\nWrite everything the user reads in ${language}${letters}: the plan, summary, details, your_step, reasons and documents. Only a letter or form for someone else follows its own rules.${await firstLook()}` }],
       tools, signal, perform, closing: "finish", close, onDraft, onTokens: report.used, hear, think,
       maxSteps: MAX_STEPS, maxTokens: MAX_TOKENS, wrapUpAfter: WRAP_UP_AFTER,
       mayGoOn: async () => await isApproved(inWords(language, "This is taking longer than usual. Keep going", "Isme zyada time lag raha hai. Chalta rahun")) || wasSetAside(),

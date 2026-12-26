@@ -17,7 +17,7 @@ const putAway: number[] = [];
 const settled: [string, boolean][] = [];
 const forgotten: string[] = [];
 const page = { url: "https://example.com/", title: "Example", by: "", why: "", seconds: null, doneAt: null };
-const settings = { isInMyChrome: false, isVoiceOn: false, checkInAt: "", weekGoal: 0, treat: "" };
+const settings = { isInMyChrome: false, isVoiceOn: false, checkInAt: "", weekGoal: 0, treat: "", isRemembering: true, writing: "" };
 const ringing = { language: "English" as const, id: "r1", title: "Mumma ko call", details: "", person: "Mumma", at: 0, mood: "asking" as const, isListening: false, number: null, message: "", round: 0, moment: null, step: null, moves: [], putOffDays: 0 };
 const tasks = createTasks(async ({ title }, report) => { report.step("file", "Writing a.txt"); report.list([page]); return { isDone: true, summary: "ok", details: "", files: title === "Deck" ? ["Made/deck (1).pptx", "gone.pdf"] : ["a.txt"] }; }, () => {});
 const LIST_ID = "7d8f7a0e-6a51-4f0f-9a53-0c1f3f1f2a10";
@@ -32,7 +32,7 @@ const everyday = createEveryday({ bridge: () => createBridge(() => false), launc
 const control = await createControl({
   give: async (text, _, files) => { given.push([text, files]); tasks.add([{ title: text, details: text }], { said: text }); return { now: [text], later: [] }; }, attach: async (name, data) => { kept.push([name, data.length]); return `Attached/${name}`; }, later: { list: () => [], remove: () => {} }, page: async () => null,
   settings: { get: () => settings, set: async (update) => ({ ...settings, ...update }) }, ring: { get: () => ringing, answer: async ({ kind }) => { answered.push(kind); return true; }, saveNumber: async (number) => number.length > 9 }, tandem: { get: () => null, start: async () => ({ now: [], later: [] }), again: () => {}, break: () => {}, stop: () => {} }, lift: { get: () => null, start: () => {}, done: () => {}, ask: () => {}, answer: () => {}, stop: () => {} }, mine: { list: () => [], set: async (list) => list, add: async (item) => [item] },
-  tell: (task, text) => tasks.tell(task, text), learned: { list: async () => ({ ways: [], knowHow: [] }), settle: async (task, isKept) => { settled.push([task, isKept]); return true; }, forgetWay: async (way) => { forgotten.push(way); }, forgetKnowHow: async (name) => { forgotten.push(name); } },
+  tell: (task, text) => tasks.tell(task, text), learned: { list: async () => ({ ways: [], knowHow: [] }), settle: async (task, isKept) => { settled.push([task, isKept]); return true; }, forgetWay: async (way) => { forgotten.push(way); }, forgetKnowHow: async (name) => { forgotten.push(name); }, introduce: async (text) => ({ facts: [text], noted: [] }) },
   arrival: { get: () => ({ at: 5, sent: [{ text: "papa ka bill", sentAt: 1, taskIds: [], isSorted: false }] }), putAway: () => { putAway.push(1); } },
   moments: { meet: () => {}, sites: () => [{ id: "plan", site: "youtube.com" }], opened: (plan) => { reachedPlans.push(plan); return true; } }, port: PORT, tasks, bridge: createBridge(() => false), everyday, desk, machine: async () => ({ phone: null, cpu: 1, memoryGb: 1, totalGb: 2, cores: 2, canRunCommands: true, isExtensionOld: false, system: "ubuntu" as const }),
   shot: async (id) => (id === "known" ? Buffer.from("jpg") : null), showFile: async (file) => { shown.push(file); return true; }, findFile: async (file) => (file.startsWith("Made/") ? fileURLToPath(new URL(`../package.json`, import.meta.url)) : null), openList: async ({ list }) => { opened.push(...(list ?? []).map(({ url }) => url)); return true; },

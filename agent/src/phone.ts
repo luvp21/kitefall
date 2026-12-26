@@ -96,7 +96,7 @@ type Options = {
   office?: () => Office;
   line: Line; tasks: () => Tasks; past: readonly Task[];
   shot: (id: string) => Promise<Buffer | null>; listen: (audio: Buffer, type: string) => Promise<string>;
-  give: (text: string, isSpoken: boolean, files: readonly string[], sentAt: number) => Promise<Given>;
+  give: (text: string, isSpoken: boolean, files: readonly string[], sentAt: number, own?: string) => Promise<Given>;
   /** Keeps a photo or PDF in the work folder, and returns where it is. */
   attach: (name: string, data: Buffer) => Promise<string>;
   /** Reads a file a job made. Null if it is not in the work folder, or too big to send. */
@@ -291,15 +291,15 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
     if (await takeTick(text)) return;
     if (files.length === 0 && await takeLooseAnswer(text, incoming.sentAt)) return;
     if (readAnswer(text)) { await say(words("There is no open question right now.", "Abhi koi sawaal khula nahi hai.")); return; }
-    const { started, parts, isShown } = await takeWork(text, isSpoken, files, incoming.sentAt);
+    const { started, parts, isShown } = await takeWork(text, isSpoken, files, incoming.sentAt, incoming.own);
     if (!isShown) await tellTaken({ started, parts });
     await passOver(open);
   }
 
   /** Starts what is in a message, and says in words what became of it. */
-  async function takeWork(text: string, isSpoken: boolean, files: readonly string[], sentAt: number): Promise<Taken & { isShown?: boolean }> {
+  async function takeWork(text: string, isSpoken: boolean, files: readonly string[], sentAt: number, own = text): Promise<Taken & { isShown?: boolean }> {
     const known = new Set(tasks().list().map(({ id }) => id));
-    const { now, later, rang: late = [], passedOn = [], noted = [], unseen = [], isLift = false } = await give(text, isSpoken, files, sentAt);
+    const { now, later, rang: late = [], passedOn = [], noted = [], facts = [], unseen = [], isLift = false } = await give(text, isSpoken, files, sentAt, own);
     const heard = isSpoken ? [`🎙️ “${text}”`] : [];
     // The first move comes as a page.
     if (isLift) { if (heard.length > 0) await say(heard[0]); await app?.show("lift"); return { started: [], parts: [], isShown: true }; }
@@ -309,6 +309,7 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
     const titles = isFollowed ? later : [...now, ...later];
     const parts = [
       noted.length > 0 && `${words("From now on", "Aage se yaad rahega")}: ${noted.join(", ")}`,
+      facts.length > 0 && `${words("I’ll remember this about you", "Tumhare baare me yaad rakh liya")}:\n${facts.map((fact) => `• ${fact}`).join("\n")}`,
       passedOn.length > 0 && `${words("Passed on to", "Bata diya")}: ${passedOn.join(", ")}`,
       titles.length > 0 && `${isFollowed || now.length === 0 ? words("Kept for later", "Baad ke liye rakh liya") : words("Okay, the laptop is on it", "Theek hai, laptop sambhal lega")}:\n${titles.map((title) => `• ${title}`).join("\n")}`,
       late.length > 0 && `${words("Its time has passed, so I’m asking you now", "Iska time nikal gaya, isliye abhi pooch raha hoon")}: ${late.join(", ")}`,
@@ -368,7 +369,7 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
           const message = await read(incoming);
           if (message && CANCEL.has(plain(message.text))) await stopAll();
           else if (message) {
-            const { started, parts } = await takeWork(message.text, message.isSpoken, message.files, incoming.sentAt);
+            const { started, parts } = await takeWork(message.text, message.isSpoken, message.files, incoming.sentAt, incoming.own);
             taken = { started: [...taken.started, ...started], parts: [...taken.parts, ...parts] };
             found = { text: message.text, ids: started };
           }

@@ -99,7 +99,7 @@ This needs the sandbox and the document tools from above.
 Take a photo of the form, even a crooked one on a table, and say "fill this in". Kitefall lays the page flat, finds every empty line,
 box and tick box, and writes your answers on a clean copy as a PDF. The photo itself is never changed.
 
-- It uses your saved details and asks once for whatever is missing. It answers in the form's language.
+- It uses what it knows about you and asks once for whatever is missing, which it then remembers. It answers in the form's language.
 - ID, card and account numbers, signatures and promises such as "I declare" stay empty. Those are yours, by hand.
 - PDFs with real fields are filled through those fields. A form that was typed on a computer never leaves your laptop to be read, but its text
   goes to Sarvam to work out the answers.
@@ -182,10 +182,24 @@ Kitefall can't call your dentist or sign a letter. It gets the number, timings, 
 The job says what is really true, such as "Written, not sent yet" or "Ready, not paid yet", until you tick it, and never counts as done before that. Open steps come up once a day, at 7 pm
 unless you change it on the You page. On your phone, answer *1 done*.
 
-Save your name, address and college on the **You** page and forms fill themselves. Save the address of a website under a name too, such as
-"College marks site", and you can just say that name. These stay in `~/.kitefall/details.json`, readable
-only by you, and are sent to Sarvam only for a job that needs them. Contact details and full addresses are never put into a web address or a search. Passwords, cards and ID
-numbers are refused.
+### It knows you
+
+A letter that says "Dear [HOD's name]" is still work for you. Tell Kitefall about yourself once, on the **You** page, as text or by voice, or to the bot
+under `/you`: "I'm in third year at Riverside College, my HOD is Dr. Mehta, Mr Shah is my landlord." From then on "email my HOD, I need leave on
+Monday" is enough.
+
+- **It picks things up by itself.** Facts in the tasks you send, and your answers to its questions, are remembered. It tells you what it noted, and
+  next to each fact the You page shows the words it came from. What holds only for one job, such as a date, is not kept.
+- **It doesn't ask twice.** Before a question reaches you, Kitefall looks whether you answered it before.
+- **It leaves no blanks.** A letter with a placeholder such as [Your name] is sent back to be finished before you see it. If something is really
+  missing, you get one question with everything in it.
+- **It can write like you.** Paste an email you wrote, and what it writes in your name greets, talks and signs off like that.
+- **It works with websites too.** Save an address under a name, such as "College marks site", and you can just say that name.
+
+It learns only from your own words, never from a website or a file. Everything is kept in `~/.kitefall/details.json`, readable only by you. Names, places
+and habits go to Sarvam with each job. Your phone, email, address and long numbers go there only when a job needs them, and are never put into a web address or a
+search. Passwords, cards and ID numbers are refused, and health, religion and money troubles are left out unless you ask it to keep them. You can change or remove
+anything, or switch the remembering off.
 
 ### Your language
 
@@ -331,7 +345,7 @@ Everything the board does is in the bot's menu:
 | `/together 25 my report and the bills` | Work side by side. Your phone stays quiet until the break |
 | `/stuck my essay` | Tiny first moves, one at a time, with "I'm stuck" under each |
 | `/sky` | What you let go of, and your goal for the week |
-| `/you` | Your saved details, and what Kitefall learned |
+| `/you` | What Kitefall knows about you, a place to tell it more, and what it learned |
 | `/settings` | Voice, the daily reminder, the weekly goal and your treat |
 
 Two things still need the laptop: signing in or typing a password in its Chrome, and handing over a tab you have open.

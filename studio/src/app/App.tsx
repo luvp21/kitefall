@@ -3,7 +3,6 @@ import { useCallback, useEffect, useState } from "react";
 import { Brand } from "../shared/Mark";
 import { RingCard } from "../shared/RingCard";
 import { hungOf } from "../../../agent/src/arrival";
-import { untilNewYear } from "../../../agent/src/year";
 import { post, useAgent } from "../shared/agent";
 import { isActive } from "../shared/types";
 import { CutScene } from "./CutScene";
@@ -45,7 +44,6 @@ export function App({ look, setLook }: { look: Look; setLook: (look: Look) => vo
     </a>
   );
   const openId = place.get("task");
-  const year = untilNewYear();
   // On the line they fall by themselves, so nothing else has to be said about them.
   const fallsOnLine = isLivePage && cut !== null && !cut.reached && arrival !== null && cut.kites.every(({ id }) => hungOf(arrival, tasks ?? []).some((hung) => hung.id === id));
   useEffect(() => { if (fallsOnLine) nextCut(); }, [fallsOnLine, nextCut]);
@@ -55,7 +53,6 @@ export function App({ look, setLook }: { look: Look; setLook: (look: Look) => vo
         <Brand />
         <nav aria-label="Main">{link("/", "Home", isLivePage ? 0 : waiting)}{link("/tasks", "Tasks")}{link("/sky", "Let go")}{link("/you", "You")}</nav>
         <div className="tail">
-          {year && <span className="year-left num">{year.text}</span>}
           {settings && <button className="round" type="button" aria-pressed={settings.isVoiceOn} onClick={() => void act("/api/settings", { isVoiceOn: !settings.isVoiceOn })} aria-label="Say results out loud" title={settings.isVoiceOn ? "Kitefall says results out loud. Press to mute" : "Muted. Press to hear results"}>{settings.isVoiceOn ? <Volume2 size={18} strokeWidth={1.5} /> : <VolumeX size={18} strokeWidth={1.5} />}</button>}
         </div>
       </header>

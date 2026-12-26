@@ -43,14 +43,14 @@ Kitefall never tries to solve one. It fills in everything else, then calls you w
 ## How long it takes
 
 On 26 December 2026 we sent four messages to a test copy while it was off, then started it. The four: read an electricity bill, fill in an
-internship form, type 18 rows of marks into a college site, and make five slides. We did that three times, and counted
+internship form, type 18 rows of marks into a college site, and make five slides. We did that four times, and counted
 from the moment the messages arrived, about 1.5 seconds after the start.
 
-| | First | Second | Third |
-|---|---|---|---|
-| All four jobs had started after | 7 s | 8 s | 8 s |
-| Everything was over after | 80 s | 70 s | 85 s |
-| Done, and left for the user | 2 and 2 | 2 and 2 | 2 and 2 |
+| | First | Second | Third | Fourth |
+|---|---|---|---|---|
+| All four jobs had started after | 7 s | 8 s | 8 s | 7 s |
+| Everything was over after | 80 s | 70 s | 85 s | 52 s |
+| Done, and left for the user | 2 and 2 | 2 and 2 | 2 and 2 | 2 and 2 |
 
 Each question got its yes after about three seconds. The bill still has to be paid by a person, and the site refused one row because the
 file said 84 marks out of 70. The form and the marks site are practice pages of ours, and the bill is made up.

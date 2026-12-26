@@ -126,6 +126,15 @@ test("a note and what was forwarded with it are one message, and everything else
   assert.deepEqual(await heard({ text: "/status" }, bill), [["status", 0], ["", 1]]);
 });
 
+test("what somebody else wrote is kept apart from the user's own words", async () => {
+  const date = Math.floor(Date.now() / 1000);
+  const papa = { forward_origin: { type: "user" } };
+  const file = await paired("own.json");
+  pretendTelegram([[wrote({ date, text: "papa sent this" }), wrote({ date, text: "My name is Ramesh", ...papa }), wrote({ date: date + 9, text: "My name is Ramesh", ...papa }), wrote({ date: date + 20, text: "My name is Asha" })]]);
+  const news = await (await openTelegram(TOKEN, file, { gatherMs: 1 })).poll();
+  assert.deepEqual(news.map(({ own }) => own), ["papa sent this", "", undefined]);
+});
+
 test("a picture that arrives a moment after its note is waited for", async () => {
   const now = Math.floor(Date.now() / 1000);
   const file = await paired("moment.json");

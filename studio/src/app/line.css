@@ -4,9 +4,6 @@
 .line[data-count="0"] { height: 88px; }
 .line > svg { position: absolute; top: 0; left: 0; width: 100%; height: 80px; overflow: visible; }
 .line > svg path { fill: none; stroke: var(--thread); stroke-width: 1.5; stroke-linejoin: round; transition: d .9s var(--ease); }
-/* What is right of it is the next year, and nothing hangs there. */
-.year { position: absolute; top: 0; bottom: 0; left: 89%; padding: 40px 0 0 12px; border-left: 1px dashed var(--ink-3); color: var(--ink-2); font-size: 17px; font-weight: 500; line-height: 24px; mask-image: linear-gradient(#000 60%, transparent); }
-.line[data-count="0"] .year { mask-image: none; }
 .line ol { margin: 0; padding: 0; list-style: none; }
 .line li { position: absolute; top: 0; left: 0; width: min(calc(var(--span) * 1cqw), 216px); transform: translate(calc(var(--x) * 1cqw - 50%), var(--y)); transition: transform .9s var(--ease); animation: hung var(--slow) var(--ease) backwards; }
 @keyframes hung { from { opacity: 0; } }
@@ -47,7 +44,6 @@ li[data-state="new"] > .cloth { scale: .5; }
   .line:is([data-count="3"], [data-count="4"], [data-count="5"], [data-count="6"]) { container-type: normal; }
   .line:is([data-count="3"], [data-count="4"], [data-count="5"], [data-count="6"]) > :is(svg, ol) { min-width: 640px; }
   .line:is([data-count="3"], [data-count="4"], [data-count="5"], [data-count="6"]) > ol { container-type: inline-size; }
-  .year { display: none; }
 }
 @media (max-height: 760px) { .line[data-low="true"] { height: 196px; } .line[data-low="true"] .label > p { -webkit-line-clamp: 1; } }
 @media (prefers-reduced-motion: reduce) { .line > svg path, .line li, .slip, .line .cloth { transition: none !important; animation: none !important; } .line li[data-state="cut"] > .cloth { visibility: hidden; } }

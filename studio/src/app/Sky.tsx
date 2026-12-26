@@ -1,7 +1,7 @@
 import { Download } from "lucide-react";
 import { type FormEvent, useMemo, useRef, useState } from "react";
 import { type Kite as CutKite, kitesOf, thisWeek } from "../../../agent/src/sky";
-import { letGo } from "../../../agent/src/year";
+import { LET_GO } from "../../../agent/src/pitch";
 import { Kite } from "../shared/Kite";
 import { longTime, putOff } from "../shared/format";
 import type { Settings, Task } from "../shared/types";
@@ -80,7 +80,7 @@ export function Sky({ tasks, settings, place, act, say }: Props) {
     <main className="page sky-page">
       <div className="let-go">
         <div>
-          <h1>{cut.length} {cut.length === 1 ? "thing" : "things"} you {letGo()}</h1>
+          <h1>{cut.length} {cut.length === 1 ? "thing" : "things"} you {LET_GO}</h1>
           <dl>{facts.map(({ name, value }) => <div key={name}><dt>{name}</dt><dd className="num">{value}</dd></div>)}</dl>
           <div className="buttons"><button className="btn dark big" type="button" onClick={save}><Download size={18} strokeWidth={1.75} aria-hidden="true" />Save as a picture</button></div>
         </div>

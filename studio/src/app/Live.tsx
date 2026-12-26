@@ -99,7 +99,7 @@ export function Live({ tasks, later, arrival, phone, said, lift, tandem, say, ac
       {lift && <LiftCard key={lift.startedAt} lift={lift} act={act} />}
       {said && !lift && <p className="said" role="status" lang={/\p{Script=Devanagari}/u.test(said) ? "hi" : undefined} key={said}><Volume2 size={18} strokeWidth={1.5} aria-hidden="true" />{said}</p>}
       {queued.length > 0 && <p className="queue"><State status="queued" /> {queued.map(({ title }) => title).join(", ")}</p>}
-      {!(isFocus && lift) && <Composer mic={mic} attached={attached} text={text} setText={setText} onTalk={talk} onGive={give} placeholder={minutes ? "Say the whole pile. Kitefall takes the boring ones" : isHome ? "What have you been putting off?" : "Hand over something else"} hasAutoFocus={isHome} tools={tandem || lift || hasArrived ? undefined : <TogetherSwitch minutes={minutes} onChange={setMinutes} />} />}
+      {!(isFocus && lift) && <Composer mic={mic} attached={attached} text={text} setText={setText} onTalk={talk} onGive={give} placeholder={minutes ? "Say the whole pile. Kitefall takes the boring ones" : isHome ? "Write it like a note to yourself" : "Hand over something else"} hasAutoFocus={isHome} tools={tandem || lift || hasArrived ? undefined : <TogetherSwitch minutes={minutes} onChange={setMinutes} />} />}
     </div>
   );
   if (isHome) {

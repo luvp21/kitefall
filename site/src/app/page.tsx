@@ -2,24 +2,21 @@ import Image from "next/image";
 import { Board } from "@/components/Board";
 import { Get } from "@/components/Get";
 import { Line } from "@/components/Line";
+import { Known } from "@/components/Known";
 import { Moment } from "@/components/Moment";
 import { CHORES, QUESTIONS, RULES } from "@/content/home";
-import { headlineOn } from "@/lib/year";
+import { SITE } from "@/content/site";
 import home from "../../public/shots/home.webp";
 import css from "./home.module.css";
 
-/** The headline goes by the date, so the page is made again every hour. */
-export const revalidate = 3600;
-
 export default function Home() {
-  const { text, next } = headlineOn(new Date());
   return (
     <>
       <section className={`${css.hero} container`}>
-        <Line year={next} />
+        <Line />
         <div className={css.opening}>
-          <h1>{text}</h1>
-          <div><p className="lead">Send Kitefall what you’ve put off. Your laptop does it, and asks before anything final.</p><Get /></div>
+          <h1>{SITE.headline.split(/(?<=\.) /).map((line) => <span key={line}>{line} </span>)}</h1>
+          <div><p className="lead">Send it your everyday tasks like a note to yourself. Your laptop does them, and asks before anything final.</p><Get /></div>
         </div>
         <Board />
       </section>
@@ -27,6 +24,11 @@ export default function Home() {
       <section className="container">
         <div className={css.split}><h2>Send it like a note to yourself</h2><p className="lead">Remembered something on the way home? Message it to Kitefall on Telegram. It waits while your laptop is closed, and gets done when you open it.</p></div>
         <Moment />
+      </section>
+
+      <section className="container">
+        <div className={css.split}><h2>It knows you, so it doesn’t ask</h2><p className="lead">Kitefall remembers who you are, who your people are and how you write. No question twice, and no [Your name] left for you to fill in.</p></div>
+        <Known />
       </section>
 
       <section className={`${css.chores} container`}>

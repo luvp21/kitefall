@@ -13,7 +13,7 @@ export type Moment = { kind: "site"; name: string; site: string } | { kind: "bac
 export type Ring = { id: string; title: string; details: string; /** Set when it is the last step of a finished job. */ step: { lastDate: string } | null; person: string; at: number; mood: "asking" | "calling" | "writing" | "message" | "checking"; isListening: boolean; number: string | null; message: string; moment: Moment | null; moves: { text: string; minutes: number }[] };
 /** How the user likes things, in their words, and what Kitefall worked out how to do. */
 export type Learned = { ways: { id: string; text: string; words: string; at: number }[]; knowHow: { name: string; description: string; uses: number; firstSeconds: number; lastSeconds: number }[] };
-export type Given = { added: number; later: string[]; passedOn: string[]; noted: string[]; unseen: string[]; isLift: boolean };
+export type Given = { added: number; later: string[]; passedOn: string[]; noted: string[]; facts: string[]; unseen: string[]; isLift: boolean };
 /** The user and Kitefall working side by side. Questions wait for the break. */
 export type Tandem = { phase: "focus" | "break" | "over"; minutes: number; startedAt: number; endsAt: number; yours: { taskId: string; title: string } | null };
 /** Work that was only ever the user's own. Kitefall just keeps it on the list. */
@@ -26,8 +26,8 @@ export type Step = { kind: StepKind; text: string; detail?: string; at: number }
 export type Change = { path: string; isNew: boolean; added: number; removed: number; lines: { mark: "same" | "added" | "removed" | "gap"; number: number | null; text: string }[] };
 export type Checks = { passed: number; failed: number; tests: { name: string; isPassed: boolean }[] };
 export type Bench = { change: Change | null; checks: Checks | null; output: string; pages: { count: number; at: number } | null; draft: string | null };
-export type Settings = { isVoiceOn: boolean; checkInAt: string; weekGoal: number; treat: string };
-export type Detail = { label: string; value: string };
+export type Settings = { isVoiceOn: boolean; checkInAt: string; weekGoal: number; treat: string; isRemembering: boolean; writing: string };
+export type Detail = { label: string; value: string; /** Who it is about, if it is not the user. */ person?: string; /** What the user said, if Kitefall picked it up by itself. */ words?: string; at?: number };
 export type Status = "queued" | "working" | "waiting" | "done" | "failed" | "stopped";
 export type Question = { kind: "approve" | "question" | "takeover"; text: string; detail?: string };
 /** A page Kitefall opened for the user, at its place in the order. */

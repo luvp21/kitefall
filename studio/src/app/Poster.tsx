@@ -1,6 +1,6 @@
 import type { Ref } from "react";
 import type { Kite as CutKite } from "../../../agent/src/sky";
-import { letGo, untilNewYear } from "../../../agent/src/year";
+import { LET_GO } from "../../../agent/src/pitch";
 import { Kite, sizeOf } from "../shared/Kite";
 import { MarkCloth } from "../shared/Mark";
 import { toneOf } from "./CutScene";
@@ -11,7 +11,7 @@ const PER_ROW = 9;
 const FLOOR = 1010;
 const ROW = 74;
 const BIGGER = 1.35;
-const [LINE, YEAR_AT] = [168, 900];
+const LINE = 168;
 const ENDS = 14;
 
 /** Where one of them came to rest. It is worked out from its name, so the same job always lies in the same place. */
@@ -25,18 +25,16 @@ function restOf({ id }: CutKite, index: number) {
 /** Everything that was cut, in one picture: a level line, and a pile of paper on the floor. Every kite is a real job, and the longer it hung the bigger it is. */
 export function Poster({ kites, facts, picture }: { kites: readonly CutKite[]; facts: readonly string[]; picture?: Ref<SVGSVGElement> }) {
   const shown = kites.slice(0, MOST);
-  const year = untilNewYear()?.next;
   const things = kites.length === 1 ? "thing" : "things";
   return (
-    <svg ref={picture} className="poster" viewBox={`0 0 ${SIDE} ${SIDE}`} role="img" aria-label={`${kites.length} ${things} I ${letGo()}. ${facts.join(". ")}`} fontFamily="'Anek Latin Variable', sans-serif">
+    <svg ref={picture} className="poster" viewBox={`0 0 ${SIDE} ${SIDE}`} role="img" aria-label={`${kites.length} ${things} I ${LET_GO}. ${facts.join(". ")}`} fontFamily="'Anek Latin Variable', sans-serif">
       <rect width={SIDE} height={SIDE} fill="var(--page)" />
       <g transform="translate(64 56) scale(1.7)" color="var(--ink)"><MarkCloth /></g>
       <text x="116" y="88" fontSize="34" fontWeight="500" fill="var(--ink)">Kitefall</text>
       <path d={`M0 ${LINE}H${SIDE}`} stroke="var(--thread)" strokeWidth="3" />
-      {Array.from({ length: Math.min(ENDS, kites.length) }, (_, index) => <path key={index} d={`M${((index + 0.5) * (YEAR_AT - 40)) / Math.min(ENDS, kites.length)} ${LINE}q${index % 2 ? 3 : -3} 14 ${index % 2 ? 8 : -8} 26`} fill="none" stroke="var(--thread)" strokeWidth="3" strokeLinecap="round" />)}
-      {year && <><path d={`M${YEAR_AT} ${LINE - 40}V${LINE + 130}`} stroke="var(--ink-3)" strokeWidth="2" strokeDasharray="7 8" /><text x={YEAR_AT + 22} y={LINE + 48} fontSize="34" fontWeight="500" fill="var(--ink-2)">{year}</text></>}
+      {Array.from({ length: Math.min(ENDS, kites.length) }, (_, index) => <path key={index} d={`M${((index + 0.5) * SIDE) / Math.min(ENDS, kites.length)} ${LINE}q${index % 2 ? 3 : -3} 14 ${index % 2 ? 8 : -8} 26`} fill="none" stroke="var(--thread)" strokeWidth="3" strokeLinecap="round" />)}
       <text x="56" y="484" fontSize="300" fontWeight="500" letterSpacing="-14" fill="var(--ink)">{kites.length}</text>
-      <text x="64" y="560" fontSize="56" fontWeight="500" letterSpacing="-1" fill="var(--ink)">{things} I {letGo()}</text>
+      <text x="64" y="560" fontSize="56" fontWeight="500" letterSpacing="-1" fill="var(--ink)">{things} I {LET_GO}</text>
       {facts.map((fact, index) => <text key={fact} x="64" y={620 + index * 44} fontSize="32" fill="var(--ink-2)">{fact}</text>)}
       {shown.map((kite, index) => {
         const size = Math.round(sizeOf(kite.hungDays) * BIGGER);

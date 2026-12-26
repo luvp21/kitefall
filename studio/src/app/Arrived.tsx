@@ -1,7 +1,6 @@
 import { Check, RotateCcw } from "lucide-react";
 import { useMemo } from "react";
 import { type Arrival, type Hung, hungOf, sumUp } from "../../../agent/src/arrival";
-import { untilNewYear } from "../../../agent/src/year";
 import { Downloads } from "../shared/Downloads";
 import { useNow } from "../shared/agent";
 import { clock, soonAfter, timeTaken, when } from "../shared/format";
@@ -55,7 +54,7 @@ export function Arrived({ arrival, tasks, act, onOpen }: { arrival: Arrival; tas
   const left = hung.filter(({ state }) => state !== "cut").length;
   return (
     <section className="arrived" data-phase={isUnread ? "new" : end ? "over" : "going"}>
-      <Line items={hung.map((item) => itemOf(item, tasks.find(({ id }) => id === item.id), now, onOpen))} year={untilNewYear()?.next ?? null} label="Sent while the laptop was closed" isLow />
+      <Line items={hung.map((item) => itemOf(item, tasks.find(({ id }) => id === item.id), now, onOpen))} label="Sent while the laptop was closed" isLow />
       <div className="tells" role="status">
         <h1>{isUnread ? `You sent ${things(arrival.sent.length)} while the laptop was closed` : end ? end.title : `${left} still hanging`}</h1>
         <p>{isUnread ? "Finding the jobs in them." : end ? `${end.rest ? `${end.rest} ` : ""}${lastEnd > arrival.at ? soonAfter(lastEnd - arrival.at) : ""}` : `${things(hung.length)} from your phone`}</p>

@@ -2,16 +2,24 @@ import { readFile, rename, writeFile } from "node:fs/promises";
 import { z } from "zod";
 import { isPrivateField } from "./gate.ts";
 
-const MAX_DETAILS = 60;
+const MAX_DETAILS = 200;
 const LONG = 25;
-/** Contact details and full addresses. A city or college is fine to search for. */
-const isTelling = (value: string) => value.includes("@") || value.replace(/\D/g, "").length >= 6 || value.length >= LONG;
-export const detail = z.object({ label: z.string().trim().min(1).max(60), value: z.string().trim().min(1).max(500) });
+export const detail = z.object({
+  label: z.string().trim().min(1).max(60), value: z.string().trim().min(1).max(500),
+  /** Who it is about, if it is not the user: "Papa". */
+  person: z.string().trim().max(40).optional(),
+  /** What the user said when Kitefall picked this up, and when. Not there if they typed it in themselves. */
+  words: z.string().max(300).optional(), at: z.number().optional(),
+});
 export const details = z.array(detail).max(MAX_DETAILS);
 export type Detail = z.infer<typeof detail>;
 
 /** Passwords, cards and ID numbers are never kept, whoever asks for it. */
 export const canKeep = ({ label }: Pick<Detail, "label">) => !isPrivateField({ type: "text", label });
+/** What reaches the user or finds their home. It goes only to a job that asks for it. */
+export const isContact = ({ label, value }: Pick<Detail, "label" | "value">) => value.includes("@") || value.replace(/\D/g, "").length >= 6 || /address|\bpata\b/i.test(label);
+/** Also a full address under another name. A city or a college is fine to search for, however long its name is. */
+const isTelling = (item: Detail) => isContact(item) || (item.value.length >= LONG && (/\d/.test(item.value) || item.value.split(",").length > 2));
 const plain = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}@]+/gu, "");
 
 function decoded(text: string): string {
@@ -23,7 +31,7 @@ const isAddress = (value: string) => /^https?:\/\/\S+$/i.test(value);
 
 /** Whether a web address or search has one of the user's details in it. A page could ask for that to carry them off. */
 export const carriesDetails = (text: string, list: readonly Detail[]) =>
-  list.some(({ value }) => !(isAddress(value) && text.trim().startsWith(value)) && isTelling(value) && plain(value).length > 0 && plain(decoded(text)).includes(plain(value)));
+  list.some((item) => !(isAddress(item.value) && text.trim().startsWith(item.value)) && isTelling(item) && plain(item.value).length > 0 && plain(decoded(text)).includes(plain(item.value)));
 
 const wordsIn = (label: string) => label.toLowerCase().replace(/e-mail/g, "email").split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean);
 /** A name field is the user's own unless it says whose it is, such as "Father's name" or "User name". */
@@ -42,11 +50,13 @@ export async function openDetails(file: string) {
   const text = await readFile(file, "utf8").catch((cause) => { if (cause.code === "ENOENT") return "[]"; throw cause; });
   let current: readonly Detail[] = details.parse(JSON.parse(text));
   async function set(update: readonly Detail[]) {
-    current = details.parse(update.filter(canKeep));
+    // A page only sends names and answers, so where an unchanged one came from is looked up again.
+    const origin = ({ label, value }: Detail) => current.find((old) => old.label === label && old.value === value);
+    current = details.parse(update.filter(canKeep).map((item) => ({ ...origin(item), ...item })));
     await writeFile(`${file}.new`, JSON.stringify(current), { mode: 0o600 });
     await rename(`${file}.new`, file);
     return current;
   }
-  return { list: () => current, set, add: (item: Detail) => set([...current.filter(({ label }) => label.toLowerCase() !== item.label.toLowerCase()), item]) };
+  return { list: () => current, set, add: (item: Detail) => set([...current.filter(({ label }) => plain(label) !== plain(item.label)), item].slice(-MAX_DETAILS)) };
 }
 export type Details = Awaited<ReturnType<typeof openDetails>>;

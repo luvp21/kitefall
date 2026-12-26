@@ -9,7 +9,7 @@ import { flying, kitesOf, thisWeek } from "../sky.ts";
 import { type Tandem, workedOn } from "../tandem.ts";
 import { type Task, isOver } from "../tasks.ts";
 import type { Way } from "../ways.ts";
-import { headline, letGo } from "../year.ts";
+import { LET_GO, QUESTION } from "../pitch.ts";
 import { clockWords, comingUp, countOf, cutTo, howLong, tagOf, when } from "./words.ts";
 
 const MOST_LINES = 8;
@@ -27,7 +27,7 @@ const pairs = (list: readonly Button[]): Button[][] => Array.from({ length: Math
 export function menuPage(tasks: readonly Task[], waiting: number, planned: number): Page {
   const going = tasks.filter((task) => !isOver(task)).length;
   return {
-    text: `*Kitefall*\n${going > 0 ? `${countOf(going, "job")} going on your laptop.` : headline().replace(/(?<!\?)$/, ".")} Send it to me like a note to yourself, as text, a voice note, a photo or a file.`,
+    text: `*Kitefall*\n${going > 0 ? `${countOf(going, "job")} going on your laptop.` : QUESTION} Send it to me like a note to yourself, as text, a voice note, a photo or a file.`,
     rows: pairs([
       { label: `Jobs${going > 0 ? ` (${going})` : ""}`, say: "jobs" }, { label: `Needs me${waiting > 0 ? ` (${waiting})` : ""}`, say: "left" },
       { label: `Later${planned > 0 ? ` (${planned})` : ""}`, say: "later" }, { label: "Work together", say: "together" },
@@ -50,7 +50,7 @@ export const helpPage = (): Page => ({
 /later what is planned
 /together work side by side, such as /together 25 my report
 /stuck get started on something, such as /stuck my essay
-/sky what you let go of
+/sky what you stopped putting off
 /you your details, and what I learned
 /settings voice, daily reminder and weekly goal
 /stop stop the jobs you sent from here
@@ -111,14 +111,24 @@ export function skyPage(tasks: readonly Task[], { weekGoal, treat }: Settings): 
   const cut = kites.slice(0, MOST_LINES).map(({ title, cutAt, isYours }) => `🪁 ${title}\n${isYours ? "You" : "Kitefall"}, ${when(cutAt)}`);
   const still = open.slice(0, MOST_LINES).map(({ title, isYours, minutes }) => `• ${title}${isYours && minutes ? ` (${minutes} min of yours)` : ""}`);
   return {
-    text: [kites.length > 0 ? `*${countOf(kites.length, "thing")} you ${letGo()}*\n${week.length} this week${goal}` : `*Nothing let go yet*${goal}`, cut.length > 0 && cut.join("\n\n"), still.length > 0 && `*Still up there*\n${still.join("\n")}`].filter(Boolean).join("\n\n"),
+    text: [kites.length > 0 ? `*${countOf(kites.length, "thing")} you ${LET_GO}*\n${week.length} this week${goal}` : `*Nothing let go yet*${goal}`, cut.length > 0 && cut.join("\n\n"), still.length > 0 && `*Still up there*\n${still.join("\n")}`].filter(Boolean).join("\n\n"),
     rows: [[{ label: "Set a weekly goal", say: "settings" }, MENU]],
   };
 }
 
-export function youPage(details: readonly Detail[]): Page {
-  const list = details.length > 0 ? "Tap one to see it. I use these to fill in forms and letters." : "Nothing saved yet. Add your name, college or address once, and I never have to ask again.";
-  return { text: `*About me*\n${list}`, rows: [...pairs(details.map(({ label }) => ({ label: cutTo(label, BUTTON_LENGTH), say: `detail:${tagOf(label)}` }))), [{ label: "+ Add", say: "add" }, { label: "What I learned", say: "learned" }], [MENU]] };
+/** Telegram takes no more than a hundred buttons, and nobody reads that many. */
+const MOST_DETAILS = 24;
+export function youPage(details: readonly Detail[], hasWriting: boolean): Page {
+  const shown = details.slice(-MOST_DETAILS);
+  const more = details.length > shown.length ? ` These are the last ${shown.length} of ${details.length}, the rest is on the board.` : "";
+  const list = details.length > 0 ? `Tap one to see it. I use these in every job, so I don’t have to ask you.${more}` : "Nothing saved yet. Tell me about yourself once, and I never have to ask again.";
+  return {
+    text: `*About me*\n${list}`,
+    rows: [
+      ...pairs(shown.map(({ label }) => ({ label: cutTo(label, BUTTON_LENGTH), say: `detail:${tagOf(label)}` }))), [{ label: "Tell me about you", say: "about" }, { label: "+ Add one", say: "add" }],
+      [hasWriting ? { label: "Forget how I write", say: "unwriting" } : { label: "Write like me", say: "writing" }, { label: "What I learned", say: "learned" }], [MENU],
+    ],
+  };
 }
 export const detailPage = ({ label, value }: Detail): Page => ({ text: `*${label}*\n${value}`, rows: [[{ label: "Change it", say: `edit:${tagOf(label)}` }, { label: "Remove it", say: `undetail:${tagOf(label)}` }], [{ label: "‹ About me", say: "you" }]] });
 

@@ -20,7 +20,7 @@ let folder = "";
 before(async () => { folder = await mkdtemp(join(tmpdir(), "kitefall-work-")); await writeFile(join(folder, "keep.txt"), "mine"); });
 after(() => rm(folder, { recursive: true, force: true }));
 
-function start(moves: Parameters<typeof script>[0], more: Partial<Reporter> = {}, job = "Write the total\nWrite 40 into total.txt", ways: readonly Way[] = [], earlier = "", { surface, saved = [] }: { surface?: Surface; saved?: Detail[] } = {}, home = folder) {
+function start(moves: Parameters<typeof script>[0], more: Partial<Reporter> = {}, job = "Write the total\nWrite 40 into total.txt", ways: readonly Way[] = [], earlier = "", { surface, saved = [], onAnswer }: { surface?: Surface; saved?: Detail[]; onAnswer?: (question: string, answer: string) => Promise<Detail[]> } = {}, home = folder) {
   const lessons: Lesson[] = [];
   const opened: string[] = [];
   const model = script(moves);
@@ -32,7 +32,7 @@ function start(moves: Parameters<typeof script>[0], more: Partial<Reporter> = {}
     crew: ({ check }) => { if (check) checks.push(check); }, ask: async ({ text }) => { asked.push(text); return "no"; }, ...more,
   };
   const result = doTask(job, {
-    folder, ways, onLesson: (lesson) => { lessons.push(lesson); }, said: "write the total, and book the train", others: ["Book the train"], earlier, trusted: "", language: "English", canRunCommands: true, isHandedOver: false,
+    folder, ways, onAnswer, onLesson: (lesson) => { lessons.push(lesson); }, said: "write the total, and book the train", others: ["Book the train"], earlier, trusted: "", language: "English", canRunCommands: true, isHandedOver: false,
     openSurface: async () => { if (!surface) throw new Error("no browser here"); return surface; }, allowedLocal: [], report, signal: new AbortController().signal, skills: [], plugins: [],
     places: { home, store: join(home, ".store") }, keepFile: async (path) => path, rowsBefore: null, details: { list: () => saved, set: async (list) => [...list], add: async (item) => [item] }, readPages: async () => "", keepWebFile: async (url) => `Downloaded/${url.split("/").at(-1)}`, savePages: async () => {}, openTabs: async (urls) => { opened.push(...urls); return true; }, think: model.think,
   });
@@ -192,12 +192,28 @@ test("work with something still to do can't end without saying what", { skip }, 
   assert.match(model.asked[1].messages.at(-1)?.content ?? "", /still_to_do is buy, but your_step is empty/);
 });
 
-test("everything worth remembering is offered in one question, without what is secret", { skip }, async () => {
-  const offered: (string | undefined)[] = [];
-  const save = { name: "save_details", args: { details: [{ label: "City", value: "Pune" }, { label: "Roll number", value: "21" }, { label: "Password", value: "x" }] } };
-  const { result } = start([save, done], { ask: async ({ text, detail }) => { offered.push(text, detail); return "yes"; } });
+test("what the user answers is passed on to be remembered, and what they said before isn't asked", { skip }, async () => {
+  const heard: string[][] = [];
+  const asked: string[] = [];
+  const question = (text: string) => ({ name: "ask_user", args: { question: text } });
+  const { model, result } = start([question("What is your roll number?"), question("Which college are you in?"), question("Which college is the form for?"), done], {
+    ask: async ({ text }) => { asked.push(text); return "21"; },
+  }, "Write to my HOD", [], "", { saved: [{ label: "College", value: "Riverside College" }, { label: "HOD", value: "Dr. Mehta" }, { label: "Phone", value: "00000 12345" }], onAnswer: async (what, answer) => { heard.push([what, answer]); return []; } });
   await result;
-  assert.deepEqual(offered, ["Remember your city and roll number for next time", "City: Pune\nRoll number: 21"]);
+  assert.deepEqual(asked, ["What is your roll number?", "Which college is the form for?"], "the second time they are asked, as it may be something else");
+  assert.deepEqual(heard, [["What is your roll number?", "21"], ["Which college is the form for?", "21"]]);
+  assert.match(model.asked[2].messages.at(-1)?.content ?? "", /told you before:\nCollege: Riverside College/);
+  const first = model.asked[0].messages.at(-1)?.content ?? "";
+  assert.match(first, /- HOD: Dr\. Mehta/);
+  assert.match(first, /my_details when a letter, form or message needs it: Phone/);
+  assert.ok(!first.includes("00000 12345"), "a phone number goes only to a job that asks for it");
+});
+
+test("a letter with a placeholder is sent back once", { skip }, async () => {
+  const end = (details: string) => ({ name: "finish", args: { is_done: true, summary: "The email is ready", details } });
+  const { model, result } = start([end("Dear [HOD's name],"), end("Dear Dr. Mehta,")], {}, "Write to my HOD", [], "", { saved: [{ label: "HOD", value: "Dr. Mehta" }] });
+  assert.equal((await result).details, "Dear Dr. Mehta,");
+  assert.match(model.asked[1].messages.at(-1)?.content ?? "", /\[HOD's name\].*\nYou know this about them:\nHOD: Dr\. Mehta/s);
 });
 
 /** A form with one field that a page can refuse to keep. */

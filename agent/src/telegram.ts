@@ -24,7 +24,7 @@ const SECOND = 1000;
 const OLD_BUTTON = "-";
 const COMMANDS = Object.entries({
   menu: "Everything in one place", jobs: "Every job, and what can be done about it", left: "What needs you", later: "What is planned", together: "Work side by side, with a break at the end",
-  stuck: "Get started on something", sky: "What you let go of", you: "Your details, and what I learned", settings: "Voice, daily reminder and weekly goal",
+  stuck: "Get started on something", sky: "What you stopped putting off", you: "Your details, and what I learned", settings: "Voice, daily reminder and weekly goal",
   status: "See how your jobs are going", stop: "Stop the jobs you sent from here", help: "What you can send",
 }).map(([command, description]) => ({ command, description }));
 /** Room for the marks around words, which count too. */
@@ -180,9 +180,11 @@ export async function openTelegram(through: string | Central, ownerFile: string,
     const recording = album[0].voice ?? album[0].audio;
     const files = album.flatMap(filesOf);
     const command = /^\/(\w+)/.exec(album[0].text ?? "")?.[1].toLowerCase();
+    const wordsOf = (items: readonly Message[]) => items.map(({ text, caption }) => text ?? caption ?? "").filter(Boolean).join("\n").trim();
+    const written = album.filter(({ forward_origin }) => !forward_origin);
     return {
       // "/status" from the menu is the same as the word.
-      text: album.map(({ text, caption }) => text ?? caption ?? "").filter(Boolean).join("\n").trim().replace(/^\/(?=\p{L})/u, ""),
+      text: wordsOf(album).replace(/^\/(?=\p{L})/u, ""), ...(written.length < album.length ? { own: wordsOf(written) } : {}),
       sentAt: album[0].date * SECOND, settled: () => settle(received), ...(command ? { command } : {}),
       voice: async () => (recording ? { audio: await load(recording, MAX_VOICE_BYTES), type: plainType(recording.mime_type ?? "audio/ogg") } : null),
       files: () => Promise.all(files.map(async ({ name, file }) => ({ name, data: await load(file, MAX_FILE_BYTES) }))),

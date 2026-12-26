@@ -26,9 +26,9 @@ export async function sendFile(file: File): Promise<string> {
   return data.file;
 }
 /** What to tell the user after handing something over, or null if the board already shows it. */
-export function noteAfter(text: string, { added, later, passedOn, noted, unseen, isLift }: Given): string | null {
+export function noteAfter(text: string, { added, later, passedOn, noted, facts, unseen, isLift }: Given): string | null {
   if (isLift) return null;
-  const notes = [noted.length > 0 && `From now on: ${noted.join(", ")}`, passedOn.length > 0 && `Passed on to: ${passedOn.join(", ")}`, later.length > 0 && `Saved for later: ${later.join(", ")}`, unseen.length > 0 && `Kitefall can’t notice when you open ${unseen.join(" or ")}. Give it a time or a website instead`].filter(Boolean);
+  const notes = [facts.length > 0 && `Remembered: ${facts.join(", ")}`, noted.length > 0 && `From now on: ${noted.join(", ")}`, passedOn.length > 0 && `Passed on to: ${passedOn.join(", ")}`, later.length > 0 && `Saved for later: ${later.join(", ")}`, unseen.length > 0 && `Kitefall can’t notice when you open ${unseen.join(" or ")}. Give it a time or a website instead`].filter(Boolean);
   if (notes.length > 0) return notes.join(". ");
   return added > 0 ? null : text ? `No job in “${text}”. Say what you want done.` : "Say what you want done with it.";
 }

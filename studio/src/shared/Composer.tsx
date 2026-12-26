@@ -7,7 +7,7 @@ import type { Mic } from "./useMic";
 
 type Props = { mic: Mic; attached: Attached; onTalk: () => void; onGive: (text: string) => Promise<boolean>; placeholder: string; hasAutoFocus?: boolean; tools?: ReactNode; /** What is in the box. It is kept outside, so it is still there when the screen around it changes. */ text: string; setText: (text: string) => void };
 
-function Listening({ mic }: { mic: Mic }) {
+export function Listening({ mic }: { mic: Mic }) {
   const now = useNow(true);
   return (
     <>

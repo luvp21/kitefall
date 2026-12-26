@@ -50,6 +50,7 @@ const nameBody = z.object({ name: z.string().min(1).max(64) });
 const tellBody = z.object({ id: z.uuid(), text: z.string().trim().min(1).max(2000) });
 const answerBody = z.object({ id: z.string(), answer: z.string().trim().min(1).max(4000) });
 const stepBody = z.object({ id: z.string(), isDone: z.boolean() });
+const aboutBody = z.object({ text: z.string().trim().min(1).max(6000) });
 const detailsBody = z.object({ details });
 const tandemBody = z.object({ order: z.enum(["again", "break", "stop"]) });
 const liftBody = z.discriminatedUnion("order", [z.object({ order: z.literal("start"), id: z.string() }), z.object({ order: z.enum(["done", "ask", "stop"]) }), z.object({ order: z.literal("answer"), text: z.string().trim().min(1).max(500) })]);
@@ -101,11 +102,11 @@ async function readJson<T>(request: IncomingMessage, schema: z.ZodType<T, unknow
 }
 
 /** The names of the jobs found in a message: the ones that started, and the ones kept for later. */
-export type Given = { now: string[]; later: string[]; /** Reminders whose time had passed already, so they ring now. */ rang?: string[]; /** Jobs that were already going on and heard about a change. */ passedOn?: string[]; /** What the user wants from now on. */ noted?: string[]; /** Things Kitefall has no way to notice being opened. */ unseen?: string[]; isLift?: boolean };
+export type Given = { now: string[]; later: string[]; /** Reminders whose time had passed already, so they ring now. */ rang?: string[]; /** Jobs that were already going on and heard about a change. */ passedOn?: string[]; /** What the user wants from now on. */ noted?: string[]; /** What it now knows about them. */ facts?: string[]; /** Things Kitefall has no way to notice being opened. */ unseen?: string[]; isLift?: boolean };
 export type Pair = { get: () => Tandem | null; start: (text: string, minutes: number, files: readonly string[]) => Promise<Given>; again: () => void; break: () => void; stop: () => void };
 export type Lifter = { get: () => Lift | null; start: (taskId: string) => void; done: () => void; ask: () => void; answer: (text: string) => void; stop: () => void };
 type Bell = { get: () => Ring | null; answer: (heard: Heard) => Promise<boolean>; /** False if that isn't a phone number. */ saveNumber: (number: string) => Promise<boolean> };
-export type Learned = { list: () => Promise<{ ways: readonly Way[]; knowHow: KnowHow[] }>; settle: (taskId: string, isKept: boolean) => Promise<boolean>; forgetWay: (id: string) => Promise<void>; forgetKnowHow: (name: string) => Promise<void> };
+export type Learned = { list: () => Promise<{ ways: readonly Way[]; knowHow: KnowHow[] }>; settle: (taskId: string, isKept: boolean) => Promise<boolean>; forgetWay: (id: string) => Promise<void>; forgetKnowHow: (name: string) => Promise<void>; /** Keeps everything the user tells about themselves, and gives it back in short. */ introduce: (text: string) => Promise<{ facts: string[]; noted: string[] }> };
 type Options = {
   give: (text: string, isSpoken: boolean, files: readonly string[]) => Promise<Given>; /** Keeps a file from the user, and returns where it is. */ attach: (name: string, data: Buffer) => Promise<string>; later: { list: () => Upcoming[]; remove: (id: string) => void }; page: (id: string, number: number) => Promise<Buffer | null>;
   arrival: Pick<Arrivals, "get" | "putAway">; moments: Pick<Moments, "sites" | "opened" | "meet">; port: number; tasks: Tasks; bridge: Bridge; everyday: Pick<Everyday, "poll" | "met" | "leave" | "tell" | "noted">; desk: Pick<Desk, "open" | "learn" | "start">; machine: () => Promise<Health>; settings: { get: () => Settings; set: (update: Partial<Settings>) => Promise<Settings> }; mine: Details; tell: (id: string, text: string) => boolean; learned: Learned; ring: Bell; lift: Lifter; tandem: Pair; shot: (id: string) => Promise<Buffer | null>; showFile: (file: string) => Promise<boolean>; /** Where a file of the work folder really is. */ findFile: (file: string) => Promise<string | null>; openList: (task: Task) => Promise<boolean>;
@@ -131,8 +132,8 @@ export async function createControl({ give, attach, later, page, moments, port, 
         if (request.headers.origin !== extension) throw new BadRequest("Only the extension can hand over a tab");
         return { added: tasks.add([{ title: titleOf(said || "Read what is attached"), details: text }], { said: text, tab, isSpoken }).length, later: [] };
       }
-      const { now, later: kept, passedOn = [], noted = [], unseen = [], isLift = false } = await (minutes ? tandem.start(text, minutes, files) : give(text, isSpoken, files));
-      return { added: now.length, later: kept, passedOn, noted, unseen, isLift };
+      const { now, later: kept, passedOn = [], noted = [], facts = [], unseen = [], isLift = false } = await (minutes ? tandem.start(text, minutes, files) : give(text, isSpoken, files));
+      return { added: now.length, later: kept, passedOn, noted, facts, unseen, isLift };
     },
     // Only this kind of content makes a browser ask first, so no other website can put files here.
     "/api/file": async (request) => {
@@ -235,6 +236,8 @@ export async function createControl({ give, attach, later, page, moments, port, 
       await mine.set(list);
       return { ok: true };
     },
+    // Someone telling about themselves never wants a job for it.
+    "/api/about": async (request) => learned.introduce((await readJson(request, aboutBody)).text),
     "/api/tell": async (request) => { const { id, text } = await readJson(request, tellBody); return { ok: tellTask(id, text) }; },
     "/api/way": async (request) => { const { id, isKept } = await readJson(request, wayBody); return { ok: await learned.settle(id, isKept) }; },
     "/api/forget-way": async (request) => { await learned.forgetWay((await readJson(request, idBody)).id); return { ok: true }; },

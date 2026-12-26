@@ -1,6 +1,6 @@
 import { Check, RotateCcw } from "lucide-react";
 import type { ReactNode } from "react";
-import { headline, untilNewYear } from "../../../agent/src/year";
+import { QUESTION } from "../../../agent/src/pitch";
 import { readyWords } from "../../../agent/src/left-to";
 import { clock, comingUp, putOff, timeTaken, waitsFor } from "../shared/format";
 import { State } from "../shared/parts";
@@ -40,14 +40,14 @@ export function Home({ tasks, later, startedId, act, onOpen, onAll, onStarter, p
   const isNew = tasks.length + later.length === 0;
   return (
     <>
-      <Line items={left} year={untilNewYear()?.next ?? null} label={left.length > 0 ? "Only these need you" : "Nothing is hanging over you"} />
+      <Line items={left} label={left.length > 0 ? "Only these need you" : "Nothing is hanging over you"} />
       <div className="ask-side">
-        <h1>{headline()}</h1>
+        <h1>{QUESTION}</h1>
         {children}
         {phone && <p className="tip">Out somewhere? Send it to Kitefall on {phone}, like a note to yourself. It’s on this line when you open the laptop.</p>}
       </div>
       <aside className="lately">
-        {isNew && <section><h2>Things people put off</h2><ul>{STARTERS.map((text) => <li key={text}><button type="button" onClick={() => onStarter(text)}><span>{text}</span></button></li>)}</ul></section>}
+        {isNew && <section><h2>Things people put off</h2><ul>{STARTERS.map((text) => <li key={text}><button type="button" onClick={() => onStarter(text)}><span>{text}</span></button></li>)}</ul><p className="tip">New here? <a href="/you">Tell it about yourself</a> once, and it won’t ask for your name again.</p></section>}
         {soon.length > 0 && <section><h2>Coming up</h2><ul>{soon.map(({ id, title, next, moment, isOnce }) => <li key={id}><button type="button" onClick={onAll}><span>{title}</span><small className="num">{moment ? waitsFor(moment, isOnce) : next ? comingUp(next) : ""}</small></button></li>)}</ul></section>}
         {lately.length > 0 && (
           <section><h2>Lately</h2><ul>{lately.map((task) => (

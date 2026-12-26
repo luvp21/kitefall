@@ -1,0 +1,14 @@
+.known { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: start; gap: var(--space-lg) var(--space-2xl); margin-top: var(--space-2xl); }
+.said { display: grid; gap: var(--space-xl); }
+.said > div { padding-top: var(--space-lg); border-top: 1px solid var(--color-rule); }
+.said h3 { font-size: var(--text-md); letter-spacing: 0; line-height: 1.6; }
+.said blockquote { max-width: 34ch; margin-top: 4px; color: var(--color-ink-2); font-size: var(--text-lead); line-height: 1.45; }
+.sheet { padding: var(--space-xl); border-radius: var(--radius-card); background: var(--color-surface); box-shadow: var(--shadow-lift); }
+.sheet p { max-width: 60ch; white-space: pre-line; overflow-wrap: anywhere; }
+.sheet p + p { margin-top: 12px; }
+.sheet .subject { padding-bottom: 16px; border-bottom: 1px solid var(--color-rule); font-weight: 500; }
+.sheet .subject + p { margin-top: 16px; }
+/* Orange means you, so it marks what came from you. */
+.sheet mark { background: none; color: inherit; text-decoration: underline 2px var(--color-accent); text-underline-offset: 5px; text-decoration-skip-ink: none; }
+.known figcaption { grid-column: 2; }
+@media (max-width: 60rem) { .known { grid-template-columns: minmax(0, 1fr); margin-top: var(--space-xl); } .known figcaption { grid-column: 1; } .sheet { padding: var(--space-lg); } }

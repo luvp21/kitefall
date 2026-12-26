@@ -15,7 +15,7 @@ import { noteAfter, post, useAgent, useNow, useWindowPicture } from "../shared/a
 import { clock, timeTaken } from "../shared/format";
 import { Ask, State, StepLine } from "../shared/parts";
 import { type Given, type Order, type Task, isActive, isOver, linesOf, shownStatus } from "../shared/types";
-import { headline } from "../../../agent/src/year";
+import { QUESTION } from "../../../agent/src/pitch";
 import { useMic } from "../shared/useMic";
 import { AddList, ShowOnceCard } from "./ShowOnce";
 import { useHandedTab } from "./useHandedTab";
@@ -117,7 +117,7 @@ export function Panel({ windowId }: { windowId: number }) {
       <main>
         {isOnline === false && <section className="hello"><h1>Kitefall isn’t running</h1><p>Start it on this laptop and this panel connects by itself.</p></section>}
         {isOnline && <ShowOnceCard show={show} />}
-        {isOnline && show.phase.name === "idle" && current.length + finished.length === 0 && <section className="hello"><h1>{headline()}</h1><p>Press <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>B</kbd> on any page and say it. Press again to send.</p></section>}
+        {isOnline && show.phase.name === "idle" && current.length + finished.length === 0 && <section className="hello"><h1>{QUESTION}</h1><p>Press <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>B</kbd> on any page and say it. Press again to send.</p></section>}
         {isOnline && current.map((task) => <Job key={task.id} task={task} act={act} />)}
         {isOnline && finished.length > 0 && <section className="finished" aria-label="Finished">{finished.map((task) => <Job key={task.id} task={task} act={act} />)}</section>}
       </main>
