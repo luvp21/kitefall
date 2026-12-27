@@ -38,7 +38,7 @@ phone, [connect Telegram, WhatsApp or both](agent/README.md#talk-to-it-from-your
 
 ## What Sarvam does in it
 
-Every decision is made by a Sarvam model. Without a key, nothing happens.
+Every model in it runs through Sarvam: Sarvam's own, and DeepSeek V4.1 for the work in Chrome and with files. Without a key, nothing happens.
 
 | Job | Model |
 |---|---|
@@ -59,8 +59,17 @@ Our own tests from 26 December 2026, on one Ubuntu laptop.
 | 24 rows typed into a practice site | 22 were in after 48 seconds. The other 2 had mistakes, and came back with the reason |
 | A syllabus from a college website, made into slides | There after 97 seconds, and checked by a second agent after 136 |
 
-Real websites can still stop it, above all with a CAPTCHA. It hasn't filled in a real electricity or college form yet, and the Mac
-version has had far less testing. Check its answers before you rely on them.
+On real websites, in the user's own signed-in Chrome, on 27 December 2026:
+
+| Job | Result |
+|---|---|
+| A photo of a shopping list, into an Amazon cart | All six things were in after 157 seconds. It asked which phone the charger was for. Nothing was bought |
+| A company's internship form | Filled in for a made-up person, and left at the submit button |
+| A city's own website: is this bill paid, and where is the receipt? | It read the number off the photo, found the bill and brought back the receipt |
+| Trains between two cities | The website asked a small sum. The user typed the answer at the circle, and the list came by itself |
+
+Real websites can still stop it, above all with a CAPTCHA. A whole train booking, up to the payment, has only worked on a practice site so far,
+and the Mac version has had far less testing. Check its answers before you rely on them.
 
 ## What it won't do
 
