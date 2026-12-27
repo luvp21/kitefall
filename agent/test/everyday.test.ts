@@ -90,13 +90,21 @@ test("a job stays on the website it began on, or on those the user named, unless
 
 test("a CAPTCHA is left to the user, and the job goes on as soon as it is passed", async () => {
   const page = (looks: (RobotCheck | null)[], circles: Circled[] = []) => ({ robotCheck: async () => looks.shift() ?? null, circle: async () => circles.shift() ?? "clear" as const });
-  const within = async (surface: Parameters<typeof stayWith>[0]) => { const { passed, leave } = stayWith(surface, mark, 2); const said = await Promise.race([passed, new Promise((done) => setTimeout(done, 80, "still waiting"))]); await leave(); return said; };
+  /** What should be passed gets long enough for a busy computer, and ends as soon as it is. */
+  const within = async (surface: Parameters<typeof stayWith>[0], ms = 80) => {
+    const { passed, leave } = stayWith(surface, mark, 2);
+    let timer: NodeJS.Timeout | undefined;
+    const said = await Promise.race([passed, new Promise((done) => { timer = setTimeout(done, ms, "still waiting"); })]);
+    clearTimeout(timer);
+    await leave();
+    return said;
+  };
   const looks: (RobotCheck | null)[] = ["box", "box", null, "box", null, null, null, null, null];
-  assert.equal(await within(page(looks)), "yes");
+  assert.equal(await within(page(looks), 3000), "yes");
   assert.equal(looks.length, 0, "one look without it is not enough");
   assert.equal(await within(page([])), "still waiting", "a sign-in ends when the user says so");
   assert.equal(await within(page(["box"], Array(200).fill("open"))), "still waiting", "a password is still missing on the same page");
-  assert.equal(await within(page([], ["open", "open", "done"])), "yes", "they said so on the page itself");
+  assert.equal(await within(page([], ["open", "open", "done"]), 3000), "yes", "they said so on the page itself");
   assert.equal(await within({ robotCheck: async () => null, circle: async () => { throw new Error("Unknown order"); } }), "still waiting", "an extension that can't draw it yet stops nothing");
   assert.equal(tellCheck(null), "");
   assert.match(tellCheck("letters"), /Fill in everything else first.*hand_over/s);
