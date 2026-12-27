@@ -1,9 +1,6 @@
 .moment { margin-top: var(--space-2xl); }
 .film { position: relative; border-radius: var(--radius-card); background: var(--color-paper); box-shadow: var(--shadow-shot); overflow: hidden; }
 .film video { display: block; width: 100%; height: auto; aspect-ratio: 1440 / 860; }
-.film button { position: absolute; right: 16px; bottom: 16px; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: var(--radius-control); background: var(--color-surface); box-shadow: var(--ring); cursor: pointer; transition: box-shadow var(--dur-micro), transform var(--dur-micro) var(--ease-out); }
-.film button:hover { box-shadow: var(--ring-near); }
-.film button:active { transform: scale(0.97); box-shadow: var(--ring-in); }
 .moment ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-lg); margin-top: var(--space-lg); list-style: none; }
 /* The thread over each one says where the film is. */
 .moment li button { position: relative; display: block; width: 100%; padding: 16px 0; border: 0; border-top: 1px solid var(--color-rule); background: none; color: var(--color-ink-2); text-align: left; cursor: pointer; }

@@ -7,10 +7,8 @@ export const KITES: { name: string; putOff: string; pattern: Pattern; size: numb
   { name: "Dentist", putOff: "2 months", pattern: "moon", size: 72, at: 62, weight: 1.6 },
   { name: "Photo backup", putOff: "10 months", pattern: "half", size: 92, at: 86, weight: 2 },
 ];
-/** Work that ends with the work done, not with some text about it. */
+/** Two more like the ones in the films. */
 export const CHORES = [
-  { say: "Enter these marks on the college site", done: "It types the first row and asks you. Then it does the rest in seconds, and tells you which rows the site refused, and why." },
-  { say: "Clean up my Downloads", done: "It sorts the files into folders by what they’re for. Nothing is deleted, and you can have it all put back." },
   { say: "Fill in the internship form", done: "It fills the page with your saved details, and waits for your yes before it’s sent." },
   { say: "Put my monthly things in the Amazon cart", done: "It finds them, fills the cart and stops there. Paying is up to you." },
 ];
