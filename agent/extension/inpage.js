@@ -91,13 +91,24 @@ export function readPageIn(privateWords) {
     for (let around = element.parentElement; hasHand(around); around = around?.parentElement ?? null) if (around && !holdsDays(around)) return true;
     return false;
   };
+  // A button that can't be pressed yet waits for a choice. Then a small box with a border counts too, if there are more like it next to it.
+  const [LOWEST_CHOICE, HIGHEST_CHOICE, WIDEST_CHOICE] = [24, 130, 360];
+  const FADED = 0.75;
+  const isOff = (/** @type {Element} */ button) => { const { opacity, cursor } = getComputedStyle(button); return button.matches(":disabled,[aria-disabled=true]") || /\bdisabled?\b/i.test(button.className) || Number(opacity) < FADED || cursor === "not-allowed"; };
+  const isWaiting = [...document.querySelectorAll("button")].some((button) => button.checkVisibility() && button.getBoundingClientRect().width > 0 && isOff(button));
+  const hasBorder = (/** @type {Element} */ element) => { const { height, width } = element.getBoundingClientRect(); const { borderTopWidth, borderLeftWidth } = getComputedStyle(element); return height >= LOWEST_CHOICE && height <= HIGHEST_CHOICE && width <= WIDEST_CHOICE && parseFloat(borderTopWidth) > 0 && parseFloat(borderLeftWidth) > 0; };
+  const looksChosen = (/** @type {Element} */ element) => {
+    if (!isWaiting || !hasBorder(element) || element.parentElement?.closest("[data-kitefall-box]")) return false;
+    const around = element.closest("tr,ul,ol") ?? element.parentElement;
+    return [...(around?.querySelectorAll(element.tagName) ?? [])].some((other) => other !== element && !element.contains(other) && !other.contains(element) && hasBorder(other));
+  };
   const known = new Set(found.map(({ label }) => label));
   let boxes = 0;
   for (const element of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll("div,span,td,li,p,strong,b,a:not([href])"))) {
     if (found.length >= MAX_ELEMENTS || boxes >= MOST_BOXES) break;
     const box = element.getBoundingClientRect();
     if (box.bottom <= 0 || box.top >= innerHeight * 3 || box.width < SMALLEST || box.height < SMALLEST || box.height > TALLEST) continue;
-    if (!hasHand(element) || holdsDays(element) || isInBox(element) || element.closest("[data-kitefall],label") || element.querySelector("[data-kitefall],input,select,textarea")) continue;
+    if (!(hasHand(element) ? !holdsDays(element) && !isInBox(element) : looksChosen(element)) || element.closest("[data-kitefall],label") || element.querySelector("[data-kitefall],input,select,textarea")) continue;
     if (!element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
     const label = inOneLine(element.getAttribute("aria-label") || element.innerText || "");
     if (!label || label.length > LONGEST_BOX || known.has(label)) continue;

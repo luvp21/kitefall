@@ -29,6 +29,8 @@ const STRICT = `<title>Stations</title><input id="from" role="searchbox" aria-au
 /** A date field that only believes what comes with a key, and puts the old day back when it is left. Its calendar is one big box with a hand over it. */
 const weeks = [0, 1, 2, 3, 4].map((week) => `<tr>${[1, 2, 3, 4, 5, 6, 7].map((day) => `<td><a>${week * 7 + day}</a></td>`).join("")}</tr>`).join("");
 const DATED = `<title>Day</title><input id="day" placeholder="DD/MM/YYYY" value="27/12/2026"><div style="cursor:pointer;width:300px"><b>January 2027</b><table>${weeks}</table></div><script>let kept = day.value, isKey = false; day.onkeydown = () => { isKey = true; }; day.oninput = () => { if (isKey) kept = day.value; isKey = false; }; day.onblur = () => { day.value = kept; }; for (const link of document.querySelectorAll("td a")) link.onclick = () => { document.title = "day " + link.innerText; };</script>`;
+/** The same, without a hand over the classes. Only the button that can't be pressed yet says that something has to be chosen first. */
+const waiting = (button: string) => `<title>Classes</title><div style="border:1px solid"><h2>GUJARAT MAIL</h2><p style="border:1px solid">Runs every day</p><table><tr>${["Sleeper (SL)", "AC 3 Tier (3A)"].map((name) => `<td><div style="border:1px solid #ccc;padding:8px;width:120px" onclick="document.title = '${name}'"><strong>${name}</strong><span> Refresh</span></div></td>`).join("")}</tr></table>${button}</div>`;
 let server: Server, chrome: Chrome, profile: string, host: string;
 let sent = 0;
 /** Enough for a busy laptop, and short enough to wait for. */
@@ -44,6 +46,7 @@ before(async () => {
     if (request.url === "/never-starts") { response.writeHead(200, { "Content-Type": "text/html" }).write("<title>Shop</title><h1>One moment</h1>"); return; }
     if (request.url === "/old-buttons") { response.writeHead(200, { "Content-Type": "text/html" }).end(`<title>Account</title><input type="button" value="Delete account"><input type="image" alt="Pay now" src="/never.png" style="width:80px;height:30px"><input type="button" value="Show more">`); return; }
     if (request.url === "/stations") { response.writeHead(200, { "Content-Type": "text/html" }).end(STATIONS); return; }
+    if (request.url?.startsWith("/waiting")) { response.writeHead(200, { "Content-Type": "text/html" }).end(waiting(`<button ${decodeURIComponent(request.url.split("?")[1] ?? "")}>Book Now</button>`)); return; }
     if (request.url === "/dated") { response.writeHead(200, { "Content-Type": "text/html" }).end(DATED); return; }
     if (request.url === "/classes" || request.url === "/strict") { response.writeHead(200, { "Content-Type": "text/html" }).end(request.url === "/strict" ? STRICT : CLASSES); return; }
     if (request.url === "/never.png") return;
@@ -99,6 +102,21 @@ test("plain boxes that can be pressed are seen, each with the train it belongs t
   assert.match((await surface.facts(2)).part ?? "", /^LOKSHAKTI EXP \(22928\)/, "the question says which train the button is for");
   const removes = boxes.find(({ words }) => words.startsWith("Delete my booking"));
   assert.equal(needsYes("click", await surface.facts(removes!.number)), "Press “Delete my booking”", "a plain box is asked about just like a button");
+});
+
+test("while a button can't be pressed yet, boxes that only look like a choice are seen too", async () => {
+  const { page, surface } = await chrome.openWindow(3);
+  for (const off of ['class="btn disable-book"', 'style="opacity:.5"', 'aria-disabled="true"']) {
+    await surface.open(`http://${host}/waiting?${encodeURIComponent(off)}`);
+    assert.match(await surface.read(), /\] box AC 3 Tier/, off);
+  }
+  await surface.open(`http://${host}/waiting?disabled`);
+  const boxes = [...(await surface.read()).matchAll(/\[(\d+)\] box (.*)/g)].map(([, number, words]) => ({ number: Number(number), words }));
+  assert.deepEqual(boxes.map(({ words }) => words), ["Sleeper (SL) Refresh", "AC 3 Tier (3A) Refresh"], "not the line of text with a border, which stands alone");
+  await surface.press("click", boxes[1].number, false);
+  assert.equal(await page.title(), "AC 3 Tier (3A)");
+  await surface.open(`http://${host}/waiting`);
+  assert.doesNotMatch(await surface.read(), /\] box /, "nothing waits for a choice there");
 });
 
 test("a date field that wants a key keeps the day that is typed, and a day in its calendar can be pressed", async () => {
