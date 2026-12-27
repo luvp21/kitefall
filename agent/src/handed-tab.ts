@@ -29,7 +29,7 @@ const circled = z.enum(["open", "clear", "done"]);
 const MOST_SAID = 500;
 type Reply = { id: string; value?: unknown; problem?: string };
 
-const elementFacts = z.object({ tag: z.string(), type: z.string(), label: z.string(), alike: z.array(z.string()).optional(), asks: z.string().optional(), isTicked: z.boolean().optional(), suggests: z.boolean().optional(), part: z.string().optional(), form: z.object({ isSearch: z.boolean(), fields: z.number(), empty: z.array(z.string()).optional(), written: z.number().optional(), submit: z.string().optional(), about: z.string().optional(), asks: z.array(z.string()).optional() }).nullable() }).nullable();
+const elementFacts = z.object({ tag: z.string(), type: z.string(), label: z.string(), alike: z.array(z.string()).optional(), asks: z.string().optional(), isTicked: z.boolean().optional(), isOff: z.boolean().optional(), suggests: z.boolean().optional(), part: z.string().optional(), form: z.object({ isSearch: z.boolean(), fields: z.number(), empty: z.array(z.string()).optional(), written: z.number().optional(), submit: z.string().optional(), about: z.string().optional(), asks: z.array(z.string()).optional() }).nullable() }).nullable();
 const problem = z.string().nullish();
 
 const foundPlace = z.object({ value: z.string(), isTicked: z.boolean(), options: z.array(z.string()) }).nullable();

@@ -4,9 +4,9 @@
 
 /** @typedef {"name" | "password" | "code" | "card" | "private" | "check" | "letters" | "press" | "other"} SpotKind */
 /** @typedef {{ kind: SpotKind, elements: Element[] }} Spot */
-/** With `hint` the tag has a field for the user's answer in it, and `words.other` is the question. @typedef {{ number: number | null, words: Record<SpotKind, string>, done: string, hint?: string }} Mark */
+/** With `hint` the tag has a field for the user's answer in it, with `picks` a button for each answer, and `words.other` is the question. @typedef {{ number: number | null, words: Record<SpotKind, string>, done: string, hint?: string, picks?: { label: string, says: string }[] }} Mark */
 /** `said` is the answer the user has sent. @typedef {"open" | "clear" | "done" | { said: string }} Circled */
-/** @typedef {{ kitefallSpot?: (number: number | null) => Spot | null, kitefallCircle?: { asks: boolean, look: (mark: Mark) => Circled, stop: () => void } }} WithCircle */
+/** @typedef {{ kitefallSpot?: (number: number | null) => Spot | null, kitefallCircle?: { kind: string, look: (mark: Mark) => Circled, stop: () => void } }} WithCircle */
 
 /** Works out what the user has to do next on this page. It sees whether a field is filled in, and never passes on what is in it. @param {string} privateWords */
 export function seekSpotIn(privateWords) {
@@ -91,12 +91,16 @@ export function seekSpotIn(privateWords) {
 export async function circleIn(mark) {
   const page = /** @type {WithCircle} */ (/** @type {unknown} */ (globalThis));
   if (!mark) { page.kitefallCircle?.stop(); return "clear"; }
-  const asks = mark.hint !== undefined;
-  if (page.kitefallCircle?.asks === asks) return page.kitefallCircle.look(mark);
+  const isWritten = mark.hint !== undefined;
+  const picks = mark.picks ?? [];
+  const asks = isWritten || picks.length > 0;
+  const kind = JSON.stringify([isWritten, picks]);
+  if (page.kitefallCircle?.kind === kind) return page.kitefallCircle.look(mark);
   page.kitefallCircle?.stop();
 
   const LOOK_MS = 250;
   const DRAWN_MS = 750;
+  const TOO_SOON_MS = 500;
   /** A little longer than Kitefall takes to go on by itself after a CAPTCHA. */
   const ALONE_MS = 4000;
   /** Kitefall looks at the circle all the time. If it hasn't for this long, it was closed, and nobody would hear the button. */
@@ -125,6 +129,11 @@ export async function circleIn(mark) {
     button{all:unset;box-sizing:border-box;height:32px;padding:0 14px;border-radius:16px;background:#171716;color:#fff;font:500 14px/32px system-ui,sans-serif;cursor:pointer;pointer-events:auto}
     button:hover{background:#363634}button:focus-visible{outline:2px solid #d63f12;outline-offset:2px}
     .asks{width:360px;max-width:360px;pointer-events:auto;animation:come .25s cubic-bezier(.22,1,.36,1) both}
+    .short{width:max-content;max-width:320px}
+    section{display:flex;gap:8px}.asks:not(.short) section{flex-direction:column;margin:0 0 10px}
+    .asks:not(.short) section button{height:auto;padding:9px 12px;border-radius:8px;line-height:1.3;overflow-wrap:anywhere}
+    section button+button,.asks:not(.short) section button{background:#fff;color:#171716;box-shadow:inset 0 0 0 1px rgb(23 23 22/.3)}
+    section button+button:hover,.asks:not(.short) section button:hover{background:#f3f3f1}
     input{all:unset;box-sizing:border-box;display:block;width:100%;height:40px;margin:0 0 10px;padding:0 12px;border-radius:8px;background:#fff;color:#171716;box-shadow:inset 0 0 0 1px rgb(23 23 22/.3);font:400 16px/40px system-ui,sans-serif;cursor:text}
     input:focus{box-shadow:inset 0 0 0 2px #d63f12}input::placeholder{color:#6b6b66}
     @keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
@@ -141,8 +150,17 @@ export async function circleIn(mark) {
   answer.type = "text";
   answer.autocomplete = "off";
   answer.maxLength = 500;
-  if (asks) tag.className = "asks";
-  tag.append(says, ...(asks ? [answer] : []), done);
+  if (asks) tag.className = isWritten ? "asks" : "asks short";
+  const row = document.createElement("section");
+  for (const { label, says: meant } of picks) {
+    const pick = document.createElement("button");
+    pick.type = "button";
+    pick.textContent = label;
+    // A press that was meant for the page, as the question came up, is no answer.
+    pick.addEventListener("click", ({ isTrusted }) => { if (!isTrusted || Date.now() - cameAt < TOO_SOON_MS) return; said = meant; host.remove(); });
+    row.append(pick);
+  }
+  tag.append(says, ...(picks.length > 0 ? [row] : []), ...(isWritten ? [answer] : []), ...(isWritten || !asks ? [done] : []));
   inside.append(drawing, tag);
 
   /** @type {Spot | null} */
@@ -154,6 +172,7 @@ export async function circleIn(mark) {
   /** What the page's own field held before, as they may just as well type it there. @type {string | null} */
   let heldBefore = null;
   let clearSince = 0;
+  let cameAt = 0;
   let calledAt = Date.now();
   // Pages close their own pop-ups when something outside is pressed. Focus stays in the field as well.
   for (const name of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) host.addEventListener(name, (event) => { event.stopPropagation(); if (name === "mousedown" && !asks) event.preventDefault(); });
@@ -248,7 +267,7 @@ export async function circleIn(mark) {
   /** @returns {Circled} */
   const lookForAnswer = () => {
     const field = /** @type {HTMLInputElement | null} */ (now.number === null ? null : document.querySelector(`[data-kitefall="${now.number}"]`));
-    if (field?.checkVisibility()) {
+    if (isWritten && field?.checkVisibility()) {
       const held = String(field.value ?? "").trim();
       heldBefore ??= held;
       if (held && held !== heldBefore && document.activeElement !== field && said === null) { said = held; host.remove(); }
@@ -258,7 +277,8 @@ export async function circleIn(mark) {
     answer.placeholder = now.hint ?? "";
     answer.setAttribute("aria-label", now.words.other);
     if (field?.checkVisibility()) show({ kind: "other", elements: [field] }); else { spot = null; showAlone(); }
-    if (isFirst) answer.focus({ preventScroll: true });
+    if (isFirst) cameAt = Date.now();
+    if (isFirst && isWritten) answer.focus({ preventScroll: true });
     return "open";
   };
   /** @returns {Circled} */
@@ -278,7 +298,7 @@ export async function circleIn(mark) {
   addEventListener("resize", place);
   const timer = setInterval(() => { if (Date.now() - calledAt > FORGOTTEN_MS) page.kitefallCircle?.stop(); else lookAgain(); }, LOOK_MS);
   page.kitefallCircle = {
-    asks,
+    kind,
     look: (newest) => { now = newest; calledAt = Date.now(); return lookAgain(); },
     stop: () => { clearInterval(timer); removeEventListener("scroll", place, { capture: true }); removeEventListener("resize", place); host.remove(); delete page.kitefallCircle; },
   };

@@ -116,14 +116,16 @@ box and tick box, and writes your answers on a clean copy as a PDF. The photo it
 
 Passwords, one-time codes, card details, CAPTCHAs and the Pay button are always yours. When a job gets to one, Kitefall calls you, and a pen
 circle shows where on the page. Fill in a field and the circle moves to the next one, then to the button, and on to the next page. Press
-**I’ve done it** next to it, or on the board or your phone, and the job goes on. After a CAPTCHA it goes on by itself.
+**I’ve done it** next to it, or on the board or your phone, and the job goes on. After a CAPTCHA or a sign-in it goes
+on by itself. A form with a password is never sent for you.
 
 It sees that a private field is filled in, never what is in it. Some payment companies put their fields in a box of their own that it can't look
 into. Then the whole box is circled.
 
 When it only needs to know something, such as a passenger's age, the question comes up on the page with a field for your answer, on a
-thread from the place it is about. Type it there and press Enter, or type it into the page's own field. The question is on the board and
-in the chat too, and the first answer counts. If you are busy with something else, the page stays behind until you go there. Passwords,
+thread from the place it is about. Type it there and press Enter, or type it into the page's own field. If there are a few things to
+pick from, each one is a button, with the best one first. A yes or no comes up right next to the button it is about. The question is on the
+board and in the chat too, and the first answer counts. If you are busy with something else, the page stays behind until you go there. Passwords,
 card details and ID numbers are never asked for this way: those go straight into the website, by you.
 
 ### Show it once, and it types the whole list

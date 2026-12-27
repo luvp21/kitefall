@@ -35,3 +35,11 @@ test("a field whose suggestions never come holds nothing up", async () => {
   assert.equal(await field.typed("From"), "Typed. No suggestions came for it.");
   assert.equal(field.before("To"), null);
 });
+
+test("a button that is still greyed out is held back, but not for ever", () => {
+  const page = choosing(["nothing"]);
+  assert.match(page.before("Book Now", true) ?? "", /still greyed out.*such as the day/);
+  assert.match(page.before("Book Now", true) ?? "", /still greyed out/);
+  assert.equal(page.before("Book Now", true), null, "it only looked as if it was off");
+  assert.equal(page.before("Search"), null);
+});

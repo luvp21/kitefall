@@ -40,8 +40,15 @@ export function markFor({ number, what, language }: { number: number | null; wha
 /** A question can name a few choices, each on its own line, and none of them may be cut off. */
 const MOST_QUESTION = 480;
 const inLines = (question: string) => question.replace(/\s*[—–]\s+/g, ", ").split("\n").map((line) => shorten(line, MOST_QUESTION)).filter(Boolean).join("\n").slice(0, MOST_QUESTION);
-/** A question with a field for the answer. `number` is the place on the page it is about. */
-export const markToAsk = ({ number, question, language }: { number: number | null; question: string; language: Language }): Mark => {
+/** A question with a field for the answer, and a button for each choice there is. `number` is the place on the page it is about. */
+export const markToAsk = ({ number, question, choices = [], language }: { number: number | null; question: string; choices?: readonly string[]; language: Language }): Mark => {
   const mark = markFor({ number, what: "", language });
-  return { ...mark, words: { ...mark.words, other: inLines(question) }, hint: inWords(language, "Type your answer", "Apna jawab likho"), done: inWords(language, "Send", "Bhejo") };
+  return { ...mark, words: { ...mark.words, other: inLines(question) }, ...(choices.length > 0 && { picks: choices.map((choice) => ({ label: choice, says: choice })) }), hint: choices.length > 0 ? inWords(language, "Or type something else", "Ya kuch aur likho") : inWords(language, "Type your answer", "Apna jawab likho"), done: inWords(language, "Send", "Bhejo") };
+};
+
+/** A yes or no about one button, right next to it. */
+export const markToApprove = ({ number, what, detail = "", language }: { number: number; what: string; detail?: string; language: Language }): Mark => {
+  const mark = markFor({ number, what: "", language });
+  const picks = [{ label: inWords(language, "Yes", "Haan"), says: "yes" }, { label: inWords(language, "No", "Nahi"), says: "no" }];
+  return { ...mark, words: { ...mark.words, other: inLines(`${what}?\n${detail}`) }, picks };
 };

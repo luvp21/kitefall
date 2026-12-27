@@ -64,6 +64,15 @@ export function isUnclear(action: "click" | "enter", facts: ElementFacts): boole
   return !form.asks.some((field) => PERSONAL.test(field) || PRIVATE_FIELD.test(field));
 }
 
+const STARTS_BOOKING = /^(book|reserve)( (now|here|online|tickets?|seats?))?$/i;
+const ASKED_FOR_TICKETS = /\b(book|reserve|buy|get)\b.{0,60}\b(tickets?|seats?|berths?)\b/is;
+/**
+ * "Book now" next to a train only opens the seats, the travellers and the payment, and the user has asked for just that. Only then
+ * may a model say so. Not once a form holds something about them, and never for a table or a visit, which are booked with one press.
+ */
+export const mayLeadOn = (action: "click" | "enter", { label, form }: ElementFacts, said: string): boolean =>
+  action === "click" && STARTS_BOOKING.test(label.trim()) && ASKED_FOR_TICKETS.test(said) && !form?.asks?.some((field) => PERSONAL.test(field) || PRIVATE_FIELD.test(field));
+
 /** Why using this element needs the user's yes, or null if it doesn't. Kept in code, so no web page can talk its way past it. */
 export function needsYes(action: "click" | "enter", facts: ElementFacts): string | null {
   const { tag, type, label, form } = facts;

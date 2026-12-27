@@ -426,7 +426,7 @@ function unclearForm(asks: string[]) {
   return { ...office, surface: { ...office.surface, facts: async () => ({ tag: "button", type: "submit", label: "Proceed", form: { isSearch: false, fields: asks.length, empty: [], written: 1, about: "Challan status", asks } }) } satisfies Surface };
 }
 const unsure = async (): Promise<Verdict> => "unsure";
-const judges = (looks: boolean, whole = false) => { const seen: string[] = []; return { seen, judge: { onlyLooks: async ({ button }: { button: string }) => { seen.push(button); return looks; }, answersAll: async (request: string) => { seen.push(request); return whole; }, deservesMore: unsure, commandDeservesMore: unsure } }; };
+const judges = (looks: boolean, whole = false) => { const seen: string[] = []; return { seen, judge: { leadsOn: async () => looks, onlyLooks: async ({ button }: { button: string }) => { seen.push(button); return looks; }, answersAll: async (request: string) => { seen.push(request); return whole; }, deservesMore: unsure, commandDeservesMore: unsure } }; };
 
 test("an unclear button is pressed without a question only if the model is sure that it just shows something", { skip }, async () => {
   for (const [looks, asks, questions, judged] of [[true, ["Vehicle number (text)"], 0, 1], [false, ["Vehicle number (text)"], 1, 1], [true, ["Your name (text)"], 1, 0]] as const) {
@@ -517,4 +517,20 @@ test("signing in is left to the user, who is not asked for a yes first", { skip 
   await result;
   assert.deepEqual([asked, pressed], [[{ kind: "takeover", text: "Check it, and press “SIGN IN” yourself" }], []]);
   assert.match(model.asked[1].messages.at(-1)?.content ?? "", /The user says it is done/);
+});
+
+test("a yes can be given on the page itself, and the start of a booking they asked for needs none", { skip }, async () => {
+  const { surface, pressed } = orderForm();
+  const marks: (Mark | null)[] = [];
+  const onPage: Surface = { ...surface, ask: async (mark) => { marks.push(mark); return "yes"; } };
+  const form = start([submit, done], { ask: async (_, settled) => await settled ?? "no" }, "Order a pizza", [], "", { surface: onPage });
+  await form.result;
+  assert.deepEqual([pressed, marks[0]?.number, marks[0]?.words.other, marks[0]?.picks?.map(({ says }) => says)], [[true], 1, "Submit the form with “Submit order”?", ["yes", "no"]]);
+  for (const [leads, questions] of [[true, 0], [false, 1]] as const) {
+    const asked: string[] = [];
+    const list: Surface = { ...surface, facts: async () => ({ tag: "button", type: "button", label: "Book Now", form: null }) };
+    const booking = start([submit, done], { ask: async ({ text }) => { asked.push(text); return "yes"; } }, "Book a train ticket\nBook a train ticket to Pune", [], "", { surface: list, judge: judges(leads).judge, said: "Book a train ticket to Pune" });
+    await booking.result;
+    assert.equal(asked.length, questions, `${leads}`);
+  }
 });

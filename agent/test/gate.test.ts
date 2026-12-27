@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type ElementFacts, deletesFiles, describeDelete, isOwnCleanup, isPayment, isPrivateField, isPublicUrl, isSimple, isUnclear, fillsCart, needsYes, signsIn } from "../src/gate.ts";
+import { type ElementFacts, deletesFiles, describeDelete, isOwnCleanup, isPayment, isPrivateField, isPublicUrl, isSimple, isUnclear, fillsCart, mayLeadOn, needsYes, signsIn } from "../src/gate.ts";
 
 const element = (given: Partial<ElementFacts>): ElementFacts => ({ tag: "button", type: "button", label: "", form: null, ...given });
 const form = { isSearch: false, fields: 5 };
@@ -135,4 +135,14 @@ test("a password goes off by the user's own hand only", () => {
   assert.ok(!signsIn("click", element({ label: "Show password", form: signIn })));
   assert.ok(!signsIn("click", element({ type: "submit", label: "Search", form: { isSearch: false, fields: 30, asks: signIn.asks } })), "one form around a whole page");
   assert.ok(!signsIn("click", element({ label: "Login", form: null })), "a button that only opens the sign-in");
+});
+
+test("only a button that starts the booking they asked for may go on without them", () => {
+  const said = "Book a train ticket to Surat on 24 February";
+  for (const label of ["Book Now", "Book", "BOOK TICKETS", "Reserve seats"]) assert.ok(mayLeadOn("click", element({ label }), said), label);
+  assert.ok(!mayLeadOn("click", element({ label: "Book Now" }), "Which trains go to Surat?"), "nobody asked for a booking");
+  assert.ok(!mayLeadOn("click", element({ label: "Book Now" }), "Book a table for two"), "a table is booked with one press");
+  assert.ok(!mayLeadOn("click", element({ label: "Confirm booking" }), said));
+  assert.ok(!mayLeadOn("click", element({ label: "Book Now", form: { ...form, asks: ["Passenger name (text)"] } }), said), "a form about the user");
+  assert.ok(!mayLeadOn("enter", element({ label: "Book Now" }), said));
 });

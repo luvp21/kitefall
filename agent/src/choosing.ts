@@ -2,6 +2,8 @@ const CHOICES = /^\[(\d+)\] (?:option|choice) (.+?)(?: \(suggested.*\))?$/gm;
 const MOST_TOLD = 8;
 const LOOKS = 10;
 const LOOK_EVERY_MS = 250;
+/** A button can look as if it was off and still work. */
+const MOST_HELD_BACK = 2;
 
 /** The suggestions a page shows, as they stand in what was read of it. */
 export const choicesIn = (page: string) => [...page.matchAll(CHOICES)].map(([, number, label]) => ({ number: Number(number), label: label.trim() }));
@@ -14,6 +16,7 @@ type Deps = { read: () => Promise<string>; wait?: (ms: number) => Promise<unknow
  */
 export function createChoosing({ read, wait = (ms) => new Promise((done) => { setTimeout(done, ms); }) }: Deps) {
   let open: { field: string; labels: readonly string[] } | null = null;
+  let heldBack: readonly string[] = [];
   return {
     /** Waits for the suggestions of a field that was just typed into, and says what to press. */
     async typed(field: string): Promise<string> {
@@ -27,7 +30,11 @@ export function createChoosing({ read, wait = (ms) => new Promise((done) => { se
       return "Typed. No suggestions came for it.";
     },
     /** Why something else can't be done yet, or null. */
-    before(label: string): string | null {
+    before(label: string, isOff = false): string | null {
+      if (isOff && heldBack.filter((earlier) => earlier === label).length < MOST_HELD_BACK) {
+        heldBack = [...heldBack, label];
+        return `Not pressed, because “${label}” is still greyed out and would do nothing. The page waits for something first, such as the day under a class, a time, a seat or a box to tick. Choose that now, then press this.`;
+      }
       const now = open;
       open = null;
       if (!now || label === now.field || now.labels.some((choice) => choice.startsWith(label) || label.startsWith(choice))) return null;

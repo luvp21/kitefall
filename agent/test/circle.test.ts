@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { type Chrome, type Window, openChrome } from "../src/browser.ts";
-import { markFor, markToAsk } from "../src/circle.ts";
+import { markFor, markToApprove, markToAsk } from "../src/circle.ts";
 import { CHROME } from "../src/system.ts";
 
 const SIGN_IN = `<form><label>Customer ID <input name="user"></label><label>Password <input name="pw" type="password"></label><button>Sign in</button></form>
@@ -234,5 +234,46 @@ test("an answer typed into the page's own field counts as well, but not what was
   assert.equal(await askAgain(window, 2), null, "they may still be typing");
   await window.page.locator("[name=who]").focus();
   assert.equal(await askAgain(window, 2), "58");
+  await window.surface.circle(null);
+});
+
+/** Tab goes on to our buttons after everything on the page. */
+async function tabTo({ page }: Window, times: number) {
+  await page.evaluate(() => { const last = [...document.querySelectorAll<HTMLElement>("a[href],button,input,select,textarea")].at(-1); last?.focus(); });
+  for (let at = 0; at < times; at += 1) await page.keyboard.press("Tab");
+}
+
+test("yes or no is asked right next to the button, and the page can't answer it", async () => {
+  for (const [tabs, said] of [[1, "yes"], [2, "no"]] as const) {
+    const window = await open("/ages");
+    const mark = markToApprove({ number: 1, what: "Submit the form with “Save”", detail: "Age: 58", language: "English" });
+    assert.equal(mark.words.other, "Submit the form with “Save”?\nAge: 58");
+    // The clock stands still, so a slow computer changes nothing.
+    await window.page.evaluate(() => { const now = Date.now(); Object.assign(globalThis, { clock: Date.now }); Date.now = () => now; });
+    assert.equal(await window.surface.ask!(mark), null);
+    assert.equal(await window.page.evaluate(() => document.querySelector("kitefall-circle")?.shadowRoot), null);
+    await tabTo(window, tabs);
+    await window.page.keyboard.press("Enter");
+    assert.equal(await window.surface.ask!(mark), null, "a press in the very first moment was meant for the page");
+    await window.page.evaluate(() => { const { clock } = globalThis as unknown as { clock: () => number }; Date.now = () => clock() + 600; });
+    await window.page.keyboard.press("Enter");
+    assert.equal(await window.surface.ask!(mark), said);
+    await window.surface.circle(null);
+  }
+});
+
+test("a choice is one press, and something else can still be typed", async () => {
+  const window = await open("/plain");
+  const mark = markToAsk({ number: null, question: "3A is full. Which one?", choices: ["Night Mail, 21 January, RAC 36", "Coast Express, 20 January, waiting list 5"], language: "English" });
+  assert.equal(await window.surface.ask!(mark), null);
+  await window.page.waitForTimeout(600);
+  await window.page.keyboard.press("Shift+Tab");
+  await window.page.keyboard.press("Enter");
+  assert.equal(await window.surface.ask!(mark), "Coast Express, 20 January, waiting list 5");
+  await window.surface.circle(null);
+  assert.equal(await window.surface.ask!(mark), null);
+  await window.page.keyboard.type("neither");
+  await window.page.keyboard.press("Enter");
+  assert.equal(await window.surface.ask!(mark), "neither");
   await window.surface.circle(null);
 });

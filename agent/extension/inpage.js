@@ -2,7 +2,7 @@
 // Each function is sent to the page on its own, so none of them can use anything defined outside itself.
 // Chrome drops errors thrown inside a page, so actions return what went wrong instead, or nothing if it worked.
 
-/** @typedef {{ tag: string, type: string, label: string, alike?: string[], asks?: string, isTicked?: boolean, suggests?: boolean, part?: string, form: { isSearch: boolean, fields: number, empty?: string[], written?: number, submit?: string, about?: string, asks?: string[] } | null }} ElementFacts */
+/** @typedef {{ tag: string, type: string, label: string, alike?: string[], asks?: string, isTicked?: boolean, isOff?: boolean, suggests?: boolean, part?: string, form: { isSearch: boolean, fields: number, empty?: string[], written?: number, submit?: string, about?: string, asks?: string[] } | null }} ElementFacts */
 
 /** Describes the page in words and numbers every element the agent can use. What is in a private field is left out, as the user may have just typed it there. @param {string} privateWords */
 export function readPageIn(privateWords) {
@@ -211,11 +211,16 @@ export function factsIn(number) {
     const row = /** @type {HTMLElement | null} */ (item.closest("tr,[role=row],li"));
     return row ? [`[${item.dataset.kitefall}] ${row.innerText.replace(/\s+/g, " ").replace(own, "").trim().slice(0, 120)}`] : [];
   });
+  // It can be there and still do nothing, until something else on the page is chosen.
+  const FADED = 0.75;
+  const { opacity, cursor } = getComputedStyle(element);
+  const isOff = element.matches("button,[role=button],input[type=submit],input[type=button]") && (element.getAttribute("aria-disabled") === "true" || /\bdisabled?\b/i.test(element.className) || Number(opacity) < FADED || cursor === "not-allowed");
   return {
     ...(alike.length > 1 && { alike }),
     ...(partShown && { part: partShown }),
     ...(element.dataset.kitefallAsks && { asks: element.dataset.kitefallAsks }),
     ...(element.checked && { isTicked: true }),
+    ...(isOff && { isOff: true }),
     // A search box shows suggestions too, but takes anything.
     ...(element.matches("input:not([type=search])") && !/search|find|keyword|query/i.test([element.name, element.placeholder, element.getAttribute("aria-label"), element.labels?.[0]?.innerText].join(" ")) && (/^(list|both)$/.test(element.getAttribute("aria-autocomplete") ?? "") || role === "combobox" || element.getAttribute("aria-haspopup") === "listbox") && { suggests: true }),
     // A plain box does what a button does, so the same rules hold for it.
