@@ -21,6 +21,11 @@ const QUESTIONS = `<title>Apply</title><form method="post" action="/sent"><label
 const STATIONS = `<title>Trains</title><style>.wrap{position:relative;width:300px}#names{position:absolute;z-index:9;left:0;top:22px;margin:0;padding:0;background:#fff;width:300px}#names div{padding:4px}</style>
 <div class="wrap"><input id="from" aria-label="From" oninput="names.innerHTML = this.value ? ['PUNE JN. - PUNE','PUNE RVLW PETH - RP'].map((name) => '<li><div>' + name + '</div></li>').join('') : ''"><ul id="names" onclick="from.value = event.target.innerText; this.innerHTML = ''"></ul></div>
 <p>Trains run every day.</p><p>Ask at the station.</p>`;
+/** Trains the way many booking websites draw them: classes and dates are plain boxes, and only a hand over them says that they can be pressed. */
+const card = (train: string) => `<div class="card"><div><strong>${train}</strong><span>Runs every day</span></div><table><tr><td><div class="box" onclick="document.title = '${train} sleeper'"><strong>Sleeper (SL)</strong><span>Refresh</span></div></td><td><div class="box" onclick="document.title = '${train} 3A'"><strong>AC 3 Tier (3A)</strong><span>Refresh</span></div></td></tr></table><button type="button">Book Now</button></div>`;
+const CLASSES = `<title>Trains</title><style>.box,.hand{cursor:pointer}</style><h1>Two trains</h1>${card("GUJARAT MAIL (12902)")}${card("LOKSHAKTI EXP (22928)")}<label class="hand"><input type="checkbox"> Only with seats</label><div class="hand"><a href="/rows">All trains</a></div><div class="hand" onclick="document.title = 'deleted'">Delete my booking</div><p>Fares can change.</p>`;
+/** A station field that takes only its own suggestions, and empties itself when it is left with anything else. */
+const STRICT = `<title>Stations</title><input id="from" role="searchbox" aria-autocomplete="list" placeholder="From" oninput="setTimeout(() => { names.innerHTML = '<li role=option>PUNE JN - PUNE</li>'; }, 300)" onchange="if (!this.value.includes(' - ')) this.value = ''"><ul id="names" onclick="from.value = event.target.innerText; names.innerHTML = ''"></ul><input role="searchbox" aria-autocomplete="list" aria-label="Search the shop">`;
 let server: Server, chrome: Chrome, profile: string, host: string;
 let sent = 0;
 /** Enough for a busy laptop, and short enough to wait for. */
@@ -36,6 +41,7 @@ before(async () => {
     if (request.url === "/never-starts") { response.writeHead(200, { "Content-Type": "text/html" }).write("<title>Shop</title><h1>One moment</h1>"); return; }
     if (request.url === "/old-buttons") { response.writeHead(200, { "Content-Type": "text/html" }).end(`<title>Account</title><input type="button" value="Delete account"><input type="image" alt="Pay now" src="/never.png" style="width:80px;height:30px"><input type="button" value="Show more">`); return; }
     if (request.url === "/stations") { response.writeHead(200, { "Content-Type": "text/html" }).end(STATIONS); return; }
+    if (request.url === "/classes" || request.url === "/strict") { response.writeHead(200, { "Content-Type": "text/html" }).end(request.url === "/strict" ? STRICT : CLASSES); return; }
     if (request.url === "/never.png") return;
     if (request.url?.startsWith("/receipt")) { response.writeHead(200, { "Content-Type": "application/pdf", "Content-Disposition": 'attachment; filename="77001.pdf"' }).end("%PDF-1.4"); return; }
     if (request.method === "POST") sent += 1; response.writeHead(200, { "Content-Type": "text/html" }).end(request.method === "POST" ? "<h1>Sent</h1>" : request.url === "/endless" ? "<p>Hello</p><script>setTimeout(() => { for (;;); }, 50)</script>" : PAGE); });
@@ -72,6 +78,38 @@ test("buttons with the same name are told apart by the row they stand in", async
   assert.match(page, /\[1\] button Download \(in the row: 19-Dec-2026 1,927\.00\)\n\[2\] button Download \(in the row: 29-Sep-2025 2,184\.00\)\n\[3\] button Ask us\n/);
   assert.deepEqual((await surface.facts(2)).alike, ["[1] 19-Dec-2026 1,927.00", "[2] 29-Sep-2025 2,184.00"]);
   assert.equal((await surface.facts(3)).alike, undefined);
+});
+
+test("plain boxes that can be pressed are seen, each with the train it belongs to", async () => {
+  const { page, surface } = await chrome.openWindow(2);
+  await surface.open(`http://${host}/classes`);
+  const text = await surface.read();
+  assert.match(text, /\] button Book Now \(in the row: GUJARAT MAIL \(12902\)/, "a button is known by the train above it too");
+  const boxes = [...text.matchAll(/\[(\d+)\] box (.*)/g)].map(([, number, words]) => ({ number: Number(number), words }));
+  assert.equal(boxes.length, 5, text);
+  const wanted = boxes.find(({ words }) => words.startsWith("AC 3 Tier (3A)Refresh (in the row: LOKSHAKTI EXP (22928)"));
+  assert.ok(wanted, text);
+  assert.equal(needsYes("click", await surface.facts(wanted.number)), null, "choosing a class sends nothing");
+  await surface.press("click", wanted.number, false);
+  assert.equal(await page.title(), "LOKSHAKTI EXP (22928) 3A");
+  assert.match((await surface.facts(2)).part ?? "", /^LOKSHAKTI EXP \(22928\)/, "the question says which train the button is for");
+  const removes = boxes.find(({ words }) => words.startsWith("Delete my booking"));
+  assert.equal(needsYes("click", await surface.facts(removes!.number)), "Press “Delete my booking”", "a plain box is asked about just like a button");
+});
+
+test("a field that only takes its own suggestions keeps what is typed until one is picked", async () => {
+  const { page, surface } = await chrome.openWindow(3);
+  await surface.open(`http://${host}/strict`);
+  await surface.read();
+  assert.equal((await surface.facts(1)).suggests, true);
+  assert.equal((await surface.facts(2)).suggests, undefined, "a search box takes anything");
+  assert.equal(await page.evaluate(`(${fillIn})(1, "Pune")`), undefined);
+  assert.equal(await page.inputValue("#from"), "Pune");
+  await page.waitForSelector("[role=option]");
+  await page.evaluate(() => { const field = document.querySelector<HTMLInputElement>("#from")!; field.value = "Pun"; field.blur(); });
+  assert.equal(await page.inputValue("#from"), "", "leaving it still tells the page, as it would with a person");
+  await surface.open(`http://${host}/rows`); await surface.read();
+  assert.equal((await surface.facts(1)).suggests, undefined);
 });
 
 test("an answer such as Yes comes with the question it is for", async () => {

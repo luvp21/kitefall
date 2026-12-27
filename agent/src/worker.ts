@@ -1,6 +1,7 @@
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import { missed } from "./aim.ts";
+import { createChoosing } from "./choosing.ts";
 import { createFillIn } from "./fill-in.ts";
 import { createListFirst } from "./batch/list-first.ts";
 import { createOwnList } from "./batch/own-list.ts";
@@ -17,7 +18,7 @@ import { markAfter, markFor } from "./circle.ts";
 import { isPlainlyRight } from "./crew/quick-check.ts";
 import { answersAll, commandDeservesMore, deservesMore, onlyLooks } from "./decide.ts";
 import { createPatience } from "./crew/patience.ts";
-import { deletesFiles, describeDelete, fillsCart, isOwnCleanup, isPayment, isPrivateField, isPublicUrl, isSimple, isUnclear, nameIn, needsYes, savesFile } from "./gate.ts";
+import { type ElementFacts, deletesFiles, describeDelete, fillsCart, isOwnCleanup, isPayment, isPrivateField, isPublicUrl, isSimple, isUnclear, nameIn, needsYes, savesFile } from "./gate.ts";
 import { readLastDate } from "./last-dates.ts";
 import { readVideo, writeTranscript } from "./lecture.ts";
 import { type Listed, createLinks } from "./links.ts";
@@ -29,7 +30,7 @@ import { type Detail, type Details, carriesDetails, isContact, leftOut } from ".
 import { askedBefore, tellMemory, tellWriting, written as writtenFact } from "./memory.ts";
 import { type Did, type Lesson, isKeepable } from "./know-how.ts";
 import { type PaperForm, fillForm, openForm, readAnswers, tellFilled, tellForm } from "./paper-form.ts";
-import { type Put, readBack, tellLost, withPut } from "./read-back.ts";
+import { type Put, readBack, tellLost, withPut, showPuts } from "./read-back.ts";
 import { readDocument } from "./read-document.ts";
 import type { Move, nextMove } from "./sarvam.ts";
 import { type StillRunning, describeRunning, inPlainPlaces, readText, run, workPath, writeFile } from "./sandbox.ts";
@@ -198,6 +199,8 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
   const shutSites = createShutSites();
   /** What it put in the fields of the page it is on, to be read back before anyone hears it is done. */
   let puts: readonly Put[] = [];
+  /** Also those with the same name, such as the names of two travellers. */
+  let allPuts: readonly Put[] = [];
   let putsOn = "";
   /** Pages it was already told not to open once more. */
   let reopened: ReadonlySet<string> = new Set();
@@ -225,12 +228,23 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
   const saveCopy = createSaveCopy({ home: places.home, folder, said, report: { step, ask } });
   const elementNumber = (value: unknown) => { if (typeof value !== "number" || !Number.isInteger(value)) throw new Error("Give the element's number"); return value; };
 
+  const choosing = createChoosing({ read: async () => (await getSurface()).read() });
+
+  const keepPut = (put: Put) => { puts = withPut(puts, put); allPuts = [...allPuts, put]; };
+  /** What a yes is for: the train a button belongs to, or everything that was filled in. */
+  async function aboutPress(page: Surface, { part, form }: ElementFacts): Promise<string | undefined> {
+    if (part) return part;
+    if (!form?.fields || allPuts.length === 0) return undefined;
+    return showPuts(await page.read().catch(() => ""), allPuts) || undefined;
+  }
+
   async function press(action: "click" | "enter", element: unknown, meant: unknown): Promise<string> {
     const page = await getSurface();
     const number = elementNumber(element);
     const facts = await page.facts(number);
     const miss = missed(number, facts.label, meant) && missed(number, `${facts.asks ?? ""} ${facts.label}`, meant);
-    if (miss) return miss;
+    const notYet = miss || choosing.before(facts.label);
+    if (notYet) return notYet;
     const name = short(facts.label || "this button", 50);
     const rows = facts.alike?.join("\n") ?? "";
     if (rows && savesFile(facts.label) && !pickedFrom.has(rows)) {
@@ -251,13 +265,13 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
     const inList = list.size() > 0 ? `, for the first of ${list.size()} rows` : "";
     const check = reason ? await page.robotCheck().catch(() => null) : null;
     if (check) return `Not pressed yet.${tellCheck(check)}`;
-    if (reason && !(await isApproved(withCount(reason) + inList))) return notDone();
+    if (reason && !(await isApproved(withCount(reason) + inList, await aboutPress(page, facts)))) return notDone();
     if (facts.asks) step("type", `${short(facts.asks, 50)}: ${name}`);
     else step("press", action === "click" ? `Pressing “${name}”` : "Pressing Enter");
     hasFilledCart ||= fillsCart(facts.label);
     const file = action === "click" && patienceFor(facts.label) !== null ? await page.expectFile?.() : undefined;
     if (await page.press(action, number, Boolean(reason) || isLook || isSimple(action, facts))) { if (reason) sent = [...sent, name]; return `Done.${await fileOf(page, facts.label, file)}`; }
-    if (!(await isApproved(withCount(`Send this form with “${name}”`)))) return notDone();
+    if (!(await isApproved(withCount(`Send this form with “${name}”`), await aboutPress(page, facts)))) return notDone();
     await page.press(action, number, true);
     sent = [...sent, name];
     return `Done, with the user's yes.${await fileOf(page, facts.label, file)}`;
@@ -372,12 +386,12 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
       const miss = missed(elementNumber(element), facts.label, name);
       if (miss) return miss;
       if (isPrivateField(facts)) return "This field is private. Use hand_over so the user can fill it in.";
-      const listFirstAnswer = listFirst.beforeTyping();
-      if (listFirstAnswer) return listFirstAnswer;
+      const notYet = listFirst.beforeTyping() || choosing.before(facts.label);
+      if (notYet) return notYet;
       step("type", `${short(facts.label || "Field", 40)}: ${short(words(value), 40)}`);
       await page.fill(elementNumber(element), words(value));
-      if (!facts.form?.isSearch) puts = withPut(puts, { label: facts.label, value: words(value) });
-      return "Typed.";
+      if (!facts.form?.isSearch) keepPut({ label: facts.label, value: words(value) });
+      return facts.suggests ? choosing.typed(facts.label) : "Typed.";
     },
     async choose({ element, name, option }) {
       const page = await getSurface();
@@ -385,11 +399,11 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
       const label = asks ?? ownLabel;
       const miss = missed(elementNumber(element), label, name) && missed(elementNumber(element), ownLabel, name);
       if (miss) return miss;
-      const listFirstAnswer = listFirst.beforeTyping();
-      if (listFirstAnswer) return listFirstAnswer;
+      const notYet = listFirst.beforeTyping() || choosing.before(ownLabel);
+      if (notYet) return notYet;
       step("type", `${short(label || "Option", 40)}: ${short(words(option), 40)}`);
       await page.choose(elementNumber(element), words(option));
-      puts = withPut(puts, { label, value: words(option) });
+      keepPut({ label, value: words(option) });
       return "Chosen.";
     },
     fill_fields: createFillIn({ facts: async (at) => (await getSurface()).facts(at), type: (args) => actions.type_text(args), choose: (args) => actions.choose(args), tick: ({ element, name }) => press("click", element, name) }),
@@ -585,7 +599,7 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
       const answer = await ask({ kind: "takeover", text: words(what), ...detail }, stay.passed).finally(stay.leave);
       await page.handOver(false);
       // Whatever they changed themselves is right.
-      puts = [];
+      puts = allPuts = [];
       return answer === "yes" ? "The user says it is done." : answer === CHANGED ? SET_ASIDE : REFUSED;
     },
   };
@@ -627,7 +641,7 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
     const page = await readHere(surface);
     // What was sent or left behind on another page is not there to be read back.
     const address = page.split("\n", 1)[0];
-    if (address !== putsOn && putsOn) puts = [];
+    if (address !== putsOn && putsOn) puts = allPuts = [];
     putsOn = address;
     return `${outcome}\nThe page now:\n${page}`;
   }

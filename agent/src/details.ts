@@ -29,11 +29,12 @@ function decoded(text: string): string {
 }
 
 /** The address of a website they use is saved to be opened, but it goes nowhere else. */
-const isAddress = (value: string) => /^https?:\/\/\S+$/i.test(value);
+const isAddress = (value: string) => /^https?:\/\/\S+$/i.test(value) || /^[a-z\d-]+(\.[a-z\d-]+)+(:\d+)?(\/\S*)?$/i.test(value);
+const bare = (address: string) => address.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "");
 
 /** Whether a web address or search has one of the user's details in it. A page could ask for that to carry them off. */
 export const carriesDetails = (text: string, list: readonly Detail[]) =>
-  list.some((item) => !(isAddress(item.value) && text.trim().startsWith(item.value)) && isTelling(item) && plain(item.value).length > 0 && plain(decoded(text)).includes(plain(item.value)));
+  list.some((item) => !(isAddress(item.value) && bare(text).startsWith(bare(item.value))) && isTelling(item) && plain(item.value).length > 0 && plain(decoded(text)).includes(plain(item.value)));
 
 const wordsIn = (label: string) => label.toLowerCase().replace(/e-mail/g, "email").split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean);
 /** A name field is the user's own unless it says whose it is, such as "Father's name" or "User name". */

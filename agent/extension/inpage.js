@@ -2,7 +2,7 @@
 // Each function is sent to the page on its own, so none of them can use anything defined outside itself.
 // Chrome drops errors thrown inside a page, so actions return what went wrong instead, or nothing if it worked.
 
-/** @typedef {{ tag: string, type: string, label: string, alike?: string[], asks?: string, isTicked?: boolean, form: { isSearch: boolean, fields: number, empty?: string[], written?: number, submit?: string, about?: string, asks?: string[] } | null }} ElementFacts */
+/** @typedef {{ tag: string, type: string, label: string, alike?: string[], asks?: string, isTicked?: boolean, suggests?: boolean, part?: string, form: { isSearch: boolean, fields: number, empty?: string[], written?: number, submit?: string, about?: string, asks?: string[] } | null }} ElementFacts */
 
 /** Describes the page in words and numbers every element the agent can use. What is in a private field is left out, as the user may have just typed it there. @param {string} privateWords */
 export function readPageIn(privateWords) {
@@ -12,7 +12,7 @@ export function readPageIn(privateWords) {
   const hasCodeBoxes = document.querySelectorAll("input[maxlength='1']").length >= FEWEST_BOXES;
   const MAX_ELEMENTS = 130;
   const MAX_TEXT = 9000;
-  document.querySelectorAll("[data-kitefall]").forEach((element) => { element.removeAttribute("data-kitefall"); element.removeAttribute("data-kitefall-asks"); });
+  document.querySelectorAll("[data-kitefall]").forEach((element) => { element.removeAttribute("data-kitefall"); element.removeAttribute("data-kitefall-asks"); element.removeAttribute("data-kitefall-box"); });
   const SCREENS_BACK = 3;
   const MOST_STEPS_UP = 7;
   const inOneLine = (/** @type {string} */ words) => words.replace(/\s+/g, " ").trim();
@@ -78,9 +78,38 @@ export function readPageIn(privateWords) {
     const field = found.find(({ element }) => element === typed)?.label;
     found.push({ element: item, label, line: `[${found.length + 1}] choice ${label} (suggested${field ? ` for ${field}` : ""})` });
   }
+  // Booking websites draw classes, dates and seats as plain boxes. Only the hand that comes over them says that they can be pressed.
+  const MOST_BOXES = 70;
+  const LONGEST_BOX = 200;
+  const SMALLEST = 12;
+  const TALLEST = 400;
+  const hasHand = (/** @type {Element | null} */ element) => Boolean(element && getComputedStyle(element).cursor === "pointer");
+  const known = new Set(found.map(({ label }) => label));
+  let boxes = 0;
+  for (const element of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll("div,span,td,li,p,strong,b,a:not([href])"))) {
+    if (found.length >= MAX_ELEMENTS || boxes >= MOST_BOXES) break;
+    const box = element.getBoundingClientRect();
+    if (box.bottom <= 0 || box.top >= innerHeight * 3 || box.width < SMALLEST || box.height < SMALLEST || box.height > TALLEST) continue;
+    if (!hasHand(element) || hasHand(element.parentElement) || element.closest("[data-kitefall],label") || element.querySelector("[data-kitefall],input,select,textarea")) continue;
+    if (!element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+    const label = inOneLine(element.getAttribute("aria-label") || element.innerText || "");
+    if (!label || label.length > LONGEST_BOX || known.has(label)) continue;
+    boxes += 1;
+    element.dataset.kitefall = String(found.length + 1);
+    element.dataset.kitefallBox = "";
+    found.push({ element, label: label.slice(0, 100), line: `[${found.length + 1}] box ${label.slice(0, 100)}` });
+  }
   // Four buttons called "Download" say nothing about which year each one is for, so the row they stand in does.
+  const isPressed = (/** @type {Element} */ element) => element.matches("button,[role=button],input,[data-kitefall-box]");
+  /** The largest part of the page with only this one of its name in it, such as the card of one train. */
+  const partOf = (/** @type {HTMLElement} */ element, /** @type {string} */ label) => {
+    const twins = found.filter((other) => other.element !== element && other.label === label).map((other) => other.element);
+    let part = element;
+    while (part.parentElement && part.parentElement !== document.body && !twins.some((twin) => part.parentElement?.contains(twin))) part = part.parentElement;
+    return part;
+  };
   const rowOf = (/** @type {HTMLElement} */ element, /** @type {string} */ label) => {
-    const row = /** @type {HTMLElement | null} */ (element.closest("tr,[role=row],li"));
+    const row = /** @type {HTMLElement | null} */ (isPressed(element) ? partOf(element, label) : element.closest("tr,[role=row],li"));
     return row ? row.innerText.replace(/\s+/g, " ").replace(label, "").trim().slice(0, 120) : "";
   };
   const times = new Map();
@@ -147,17 +176,27 @@ export function factsIn(number) {
   // Buttons with the same name, each with the row it stands in. A press on the wrong one brings the wrong file.
   const nameIs = (/** @type {Element} */ item) => (item.getAttribute("aria-label") || /** @type {HTMLElement} */ (item).innerText || "").replace(/\s+/g, " ").trim();
   const own = nameIs(element);
-  const twins = own && element.matches("a[href],button,[role=button],[role=link]") ? /** @type {HTMLElement[]} */ ([...document.querySelectorAll("[data-kitefall]")]).filter((item) => nameIs(item) === own) : [];
+  const twins = own && element.matches("a[href],button,[role=button],[role=link],[data-kitefall-box]") ? /** @type {HTMLElement[]} */ ([...document.querySelectorAll("[data-kitefall]")]).filter((item) => nameIs(item) === own) : [];
+  // What a button that is there several times stands with, such as its own train. Without it nobody can say yes to "Book now".
+  const LONGEST_PART = 90;
+  let part = /** @type {HTMLElement} */ (element);
+  if (twins.length > 1) while (part.parentElement && part.parentElement !== document.body && !twins.some((twin) => twin !== element && part.parentElement?.contains(twin))) part = part.parentElement;
+  const partWords = part === element ? "" : part.innerText.split("\n").map((line) => line.replace(/\s+/g, " ").trim()).filter((line) => line && line !== own).join(", ");
+  const partShown = partWords.length > LONGEST_PART ? `${partWords.slice(0, LONGEST_PART).replace(/,?\s\S*$/, "")}…` : partWords;
   const alike = twins.slice(0, 12).flatMap((item) => {
     const row = /** @type {HTMLElement | null} */ (item.closest("tr,[role=row],li"));
     return row ? [`[${item.dataset.kitefall}] ${row.innerText.replace(/\s+/g, " ").replace(own, "").trim().slice(0, 120)}`] : [];
   });
   return {
     ...(alike.length > 1 && { alike }),
+    ...(partShown && { part: partShown }),
     ...(element.dataset.kitefallAsks && { asks: element.dataset.kitefallAsks }),
     ...(element.checked && { isTicked: true }),
-    tag: role === "button" ? "button" : element.tagName.toLowerCase(),
-    type: role === "checkbox" ? "checkbox" : (element.type ?? ""),
+    // A search box shows suggestions too, but takes anything.
+    ...(element.matches("input:not([type=search])") && !/search|find|keyword|query/i.test([element.name, element.placeholder, element.getAttribute("aria-label"), element.labels?.[0]?.innerText].join(" ")) && (/^(list|both)$/.test(element.getAttribute("aria-autocomplete") ?? "") || role === "combobox" || element.getAttribute("aria-haspopup") === "listbox") && { suggests: true }),
+    // A plain box does what a button does, so the same rules hold for it.
+    tag: role === "button" || element.matches("[data-kitefall-box]") ? "button" : element.tagName.toLowerCase(),
+    type: role === "checkbox" ? "checkbox" : element.matches("[data-kitefall-box]") ? "button" : (element.type ?? ""),
     label: (element.labels?.[0]?.innerText || element.getAttribute("aria-label") || element.innerText || (/^(submit|button|reset)$/.test(element.type) ? element.value : element.getAttribute("alt")) || element.placeholder || element.name || "").replace(/\s+/g, " ").trim().slice(0, 100),
     form: form ? { isSearch, fields: fields.length, empty, written, ...(submit && { submit }), about, asks: fields.slice(0, MAX_EMPTY).map(nameOf) } : null,
   };
@@ -223,7 +262,11 @@ export function fillIn(number, text) {
   const kind = element instanceof HTMLTextAreaElement ? HTMLTextAreaElement : HTMLInputElement;
   Object.getOwnPropertyDescriptor(kind.prototype, "value")?.set?.call(element, text);
   element.dispatchEvent(new InputEvent("input", { bubbles: true, data: text, inputType: "insertText" }));
-  element.dispatchEvent(new Event("change", { bubbles: true }));
+  // "change" says that the field was left. One that only takes its own suggestions empties itself then, so it hears it when it really is left.
+  const suggests = /^(list|both)$/.test(element.getAttribute("aria-autocomplete") ?? "") || element.getAttribute("role") === "combobox" || element.getAttribute("aria-haspopup") === "listbox";
+  const leave = () => element.dispatchEvent(new Event("change", { bubbles: true }));
+  if (suggests) element.addEventListener("blur", leave, { once: true });
+  else leave();
   if (element.value !== text) return `The field now has "${element.value.slice(0, 80)}" instead`;
 }
 
