@@ -80,6 +80,19 @@ test("a photo that Twilio doesn't have yet is waited for, and the words after it
   assert.deepEqual(await line.poll(), []);
 });
 
+test("a voice note that is listed as an empty message at first is waited for, and not answered", async () => {
+  const inbox: Sent[] = [];
+  pretendTwilio(inbox);
+  const line = openLine(account);
+  await line.poll();
+  inbox.push({ sid: "a", body: "" });
+  assert.deepEqual(await line.poll(), []);
+  inbox[0].media = ["audio/ogg"];
+  const [voice] = await line.poll();
+  assert.equal(`${(await voice.voice())?.audio}`, "bytes of a");
+  assert.deepEqual(await line.poll(), []);
+});
+
 test("a long result keeps its picture and all of its text, and a PDF goes through a link", async () => {
   const sent: [string, string | undefined][] = [];
   const put: [string, string | undefined][] = [];

@@ -88,7 +88,9 @@ export function openLine({ sid, token, own, from = SANDBOX }: Account, store?: R
   async function bring(item: z.infer<typeof message>): Promise<Incoming | null> {
     const count = Number(item.num_media);
     const media = count > 0 ? await mediaOf(item.sid) : [];
-    if (media.length < count) {
+    // At first it can be listed as if it held nothing at all, but nobody can send an empty message.
+    const isEmpty = count === 0 && !item.body?.trim();
+    if (media.length < count || isEmpty) {
       const since = seenAt.get(item.sid) ?? Date.now();
       seenAt = new Map([...seenAt, [item.sid, since]]);
       if (Date.now() - since < MEDIA_COMES_MS) return null;
