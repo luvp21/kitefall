@@ -24,6 +24,7 @@ test("only what the wait changed is noted, and a last date that passed is asked 
   const late = noteWait({ details: "Electricity bill", due: "2026-12-26" }, at("23:00"), at("08:00", "2026-12-27"));
   assert.match(late, /last date, 2026-12-26, has passed.*ask_user/s);
   assert.doesNotMatch(noteWait({ details: "Bill", due: "2026-12-27" }, at("23:00"), at("08:00", "2026-12-27")), /has passed/, "the last day itself is still in time");
+  assert.equal(noteWait({ details: "Is this old bill paid?", due: "2025-08-28" }, at("09:00"), at("09:01")), "Is this old bill paid?", "it was over long before they asked");
 });
 
 test("what was sent before the laptop was opened has waited, however short that was", () => {

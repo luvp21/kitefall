@@ -24,7 +24,8 @@ export function timeFor(job: Parameters<typeof readGivenWhen>[0] & { reminder: u
 /** What the agent has to know about a job that waited. */
 export function noteWait({ details, due }: { details: string; due?: string | null }, sentAt: number, now = Date.now()): string {
   const isOtherDay = dateOf(sentAt) !== dateOf(now);
-  const isTooLate = Boolean(due && due < dateOf(now));
+  // A date that was over when they wrote, as on an old bill, is nothing the wait changed. They knew it and want the job done.
+  const isTooLate = Boolean(due && due >= dateOf(sentAt) && due < dateOf(now));
   return [
     details,
     isOtherDay && `(Sent on ${day.format(sentAt)}, while the laptop was off. "Today" and "tomorrow" count from that day.)`,
