@@ -31,7 +31,8 @@ export async function obey({ tabId, site, name, args }) {
   if (site !== null && !(isWebsite && new URL(url).origin === site)) throw new Error(`The tab is no longer on ${site}, the only site that was handed over`);
   if (site === null && !isWebsite && name !== "open" && name !== "show") throw new Error("No website is open yet");
 
-  const inPage = async (func, given = [], world = "ISOLATED") => (await chrome.scripting.executeScript({ target: { tabId }, func, args: given, world }))[0].result;
+  // At once, as `loaded` has waited already. Chrome itself would wait for the very end of the page, and some shops never send it.
+  const inPage = async (func, given = [], world = "ISOLATED") => (await chrome.scripting.executeScript({ target: { tabId }, func, args: given, world, injectImmediately: true }))[0].result;
   const onElement = async (func, [number, ...rest]) => (await inPage(pointIn, [number])) ?? inPage(func, [number, ...rest]);
 
   const orders = {

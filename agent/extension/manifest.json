@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Kitefall",
-  "version": "0.2.17",
+  "version": "0.2.18",
   "minimum_chrome_version": "140",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA02RyoS+q1t6ESXutshKpL47MDBAbNwphb9p1ZdJzWxeISmZMshZTuu6WohkKSOBEoKJ2wMx75sq8t9VsM8T9nlsK97oPGaxQ6RZtU/XoHMQCdhSf55KbgLmmwsJcyPrXiLj/C6MYcSK6Iwr3FqKgCIpklcmmlEnd7XGUD/pUmNiapLmjIVz43ACZ7rmvIvz01JK6i8WbMpl/aMvXlLyWEcaraBiwdbkCkDZ+zziC6UQrdf6YXgc+JLHfmI20OifIF1/KOH00XxHETYfZaqJMWCniSjFo3zxlbmD1MHpRXDpRCsqI01ikPUwuqVptD53PWX0UU0AHOcXl+7/w3+d4nQIDAQAB",
   "description": "Hand over what you have been putting off, from any tab.",
