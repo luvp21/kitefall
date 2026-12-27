@@ -12,7 +12,7 @@ import type { Ring } from "./ring.ts";
 import { writtenQuestion } from "./ring-words.ts";
 import type { Given, Kept } from "./server.ts";
 import { writtenCut } from "./sky.ts";
-import { type Task, type Tasks, isOver } from "./tasks.ts";
+import { type Source, type Task, type Tasks, isFromPhone, isOver } from "./tasks.ts";
 import type { Question } from "./worker.ts";
 import { closingWords, hasWaited } from "./waited.ts";
 import { longWords } from "./youtube.ts";
@@ -97,6 +97,10 @@ type Options = {
   /** Everything the board can do, for the pages in a chat that can show them. */
   office?: () => Office;
   line: Line; tasks: () => Tasks; past: readonly Task[];
+  /** What marks the jobs that were sent in this chat. */
+  from?: Source;
+  /** False while they write in another chat. Questions from the laptop then go there. */
+  isInUse?: () => boolean;
   shot: (id: string) => Promise<Buffer | null>; listen: (audio: Buffer, type: string) => Promise<string>;
   give: (text: string, isSpoken: boolean, files: readonly string[], sentAt: number, own?: string) => Promise<Given>;
   /** Keeps a photo or PDF in the work folder, and returns where it is. */
@@ -120,7 +124,7 @@ type Options = {
 };
 
 /** Takes jobs from the user's phone, and sends back results, pictures and questions. */
-export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past, shot, listen, give, attach, openFile, answerRing, arrived, understand = meaningOf, leavesOpen = isSomethingElse, isForPhoto = isAboutPhoto, textOf = async () => "", waiting, photoAgainMs }: Options) {
+export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past, shot, listen, give, attach, openFile, answerRing, arrived, understand = meaningOf, leavesOpen = isSomethingElse, isForPhoto = isAboutPhoto, textOf = async () => "", waiting, photoAgainMs, from = "phone", isInUse = () => true }: Options) {
   let told: ReadonlySet<string> = new Set(past.map(({ id }) => id));
   let asked: Asked | null = null;
   /** Older questions that a newer one took the place of. Their buttons still work, and they are asked again once nothing newer is open. */
@@ -129,6 +133,7 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
   let reminded: readonly string[] = [];
   let rang: { at: number; about: string } | null = null;
   let isStopped = false;
+  let heardAt = 0;
   /** The jobs that waited for the laptop, until it was said how they went. */
   let waited: readonly string[] = [];
   /** What they last wrote or said here. English until they use something else. */
@@ -156,13 +161,18 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
     if (!line.sendDocument) return;
     for (const file of (task.result?.files ?? []).slice(0, MAX_DOCUMENTS)) {
       const data = await openFile(file).catch(() => null);
-      if (data) await line.sendDocument(basename(file), data).catch((cause) => console.error(`${line.name} could not send a file:`, cause.message));
+      if (data) await line.sendDocument(basename(file), data).catch(async (cause) => {
+        console.error(`${line.name} could not send a file:`, cause.message);
+        await say(words(`I couldn’t send ${basename(file)} here. It’s on the laptop.`, `${basename(file)} yahan nahi bhej paya. Laptop pe rakhi hai.`));
+      });
     }
   }
 
   const app = line.board && office ? createApp({ board: line.board, office, say, shot, sendFiles, isHinglish: () => spoken === "Hinglish" }) : null;
   /** From the phone, or looked at from there. */
-  const isTheirsToHear = ({ id, note }: Task) => note.from === "phone" || Boolean(app?.isFollowed(id));
+  const isTheirsToHear = ({ id, note }: Task) => note.from === from || Boolean(app?.isFollowed(id));
+  /** One chat's question never turns up in the other. */
+  const mayFollowHere = (task: Task) => !isFromPhone(task.note.from) && isInUse();
 
   const isOpen = ({ id, question }: Asked) => tasks().list().find((task) => task.id === id)?.question === question;
   /** One question at a time, so a "yes" can only ever mean the one on the screen. */
@@ -171,7 +181,7 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
     if (asked && !isOpen(asked)) asked = null;
     // While a page waits for words, a question would take them for its answer.
     if ((asked && !asked.isPassed) || app?.waitsSince()) return;
-    const isTheirs = (task: Task) => isTheirsToHear(task) || Date.now() - (waitingSince.get(task.id) ?? Date.now()) > FOLLOWS_AFTER_MS;
+    const isTheirs = (task: Task) => isTheirsToHear(task) || (mayFollowHere(task) && Date.now() - (waitingSince.get(task.id) ?? Date.now()) > FOLLOWS_AFTER_MS);
     const task = list.find((item) => item.question && !alreadyAsked.includes(item.question) && isTheirs(item));
     if (task?.question) {
       if (asked) passed = [...passed, asked];
@@ -313,7 +323,7 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
     const heard = isSpoken ? [`🎙️ “${own}”`] : [];
     // The first move comes as a page.
     if (isLift) { if (heard.length > 0) await say(heard[0]); await app?.show("lift"); return { ...NOTHING_TAKEN, isShown: true }; }
-    const started = tasks().list().filter(({ id, note }) => !known.has(id) && note.from === "phone").map(({ id }) => id);
+    const started = tasks().list().filter(({ id, note }) => !known.has(id) && note.from === from).map(({ id }) => id);
     // Jobs that started get a message that follows them, so only the rest is said here.
     const isFollowed = app !== null && started.length > 0;
     const titles = isFollowed ? later : [...now, ...later];
@@ -412,7 +422,7 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
     const said = await read(incoming);
     if (!said) return;
     const plainText = plain(said.text);
-    const isGoing = tasks().list().some((task) => task.note.from === "phone" && !isOver(task));
+    const isGoing = tasks().list().some((task) => task.note.from === from && !isOver(task));
     if (CANCEL.has(plainText) && isGoing) photos.release();
     else if (CANCEL.has(plainText) || (!isAsking() && (saysLeave(plainText) || readAnswer(said.text) === "no"))) { await leavePhoto(); return; }
     const isPlain = CANCEL.has(plainText) || STATUS.has(plainText) || readAnswer(said.text) !== null;
@@ -483,7 +493,7 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
     await say(words("Something went wrong. Please send it once more.", "Kuch gadbad ho gayi. Ek baar phir bhej do."));
   }
   async function stopAll() {
-    const stopped = tasks().list().filter(({ id, note }) => note.from === "phone" && tasks().stop(id));
+    const stopped = tasks().list().filter(({ id, note }) => note.from === from && tasks().stop(id));
     await say(stopped.length > 0 ? `${words("Stopped", "Rok diya")}: ${stopped.map(({ title }) => title).join(", ")}` : words("There is nothing going on to stop.", "Rokne ke liye kuch chal nahi raha."));
   }
 
@@ -492,6 +502,7 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
     while (!isStopped) {
       try {
         const news = await line.poll();
+        if (news.length > 0) heardAt = Date.now();
         const late = news.filter(isLate);
         if (late.length > 0) await handleWaited(late);
         for (const incoming of news.filter((item) => !late.includes(item))) {
@@ -518,6 +529,9 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
 
   return {
     review,
+    name: line.name,
+    /** When something last came in here. */
+    heardAt: () => heardAt,
     /** True if this chat has pages, and can so do everything the board can. */
     hasPages: app !== null,
     /** Sends the move of the moment, for a time when nobody pressed for it, such as after a rest. */

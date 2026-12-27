@@ -22,7 +22,7 @@ export const RULES = [
 export const QUESTIONS = [
   { ask: "What do I need?", answer: "A laptop with Ubuntu or macOS and a Sarvam API key. One command installs the rest, and shows you what it adds before it starts." },
   { ask: "Which languages can I use?", answer: "English, Hindi or Hinglish, and nine more Indian languages, typed or as a voice note. It answers in the one you used, and reads photos and scans in 22 Indian languages." },
-  { ask: "Why Telegram and not WhatsApp?", answer: "Meta doesn’t let assistants like this one work on WhatsApp in India. On Telegram you send it messages, photos and files the same way." },
+  { ask: "Does it work on WhatsApp?", answer: "Yes, through a Twilio account, and on Telegram. You can use both at once. Each chat tells you about the jobs you sent there." },
   { ask: "What about the things only I can do?", answer: "It gets everything ready and leaves you one small step. Can’t get going? It cuts that step into tiny ones, or works next to you for 25 minutes and keeps its questions for the break." },
   { ask: "Does anyone check its work?", answer: "Files and bigger jobs are opened by a second agent that didn’t make them. It compares them with what you asked, and sends mistakes back." },
   { ask: "What does it remember about me?", answer: "Who you are, who your people are, what you use and how you write, from your own words only. If something is missing, it asks once and keeps the answer. You can see each thing with the sentence it came from, remove it, or switch the remembering off. Passwords, cards and ID numbers are never kept." },

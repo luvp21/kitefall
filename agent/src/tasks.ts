@@ -18,8 +18,10 @@ export const stepKinds = ["search", "web", "press", "type", "command", "file", "
 export type StepKind = (typeof stepKinds)[number];
 
 export type Status = "queued" | "working" | "waiting" | "done" | "failed" | "stopped";
-export const sources = ["laptop", "phone"] as const;
+/** The board, the main chat on the phone, and WhatsApp when it runs next to that. */
+export const sources = ["laptop", "phone", "whatsapp"] as const;
 export type Source = (typeof sources)[number];
+export const isFromPhone = (from: Source) => from !== "laptop";
 /** The message a task came from. Tasks from one message share it. */
 export type Note = { id: string; text: string; from: Source; isSpoken: boolean; /** What they are answered in. */ language: Language };
 export type Task = {

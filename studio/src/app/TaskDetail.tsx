@@ -43,7 +43,7 @@ function Detail({ task, act, say, onClose }: { task: Task; act: Act; say: (text:
         <button className="round" type="button" onClick={onClose} aria-label="Close"><X size={18} strokeWidth={1.75} /></button>
       </header>
       <h2>{task.title}</h2>
-      <p className="muted">{when(task.addedAt)}{task.tab && `, on ${new URL(task.tab.site).hostname}`}{task.note.from === "phone" && ", from your phone"}{task.putOffDays > 0 && `, put off for ${putOff(task.putOffDays)}`}</p>
+      <p className="muted">{when(task.addedAt)}{task.tab && `, on ${new URL(task.tab.site).hostname}`}{task.note.from === "phone" && ", from your phone"}{task.note.from === "whatsapp" && ", from WhatsApp"}{task.putOffDays > 0 && `, put off for ${putOff(task.putOffDays)}`}</p>
       {task.result?.summary && <p className="summary">{task.result.summary}</p>}
       {Boolean(task.result?.files.length) && <section><h3>Files</h3><Files task={task} act={act} say={say} /></section>}
       <YourStep task={task} onTick={(isDone) => void act("/api/step", { id: task.id, isDone })} />

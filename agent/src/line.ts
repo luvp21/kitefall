@@ -27,7 +27,7 @@ export type Line = {
   stop: () => void;
 };
 /** A WhatsApp service, which can only be sent a picture by giving it a link. */
-export type LinkLine = { poll: () => Promise<Incoming[]>; send: (text: string, mediaUrl?: string) => Promise<void> };
+export type LinkLine = { poll: () => Promise<Incoming[]>; send: (text: string, mediaUrl?: string) => Promise<void>; /** Set if it also takes documents that way. */ takesDocuments?: boolean };
 /** One path that can be reached from outside, through the tunnel. */
 export type Door = { path: string; handle: (request: IncomingMessage, response: ServerResponse) => Promise<void> };
 

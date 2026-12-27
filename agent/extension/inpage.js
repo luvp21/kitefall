@@ -2,7 +2,7 @@
 // Each function is sent to the page on its own, so none of them can use anything defined outside itself.
 // Chrome drops errors thrown inside a page, so actions return what went wrong instead, or nothing if it worked.
 
-/** @typedef {{ tag: string, type: string, label: string, form: { isSearch: boolean, fields: number, empty?: string[], written?: number, submit?: string, about?: string, asks?: string[] } | null }} ElementFacts */
+/** @typedef {{ tag: string, type: string, label: string, alike?: string[], form: { isSearch: boolean, fields: number, empty?: string[], written?: number, submit?: string, about?: string, asks?: string[] } | null }} ElementFacts */
 
 /** Describes the page in words and numbers every element the agent can use. What is in a private field is left out, as the user may have just typed it there. @param {string} privateWords */
 export function readPageIn(privateWords) {
@@ -13,18 +13,18 @@ export function readPageIn(privateWords) {
   const MAX_ELEMENTS = 130;
   const MAX_TEXT = 9000;
   document.querySelectorAll("[data-kitefall]").forEach((element) => element.removeAttribute("data-kitefall"));
-  /** @type {string[]} */
-  const lines = [];
+  /** @type {{ element: HTMLElement, label: string, line: string }[]} */
+  const found = [];
   const usable = "a[href],button,input,select,textarea,[role=button],[role=link],[role=combobox],[role=option],[role=checkbox],[role=radio],[role=tab],[role=menuitem],[contenteditable=true]";
   for (const element of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll(usable))) {
-    if (lines.length >= MAX_ELEMENTS) break;
+    if (found.length >= MAX_ELEMENTS) break;
     const box = element.getBoundingClientRect();
     const isNear = box.bottom > 0 && box.top < innerHeight * 3 && box.width > 0 && box.height > 0;
     if (!isNear || !element.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || element.matches(":disabled")) continue;
     const field = /** @type {HTMLInputElement} */ (element);
     const label = (field.labels?.[0]?.innerText || element.getAttribute("aria-label") || element.innerText || field.placeholder || field.name || element.title || "").replace(/\s+/g, " ").trim().slice(0, 100);
     if (!label && element.tagName === "A") continue;
-    const number = lines.length + 1;
+    const number = found.length + 1;
     element.dataset.kitefall = String(number);
     let state = "";
     if (field.type === "checkbox" || field.type === "radio") state = field.checked ? "(ticked)" : "(not ticked)";
@@ -32,8 +32,19 @@ export function readPageIn(privateWords) {
     else if (element.tagName === "INPUT" && (field.type === "password" || isPrivate.test(label) || /^(one-time-code|cc-|(current|new)-password)/.test(field.autocomplete) || (hasCodeBoxes && field.maxLength === 1))) state = field.value ? "(private, filled in)" : "(private, empty)";
     else if (element.tagName === "INPUT" || element.tagName === "TEXTAREA") state = `(has: "${field.value.slice(0, 200)}")`;
     else if (element instanceof HTMLAnchorElement && label.length > 15 && element.href.startsWith("http")) state = `→ ${element.href.split("/ref=")[0].slice(0, 160)}`;
-    lines.push(`[${number}] ${element.getAttribute("role") ?? element.tagName.toLowerCase()} ${label} ${state}`.trimEnd());
+    found.push({ element, label, line: `[${number}] ${element.getAttribute("role") ?? element.tagName.toLowerCase()} ${label} ${state}`.trimEnd() });
   }
+  // Four buttons called "Download" say nothing about which year each one is for, so the row they stand in does.
+  const rowOf = (/** @type {HTMLElement} */ element, /** @type {string} */ label) => {
+    const row = /** @type {HTMLElement | null} */ (element.closest("tr,[role=row],li"));
+    return row ? row.innerText.replace(/\s+/g, " ").replace(label, "").trim().slice(0, 120) : "";
+  };
+  const times = new Map();
+  for (const { label } of found) times.set(label, (times.get(label) ?? 0) + 1);
+  const lines = found.map(({ element, label, line }) => {
+    const row = label && times.get(label) > 1 ? rowOf(element, label) : "";
+    return row ? `${line} (in the row: ${row})` : line;
+  });
   const main = /** @type {HTMLElement} */ (document.querySelector("main,[role=main]") ?? document.body);
   const text = main.innerText.replace(/\n\s*\n+/g, "\n");
   const start = scrollY > 0 ? Math.floor((scrollY / document.documentElement.scrollHeight) * text.length) : 0;
@@ -87,7 +98,16 @@ export function factsIn(number) {
   const nameOf = (/** @type {Element} */ item) => { const field = /** @type {HTMLInputElement} */ (item); return `${field.labels?.[0]?.innerText || field.getAttribute("aria-label") || field.placeholder || field.name || "no name"} (${field.type})`.replace(/\s+/g, " ").trim().slice(0, 80); };
   const heading = form && [...document.querySelectorAll("h1,h2,h3,legend")].filter((item) => item.checkVisibility() && Boolean(item.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING)).at(-1);
   const about = [document.title, heading && /** @type {HTMLElement} */ (heading).innerText].filter(Boolean).join(", ").replace(/\s+/g, " ").slice(0, 200);
+  // Buttons with the same name, each with the row it stands in. A press on the wrong one brings the wrong file.
+  const nameIs = (/** @type {Element} */ item) => (item.getAttribute("aria-label") || /** @type {HTMLElement} */ (item).innerText || "").replace(/\s+/g, " ").trim();
+  const own = nameIs(element);
+  const twins = own && element.matches("a[href],button,[role=button],[role=link]") ? /** @type {HTMLElement[]} */ ([...document.querySelectorAll("[data-kitefall]")]).filter((item) => nameIs(item) === own) : [];
+  const alike = twins.slice(0, 12).flatMap((item) => {
+    const row = /** @type {HTMLElement | null} */ (item.closest("tr,[role=row],li"));
+    return row ? [`[${item.dataset.kitefall}] ${row.innerText.replace(/\s+/g, " ").replace(own, "").trim().slice(0, 120)}`] : [];
+  });
   return {
+    ...(alike.length > 1 && { alike }),
     tag: role === "button" ? "button" : element.tagName.toLowerCase(),
     type: role === "checkbox" ? "checkbox" : (element.type ?? ""),
     label: (element.labels?.[0]?.innerText || element.getAttribute("aria-label") || element.innerText || (element.type === "submit" ? element.value : "") || element.placeholder || element.name || "").replace(/\s+/g, " ").trim().slice(0, 100),

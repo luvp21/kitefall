@@ -22,7 +22,7 @@ export default function Home() {
       </section>
 
       <section className="container">
-        <div className={css.split}><h2>Send it like a note to yourself</h2><p className="lead">Remembered something on the way home? Message it to Kitefall on Telegram. It waits while your laptop is closed, and gets done when you open it.</p></div>
+        <div className={css.split}><h2>Send it like a note to yourself</h2><p className="lead">Remembered something on the way home? Message it to Kitefall on WhatsApp or Telegram. It waits while your laptop is closed, and gets done when you open it.</p></div>
         <Moment />
       </section>
 

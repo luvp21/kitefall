@@ -8,7 +8,7 @@ anything final.
 *A real run, sped up. Four messages were sent while Kitefall was off. 52 seconds after it came on, 2 were done and 2 were down to a small
 step. The bill, the marks and both websites were made up for the test.*
 
-Think of something on the way home and you'd text it to yourself, where it stays. Send it to Kitefall on Telegram instead. Two words are enough:
+Think of something on the way home and you'd text it to yourself, where it stays. Send it to Kitefall on WhatsApp or Telegram instead. Two words are enough:
 "bijli bill". It waits while the laptop is closed, and starts when you open it.
 
 | You say | It does |
@@ -34,7 +34,7 @@ git clone https://github.com/luvp21/bada-bhai kitefall && kitefall/install.sh
 ```
 
 It lists what it will install and asks first. Then type `kitefall`, and the board opens at http://127.0.0.1:4747. To write to it from your
-phone, [connect the Telegram bot](agent/README.md#talk-to-it-from-your-phone).
+phone, [connect Telegram, WhatsApp or both](agent/README.md#talk-to-it-from-your-phone).
 
 ## What Sarvam does in it
 
@@ -68,7 +68,7 @@ version has had far less testing. Check its answers before you rely on them.
 - **It never types** passwords, card details, one-time codes or ID numbers, and it never pays or solves a CAPTCHA. It calls you, and
   [circles the place on the page](agent/README.md#when-it-needs-you-it-circles-the-place).
 
-What a job reads goes to Sarvam. Messages from your phone pass through Telegram and our server, which
+What a job reads goes to Sarvam. Messages from your phone pass through Telegram and our server, or through WhatsApp and Twilio; which
 [says what it can see](server/README.md#what-it-can-see). The rest stays on your laptop.
 
 ## Read more

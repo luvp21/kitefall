@@ -15,7 +15,7 @@ import { SCRIPTS, WRITING, type Writing } from "./document-ai.ts";
 import { markFor } from "./circle.ts";
 import { isPlainlyRight } from "./crew/quick-check.ts";
 import { answersAll, onlyLooks } from "./decide.ts";
-import { deletesFiles, describeDelete, fillsCart, isOwnCleanup, isPayment, isPrivateField, isPublicUrl, isSimple, isUnclear, nameIn, needsYes } from "./gate.ts";
+import { deletesFiles, describeDelete, fillsCart, isOwnCleanup, isPayment, isPrivateField, isPublicUrl, isSimple, isUnclear, nameIn, needsYes, savesFile } from "./gate.ts";
 import { readLastDate } from "./last-dates.ts";
 import { readVideo, writeTranscript } from "./lecture.ts";
 import { type Listed, createLinks } from "./links.ts";
@@ -178,6 +178,8 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
   let ownFiles: ReadonlySet<string> = new Set();
   /** Files a website gave, just as they came. */
   let fromWeb: ReadonlySet<string> = new Set();
+  /** Lists of files it was asked to pick the right one from. */
+  let pickedFrom: ReadonlySet<string> = new Set();
   /** What was read, as it was then, and how. */
   let alreadyRead: ReadonlyMap<string, string> = new Map();
   let surface: Surface | null = null;
@@ -227,6 +229,11 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
     const miss = missed(number, facts.label, meant);
     if (miss) return miss;
     const name = short(facts.label || "this button", 50);
+    const rows = facts.alike?.join("\n") ?? "";
+    if (rows && savesFile(facts.label) && !pickedFrom.has(rows)) {
+      pickedFrom = new Set([...pickedFrom, rows]);
+      return `Not pressed yet, as ${facts.alike?.length} buttons here are called “${name}”:\n${rows}\nWhich one is for exactly what the user sent or asked for, by its period, date or number? The top one is often just the newest. Press only that one now.`;
+    }
     if (isPayment(action === "enter" ? { tag: "button", type: "submit", label: facts.form?.submit ?? "" } : facts)) return "Not pressed, because only the user pays. Fill in everything else first. Then call hand_over with this button, and finish once they have paid or skipped it.";
     // Rows of a list are saved one by one, so nothing about them is a mere look.
     const isLook = list.size() === 0 && isUnclear(action, facts) && await judge.onlyLooks({ button: nameIn(action, facts), about: facts.form?.about ?? "", asks: facts.form?.asks ?? [] });
@@ -258,8 +265,9 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
     const before = putsOn;
     const addressOf = async (now: Surface) => (await now.read().catch(() => before)).split("\n", 1)[0];
     const { path, told: words } = await takeSaved(label, wait, { keep: (name, data) => keepDownloaded(folder, name, data), step: (what) => step("file", short(what, 70)), signal, hasLeft: (over) => untilLeft(() => addressOf(page), before, over) });
+    const earlier = [...fromWeb].filter((file) => file !== path);
     if (path) { fromWeb = new Set([...fromWeb, path]); await page.stay?.().catch(() => { /* An older extension only waits a little longer. */ }); }
-    return words;
+    return path && earlier.length > 0 ? `${words} You took ${earlier.map((file) => `“${file}”`).join(" and ")} before. If that was the wrong one, leave it out of files.` : words;
   }
 
   /** The place the agent means, for the circle. A CAPTCHA is found without it, and a number that doesn't fit its name counts for nothing. */

@@ -36,7 +36,7 @@ export type Listed = { url: string; title: string; by: string; why: string; seco
 export type Row = { label: string; state: "todo" | "doing" | "in" | "left" | "yours"; why: string };
 export type Rows = { id: string; name: string; site: string; yoursMs: number; rows: Row[] };
 export type Task = {
-  id: string; title: string; details: string; note: { id: string; text: string; from: "laptop" | "phone" }; tab: { site: string } | null; status: Status;
+  id: string; title: string; details: string; note: { id: string; text: string; from: "laptop" | "phone" | "whatsapp" }; tab: { site: string } | null; status: Status;
   steps: Step[]; stepCount?: number; bench: Bench | null; list: Listed[] | null; rows: Rows | null; plan: Plan | null; helpers: Helper[] | null; check: Check | null; after: string[]; wasCutOff: boolean; offer: { text: string } | null; learned: string | null; question: Question | null; result: { isDone: boolean; summary: string; details: string; files: string[]; yourStep: { text: string; minutes: number; lastDate: string | null; kind?: LeftKind } | null } | null;
   putOffDays: number; due: string | null; isRoutine: boolean; stepDoneAt: number | null;
   addedAt: number; startedAt: number | null; endedAt: number | null;

@@ -445,3 +445,12 @@ test("an answer without a file is spared the slow check only if its figures were
   assert.equal(await slowChecks(false, "Nothing is pending: 0.00"), 1);
   assert.equal(await slowChecks(true, "You owe 4,310"), 1, "a figure that stood nowhere");
 });
+
+test("between buttons with the same name it is made to choose the file on purpose, once", { skip }, async () => {
+  const office = taxOffice("Download");
+  const surface = { ...office.surface, facts: async () => ({ tag: "button", type: "submit", label: "Download", form: null, alike: ["[1] 19-Dec-2026 1,927.00", "[2] 29-Sep-2025 2,184.00"] }) } satisfies Surface;
+  const { model, result } = start([openDues, pressOne, pressOne, { name: "finish", args: { is_done: true, summary: "Here is the receipt", files: ["Downloaded/77001.pdf"] } }], {}, "Download the receipt for my 2025-26 bill", [], "", { surface });
+  await result;
+  assert.equal(office.pressed.length, 1);
+  assert.ok(model.asked.some(({ messages }) => /Not pressed yet, as 2 buttons.*\n\[1\] 19-Dec-2026.*\n\[2\] 29-Sep-2025/.test(messages.at(-1)?.content ?? "")));
+});

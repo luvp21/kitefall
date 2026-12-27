@@ -1,3 +1,4 @@
+import { readFile, writeFile } from "node:fs/promises";
 import { z } from "zod";
 import { type Incoming, type LinkLine, MAX_VOICE_BYTES, nameFor, plainType, readOwnNumber } from "./line.ts";
 
@@ -23,12 +24,29 @@ export function readAccount(env: NodeJS.ProcessEnv): Account | null {
   return { sid, token, own: readOwnNumber(own), from };
 }
 
+const handledFile = z.object({ account: z.string(), handled: z.array(z.string()) });
+/** More than one look for messages can bring. */
+const MOST_REMEMBERED = 200;
+/** Remembers which messages were dealt with. So whatever is sent while the laptop is off waits at Twilio, and nothing is ever done twice. */
+export function openHandled(file: string, account: string) {
+  return {
+    /** Null at the very first start. */
+    load: () => readFile(file, "utf8").then((text) => { const kept = handledFile.parse(JSON.parse(text)); return kept.account === account ? kept.handled : null; }, (cause) => { if (cause.code === "ENOENT") return null; throw cause; }),
+    save: (handled: readonly string[]) => writeFile(file, JSON.stringify({ account, handled }), { mode: 0o600 }),
+  };
+}
+/** What opens the sandbox. It is meant for Twilio, and is no work. */
+const JOINS = /^join [a-z]+-[a-z]+$/i;
+
 /** Talks to one phone number over WhatsApp. This laptop asks Twilio for new messages, so nobody can send it anything directly. */
-export function openLine({ sid, token, own, from = SANDBOX }: Account): LinkLine {
+export function openLine({ sid, token, own, from = SANDBOX }: Account, store?: ReturnType<typeof openHandled>, gapMs = SEND_GAP_MS): LinkLine {
   const base = `${API}/2010-04-01/Accounts/${sid}`;
   const headers = { Authorization: `Basic ${Buffer.from(`${sid}:${token}`).toString("base64")}` };
   const phone = `whatsapp:${own}`;
-  let seen: ReadonlySet<string> | null = null;
+  /** Dealt with, in this run or an earlier one. */
+  let handled: readonly string[] | null = null;
+  /** Brought in this run, so it isn't brought again while it is being dealt with. */
+  let given: ReadonlySet<string> = new Set();
   let turn: Promise<void> = Promise.resolve();
 
   async function ask(path: string, options: RequestInit = {}): Promise<Response> {
@@ -39,17 +57,16 @@ export function openLine({ sid, token, own, from = SANDBOX }: Account): LinkLine
 
   const mediaOf = async (messageSid: string) => mediaList.parse(await (await ask(`/Messages/${messageSid}/Media.json`)).json()).media_list;
   const load = async (messageSid: string, sid: string) => Buffer.from(await (await ask(`/Messages/${messageSid}/Media/${sid}`)).arrayBuffer());
-  async function voiceOf(messageSid: string) {
-    const media = await mediaOf(messageSid);
+  type Media = z.infer<typeof mediaList>["media_list"];
+  async function voiceOf(messageSid: string, media: Media) {
     const recording = media.find(({ content_type: type }) => type.startsWith("audio/"));
     if (!recording) return null;
     const audio = await load(messageSid, recording.sid);
     if (audio.length > MAX_VOICE_BYTES) throw new Error("That voice note is too long");
     return { audio, type: plainType(recording.content_type) };
   }
-
-  async function filesOf(messageSid: string) {
-    const known = (await mediaOf(messageSid)).flatMap(({ sid: file, content_type: type }) => { const name = nameFor(type); return name ? [{ file, name }] : []; });
+  async function filesOf(messageSid: string, media: Media) {
+    const known = media.flatMap(({ sid: file, content_type: type }) => { const name = nameFor(type); return name ? [{ file, name }] : []; });
     return Promise.all(known.map(async ({ file, name }) => ({ name, data: await load(messageSid, file) })));
   }
 
@@ -58,22 +75,36 @@ export function openLine({ sid, token, own, from = SANDBOX }: Account): LinkLine
     await ask("/Messages.json", { method: "POST", body });
   }
 
+  const isTheirs = (item: z.infer<typeof message>) => item.direction === "inbound" && item.from === phone;
+  async function remember(sids: readonly string[]) {
+    handled = [...(handled ?? []).filter((item) => !sids.includes(item)), ...sids].slice(-MOST_REMEMBERED);
+    await store?.save(handled);
+  }
+  async function bring(item: z.infer<typeof message>): Promise<Incoming> {
+    const media = Number(item.num_media) > 0 ? await mediaOf(item.sid) : [];
+    return {
+      text: item.body?.trim() ?? "", sentAt: Date.parse(item.date_sent ?? item.date_created), hasFiles: media.some(({ content_type: type }) => !type.startsWith("audio/")),
+      voice: () => voiceOf(item.sid, media), files: () => filesOf(item.sid, media), settled: () => remember([item.sid]),
+    };
+  }
+
   return {
+    takesDocuments: true,
     async poll() {
-      const query = new URLSearchParams({ From: phone, PageSize: "20" });
+      const query = new URLSearchParams({ From: phone, PageSize: "50" });
       const { messages } = z.object({ messages: z.array(message) }).parse(await (await ask(`/Messages.json?${query}`)).json());
-      const old = seen;
-      seen = new Set([...(old ?? []), ...messages.map((item) => item.sid)]);
-      // Whatever was sent before Kitefall started is old news, and must not start work now.
-      if (!old) return [];
-      return messages.filter((item) => !old.has(item.sid) && item.direction === "inbound" && item.from === phone).reverse().map((item) => ({
-        text: item.body?.trim() ?? "", sentAt: Date.parse(item.date_sent ?? item.date_created),
-        voice: async () => (Number(item.num_media) > 0 ? voiceOf(item.sid) : null), files: async () => (Number(item.num_media) > 0 ? filesOf(item.sid) : []),
-      }));
+      handled ??= await store?.load() ?? null;
+      // Whatever was sent before Kitefall was set up is old news, and must not start work now.
+      if (!handled) { await remember(messages.map((item) => item.sid)); return []; }
+      const known = handled;
+      const fresh = messages.filter((item) => isTheirs(item) && !known.includes(item.sid) && !given.has(item.sid)).reverse();
+      const news = await Promise.all(fresh.filter(({ body }) => !JOINS.test(body?.trim() ?? "")).map(bring));
+      given = new Set([...given, ...fresh.map((item) => item.sid)]);
+      return news;
     },
     send(text, mediaUrl) {
       const sent = turn.then(() => post(text, mediaUrl));
-      turn = sent.catch(() => { /* Whoever sent it hears about it. */ }).then(() => new Promise((done) => setTimeout(done, SEND_GAP_MS)));
+      turn = sent.catch(() => { /* Whoever sent it hears about it. */ }).then(() => new Promise((done) => setTimeout(done, gapMs)));
       return sent;
     },
   };

@@ -374,8 +374,20 @@ Two things still need the laptop: signing in or typing a password in its Chrome,
 Files you send can be up to 20 MB, and files that come back up to 50 MB. To move the bot to another Telegram account, delete
 `~/.kitefall/telegram.json` and restart.
 
-WhatsApp is possible too, with the `WHATSAPP_` lines and [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/),
-but Meta only lets a bot answer once it has verified your business, and no longer allows general assistants like this one there in India.
+#### WhatsApp
+
+It runs next to Telegram, through Twilio's WhatsApp sandbox. Each chat tells you about the jobs you sent there.
+
+1. In the Twilio console, open **Messaging**, **Try it out**, **Send a WhatsApp message**. Read the terms, and turn the sandbox on.
+2. From your phone, send the `join …` words it shows to the sandbox number.
+3. Under **Sandbox settings**, empty **When a message comes in**, or Twilio sends an answer of its own to everything you write.
+4. Put the account's SID and token in `.env` as `TWILIO_ACCOUNT_SID` and `TWILIO_AUTH_TOKEN`, and your number with its country code as `KITEFALL_PHONE`.
+5. Install [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/), which pictures and PDFs need, and start Kitefall.
+
+Photos, voice notes, PDFs and results work as on Telegram. There are no buttons and no menu there, so you answer in words. What you send while the
+laptop is off waits at Twilio. A sandbox is for trying it out: you join again every three days, Kitefall can only write within a day of your last
+message, and the word `stop` on its own leaves the sandbox, so send `cancel` to stop a job. For more than that you need a WhatsApp sender of your
+own, and Meta's terms for businesses apply.
 
 ### Files and settings
 
@@ -427,8 +439,9 @@ Files go in `~/Kitefall`. To use another folder, set `KITEFALL_FOLDER`. Run `npm
   Don't hand over a page you wouldn't want kept there.
 - **Your history stays here.** Tasks, their steps and the last picture of each window are kept in `~/.kitefall/history`, readable
   only by you. Delete any of them from the Tasks page.
-- **WhatsApp**, if you use it, reaches one door only. The address is new each time, only messages signed by Meta get in, and only your number
-  can give work. Pictures get a link nobody can guess, which stops working after five minutes.
+- **WhatsApp**, if you use it, listens to your number only. Your laptop asks Twilio for news, so nothing on it can be reached from outside, except
+  the picture or PDF it is sending. That gets a link nobody can guess, which stops working after five minutes. Messages and files also pass
+  through Twilio and WhatsApp.
 - **The control page** only answers this laptop, and only its own page and this extension can give orders.
 
 Known limits: a page that sends data with a script instead of a form is only caught by its button's wording, and the check

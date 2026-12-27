@@ -13,7 +13,7 @@ import { askedBefore, isOnlyFacts, tellMemory, NOTHING_TOLD, tellWriting, writte
 import { isOnlyWays, openWays } from "./ways.ts";
 import { openCentral } from "./central.ts";
 import { openTelegram } from "./telegram.ts";
-import { openWhatsApp } from "./whatsapp.ts";
+import { openMetaLine, openTwilio } from "./whatsapp.ts";
 import { createEveryday } from "./everyday.ts";
 import { createBridge } from "./handed-tab.ts";
 import { type Look, carryLooks, createReader, tellLooks } from "./first-look.ts";
@@ -25,6 +25,7 @@ import { BUILT_IN_SKILLS, HOME as home, OWN_SKILLS } from "./paths.ts";
 import { type Language, inWords, languageOf } from "./language.ts";
 import { asAnswer, isOnlyAnswer, isWordless, keepAttached, onlyFiles, shareFiles } from "./attached.ts";
 import { openWaiting } from "./photo-first.ts";
+import { createChats } from "./chats.ts";
 import { createPhone } from "./phone.ts";
 import type { Office } from "./phone-app/office.ts";
 import { canSandbox, readText, writeFile } from "./sandbox.ts";
@@ -49,7 +50,7 @@ import { loadSkills } from "./skills.ts";
 import { speaksOfFiles } from "./folders.ts";
 import { cutTo } from "./phone-app/words.ts";
 import { type Earlier, splitTasks } from "./split.ts";
-import { type Source, type Task, createTasks, isOver } from "./tasks.ts";
+import { type Source, type Task, createTasks, isFromPhone, isOver } from "./tasks.ts";
 import { createTandem } from "./tandem.ts";
 import { openInChrome, openTabs, withoutKeys } from "./open-tabs.ts";
 import { composeLine, composeReminder, createSpeaker, forSpeaking, speak } from "./voice.ts";
@@ -117,13 +118,16 @@ async function keepAnswer(from: Source, question: string, answer: string): Promi
   // Nothing is learned from a file, only from what they say.
   const facts = isOnlyAnswer(answer) ? [] : await learning.hearAnswer(question, answer);
   const helped = answerOthers(facts);
-  if (from === "phone" && facts.length > 0) phone?.remembered(facts.map(written), helped);
+  if (isFromPhone(from) && facts.length > 0) chats.of(from)?.remembered(facts.map(written), helped);
   return facts;
 }
 const learning = createLearning({ ways, knowHow, details, isRemembering: () => settings.get().isRemembering, tasks: () => tasks });
 const speaker = createSpeaker();
-const phoneLine = env.KITEFALL_SERVER ? await openTelegram(openCentral(env.KITEFALL_SERVER, join(home, "server.json")), join(home, "telegram.json"))
-  : env.TELEGRAM_BOT_TOKEN ? await openTelegram(env.TELEGRAM_BOT_TOKEN.trim(), join(home, "telegram.json")) : await openWhatsApp(env);
+const telegramLine = env.KITEFALL_SERVER ? await openTelegram(openCentral(env.KITEFALL_SERVER, join(home, "server.json")), join(home, "telegram.json"))
+  : env.TELEGRAM_BOT_TOKEN ? await openTelegram(env.TELEGRAM_BOT_TOKEN.trim(), join(home, "telegram.json")) : null;
+const twilioLine = await openTwilio(env, join(home, "whatsapp.json"));
+/** The first is the main chat, with pages and buttons if it can have them. */
+const phoneLines = [telegramLine, twilioLine ?? (telegramLine ? null : await openMetaLine(env))].filter((line) => line !== null);
 const plugins = await openPlugins(join(home, "plugins.json"));
 const canRunCommands = await canSandbox(folder);
 const windows = new Map<string, (mayComeForward?: boolean) => Promise<Buffer | null>>();
@@ -186,7 +190,7 @@ const tasks = createTasks(
     hasTabLeft: !task.tab && tabLeftFor(task) !== null,
     openSurface: async () => (task.tab ? bridge.controlTab(task.tab, signal) : openWindowFor(task, report, signal)),
   })).finally(() => keepLastPicture(task.id)),
-  (list) => { history.save(list); control.showTasks(list); phone?.review(list); callUser(list); tellIfSettled(list); tellIfCut(list); keepLastDates(list); if (isTickedElsewhere(list)) lift.stop(); },
+  (list) => { history.save(list); control.showTasks(list); chats.review(list); callUser(list); tellIfSettled(list); tellIfCut(list); keepLastDates(list); if (isTickedElsewhere(list)) lift.stop(); },
   history.past,
 );
 const callUser = createCaller({ popUp, answer: tasks.answer, isQuiet: () => tandem.isHolding() });
@@ -213,7 +217,7 @@ const clockWords = new Intl.DateTimeFormat("en-IN", { weekday: "short", hour: "n
 const reader = createReader(folder);
 /** Starts what can start now, and keeps the rest for its time. Returns the name of each job. */
 async function give(text: string, isSpoken: boolean, from: Source, files: readonly string[] = [], sentAt = Date.now(), own = text): Promise<Given> {
-  const stuck = !hasWaited({ sentAt }) && (from === "laptop" || phone?.hasPages) && files.length === 0 ? readStuck(text) : null;
+  const stuck = !hasWaited({ sentAt }) && (from === "laptop" || chats.of(from)?.hasPages) && files.length === 0 ? readStuck(text) : null;
   if (stuck) { startLift(null, stuck.goal, languageOf(text), from); return { now: [], later: [], isLift: true }; }
   const looks = await reader.look(files);
   const wordless = onlyFiles(text, files);
@@ -308,17 +312,21 @@ function showArrived(messages: Parameters<typeof arrival.open>[0]) {
   void showBoard();
   return arrival.open(messages);
 }
-const phone = phoneLine && createPhone({
-  isHolding: () => tandem.isHolding(), isHoldingAll: () => tandemFrom === "phone" && tandem.isHolding(), office: () => office, line: phoneLine, tasks: () => tasks, past: history.past, shot: freshPicture, listen,
-  give: (text, isSpoken, files, sentAt, own) => give(text, isSpoken, "phone", files, sentAt, own), attach: async (name, data) => { const path = await keepAttached(folder, name, data); reader.begin(path); return path; },
-  openFile: readMade, answerRing: answerFromPhone, arrived: showArrived, textOf: reader.peek, waiting: openWaiting(join(home, "waiting-photos.json")),
-});
+const chats: ReturnType<typeof createChats> = createChats(phoneLines.map((line, index) => {
+  const from = index === 0 ? "phone" as const : "whatsapp" as const;
+  return { from, phone: createPhone({
+    isHolding: () => tandem.isHolding(), isHoldingAll: () => isFromPhone(tandemFrom) && tandem.isHolding(), office: () => office, line, from, isInUse: () => chats.inUse()?.name === line.name, tasks: () => tasks, past: history.past, shot: freshPicture, listen,
+    give: (text, isSpoken, files, sentAt, own) => give(text, isSpoken, from, files, sentAt, own), attach: async (name, data) => { const path = await keepAttached(folder, name, data); reader.begin(path); return path; },
+    openFile: (file) => readMade(file, line.maxDocumentBytes), answerRing: answerFromPhone, arrived: showArrived, textOf: reader.peek, waiting: openWaiting(join(home, index === 0 ? "waiting-photos.json" : `waiting-photos-${from}.json`)),
+  }) };
+}));
 
 /** Jobs from the laptop are answered on its speakers. Voice notes from the phone are answered with one. */
 async function tellHowItWent(all: readonly Task[], news: readonly Task[], isAlone: boolean): Promise<boolean> {
   if (tandem.isHolding()) return false;
   const { from, isSpoken } = all[0].note;
-  const isForPhone = from === "phone";
+  const isForPhone = isFromPhone(from);
+  const phone = chats.of(from);
   if (isForPhone ? !phone || !isSpoken : !settings.get().isVoiceOn) return false;
   const line = await composeLine(all, news, all[0].note.language, isAlone);
   const recording = await speak(line, isForPhone ? "mp3" : "wav");
@@ -343,9 +351,9 @@ let tandemFrom: Source = "laptop";
 let lastMood: Mood | null = null;
 const logLift = (cause: unknown) => console.error("Getting started failed:", cause);
 const lift = createLift({
-  quietMs: Number(env.KITEFALL_QUIET_SECONDS ?? QUIET_SECONDS) * 1000, idleMs: async () => (liftFrom === "phone" ? 0 : idleMs()), cut, help,
+  quietMs: Number(env.KITEFALL_QUIET_SECONDS ?? QUIET_SECONDS) * 1000, idleMs: async () => (isFromPhone(liftFrom) ? 0 : idleMs()), cut, help,
   async say(line) {
-    if (liftFrom === "phone" || !settings.get().isVoiceOn) return;
+    if (isFromPhone(liftFrom) || !settings.get().isVoiceOn) return;
     const recording = await speak(await forSpeaking(line, lift.get()?.language ?? "English"), "wav");
     await speaker.play(recording, () => settings.get().isVoiceOn && lift.get()?.line === line);
   },
@@ -357,19 +365,19 @@ const lift = createLift({
     tandem.giveAway();
     const known = new Set(tasks.list().map(({ id }) => id));
     await give(job, liftFrom === "laptop", liftFrom);
-    if (liftFrom === "phone") phone?.follow(tasks.list().filter(({ id }) => !known.has(id)).map(({ id }) => id));
+    if (isFromPhone(liftFrom)) chats.of(liftFrom)?.follow(tasks.list().filter(({ id }) => !known.has(id)).map(({ id }) => id));
     if (mine) tasks.forget([mine.taskId]);
   },
   onDone: (id, goal) => { if (id) tasks.tickStep(id, true); else tasks.keepDone(goal.split("\n")[0]); },
   onChange(state) {
     control.showLift(state);
-    if (liftFrom === "phone" && lastMood === "resting" && state?.mood === "speaking") phone?.showLift();
+    if (isFromPhone(liftFrom) && lastMood === "resting" && state?.mood === "speaking") chats.of(liftFrom)?.showLift();
     lastMood = state?.mood ?? null;
   },
 });
 /** With one step that was picked, what the user said, or the most urgent step left. */
 function startLift(taskId: string | null, goal = "", spoken?: Language, from: Source = "laptop") {
-  const tellThem = from === "phone" ? (line: string) => phone?.say(line) : control.showSaid;
+  const tellThem = isFromPhone(from) ? (line: string) => chats.of(from)?.say(line) : control.showSaid;
   liftFrom = from;
   const open = openSteps(tasks.list());
   const task = taskId ? open.find(({ id }) => id === taskId) : goal ? undefined : open[0];
@@ -384,8 +392,8 @@ function isTickedElsewhere(list: readonly Task[]): boolean {
   return now !== null && now.mood !== "over" && now.taskId !== null && list.find(({ id }) => id === now.taskId)?.stepDoneAt !== null;
 }
 const tandem = createTandem({
-  tasks: tasks.list, onChange: (state) => control.showTandem(state), onBreak: () => { phone?.review(tasks.list()); const held = heldCuts; heldCuts = []; showCuts(held); },
-  say: (line) => { if (tandemFrom === "phone") phone?.say(line); else if (settings.get().isVoiceOn) sayLine(line, tandem.get()?.language ?? "English", "The break"); },
+  tasks: tasks.list, onChange: (state) => control.showTandem(state), onBreak: () => { chats.review(tasks.list()); const held = heldCuts; heldCuts = []; showCuts(held); },
+  say: (line) => { if (isFromPhone(tandemFrom)) chats.of(tandemFrom)?.say(line); else if (settings.get().isVoiceOn) sayLine(line, tandem.get()?.language ?? "English", "The break"); },
 });
 /** One message with the whole pile: Kitefall takes what is boring, and the user gets one job to start on. */
 async function startTandem(text: string, minutes: number, files: readonly string[], from: Source = "laptop"): Promise<Given> {
@@ -424,12 +432,12 @@ const ringer = createRinger({
     asking.abort();
     asking = new AbortController();
     // Whoever just opened a website is at the laptop, so the phone stays quiet.
-    if (ring.round === 0 && !ring.moment) phone?.ring(ring);
+    if (ring.round === 0 && !ring.moment) chats.inUse()?.ring(ring);
     void popUp("Kitefall", writtenQuestion(ring), CHOICES[ring.mood === "checking" ? "checking" : ring.person ? "person" : ring.moment ? "moment" : "thing"], asking.signal)
       .then((name) => { const kind = KINDS.find((item) => item === name); if (kind) return answerRing({ kind }, true); });
     void askAloud(ring, asking.signal).catch((cause) => console.error("The reminder could not be said out loud:", cause));
   },
-  quiet() { asking.abort(); speaker.hush(); phone?.unring(); },
+  quiet() { asking.abort(); speaker.hush(); chats.unring(); },
   begin({ title, details: about, moves, language, putOffDays }) {
     // It goes on their list too, so stopping halfway doesn't lose it.
     const id = tasks.leave({ title, details: moves[0]?.text ?? about, putOffDays });
@@ -469,6 +477,7 @@ async function answerFromPhone(text: string): Promise<string | null> {
   if (!ring || !heard || ringer.get()?.id !== ring.id || !await ringer.answer(heard)) return null;
   const { person, number, message } = ringer.get() ?? ring;
   const words = (english: string, hinglish: string) => inWords(ring.language, english, hinglish);
+  const phone = chats.inUse();
   if (heard.kind === "call" && !number && phone?.hasPages) { await phone.askNumber(person); return ""; }
   if (heard.kind === "call") return number ? `📞 ${person}: ${number}\n${words("Tap the number to call.", "Number pe tap karke call karo.")}` : words(`I don’t have a number for ${person} yet. Add it once on the laptop.`, `${person} ka number nahi pata. Laptop pe ek baar daal do.`);
   if (heard.kind === "message") return `${words("Send this", "Ye bhej do")}:\n\n${message}${number ? `\n\nhttps://wa.me/${number.slice(1)}?text=${encodeURIComponent(message)}` : ""}`;
@@ -484,7 +493,7 @@ const liftLooks = setInterval(() => { tandem.look(); void lift.look().catch(logL
 async function remind() {
   const open = needsUser(tasks.list());
   if (open.length === 0) return;
-  phone?.remind(open);
+  chats.inUse()?.remind(open);
   if (!settings.get().isVoiceOn) return;
   const line = await composeReminder(open, languageNow());
   await playLine(line, await speak(line, "wav"));
@@ -518,7 +527,7 @@ const readMachine = watchMachine();
 /** What the board on the laptop and the pages on the phone share. */
 const later = { list: routines.list, remove(id: string) { const step = routines.list().find((item) => item.id === id)?.step; routines.remove(id); ringer.drop(id); if (step) tasks.stopReminding(step.taskId); } };
 const learned = { list: async () => ({ ways: ways.list(), knowHow: await knowHow.list() }), settle: learning.settle, forgetWay: ways.forget, forgetKnowHow: knowHow.forget, introduce: learning.introduce };
-const health = async (): Promise<Health> => ({ ...await readMachine(), phone: phoneLine?.name ?? null, canRunCommands, system: SYSTEM, isExtensionOld: everyday.isOld() });
+const health = async (): Promise<Health> => ({ ...await readMachine(), phone: chats.names, canRunCommands, system: SYSTEM, isExtensionOld: everyday.isOld() });
 const allSettings = {
   get: settings.get,
   async set(update: Parameters<typeof settings.set>[0]) {
@@ -576,10 +585,10 @@ async function findFile(file: string): Promise<string | null> {
   const path = await realpath(join(folder, file)).catch(() => null);
   return path?.startsWith(folder + sep) ? path : null;
 }
-async function readMade(file: string): Promise<Buffer | null> {
+async function readMade(file: string, most = MAX_SENT_BYTES): Promise<Buffer | null> {
   const path = await findFile(file);
   const about = path && await stat(path);
-  return about && about.isFile() && about.size > 0 && about.size <= (phoneLine?.maxDocumentBytes ?? MAX_SENT_BYTES) ? readFile(path) : null;
+  return about && about.isFile() && about.size > 0 && about.size <= most ? readFile(path) : null;
 }
 
 /** Opens the folder a file is in. The file itself is never opened, as an agent wrote it. */
@@ -598,16 +607,16 @@ async function takeShots() {
 
 await control.start();
 void takeShots();
-phone?.start();
+chats.start();
 routines.start();
 keepLastDates(tasks.list());
 for (const task of tasks.list()) if (task.wasCutOff && canCarryOn(task) && Date.now() - (task.endedAt ?? 0) < CARRIES_ON_WITHIN_MS) tasks.carryOn(task.id);
-console.log(`Kitefall is ready: http://127.0.0.1:${port}\nWork folder: ${folder}\nPhone: ${phoneLine?.name ?? "not set up"}\nSkills: ${(await loadSkills()).map(({ name }) => name).join(", ") || "none"}\nPlugins: ${plugins.names.join(", ") || "none"}`);
+console.log(`Kitefall is ready: http://127.0.0.1:${port}\nWork folder: ${folder}\nPhone: ${chats.names ?? "not set up"}\nSkills: ${(await loadSkills()).map(({ name }) => name).join(", ") || "none"}\nPlugins: ${plugins.names.join(", ") || "none"}`);
 if (!canRunCommands) console.warn(isMac ? "The macOS sandbox did not start, so commands and files won't work." : "Ubuntu is blocking the sandbox, so commands and files won't work yet. See “Allow the sandbox” in agent/README.md.");
 
 async function close() {
   control.stop();
-  phone?.stop();
+  chats.stop();
   routines.stop();
   checkIn.stop();
   clearInterval(liftLooks);

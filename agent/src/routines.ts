@@ -4,8 +4,9 @@ import { z } from "zod";
 import { LANGUAGES } from "./language.ts";
 import type { Move } from "./lift.ts";
 import { moment } from "./moments.ts";
+import { sources } from "./tasks.ts";
 
-const routine = z.object({ id: z.uuid(), title: z.string(), details: z.string(), when: z.string(), said: z.string(), from: z.enum(["laptop", "phone"]), isOnce: z.boolean(),
+const routine = z.object({ id: z.uuid(), title: z.string(), details: z.string(), when: z.string(), said: z.string(), from: z.enum(sources), isOnce: z.boolean(),
   /** Something the user does themselves. Kitefall speaks up just before it, instead of doing it. */
   reminder: z.object({ person: z.string(), /** After a wait, such as ten minutes, it comes on time and not early. */ isExact: z.boolean().default(false) }).nullable().default(null),
   /** Set for what waits for something to happen. It has no clock, and `when` is empty. */

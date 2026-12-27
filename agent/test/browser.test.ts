@@ -20,6 +20,7 @@ const ANSWER_MS = 6000;
 before(async () => {
   server = createServer((request, response) => {
     if (request.url === "/slow") { response.writeHead(200, { "Content-Type": "text/html" }).end(`<h1>Dues</h1><p>${"Nothing is due. ".repeat(20)}</p><img src="/never.png"><form action="/receipt"><button>Download</button></form>`); return; }
+    if (request.url === "/rows") { response.writeHead(200, { "Content-Type": "text/html" }).end(`<table><tr><td>19-Dec-2026<td>1,927.00<td><button>Download</button></tr><tr><td>29-Sep-2025<td>2,184.00<td><button>Download</button></tr><tr><td>Help<td><td><button>Ask us</button></tr></table>`); return; }
     if (request.url === "/never.png") return;
     if (request.url?.startsWith("/receipt")) { response.writeHead(200, { "Content-Type": "application/pdf", "Content-Disposition": 'attachment; filename="77001.pdf"' }).end("%PDF-1.4"); return; }
     if (request.method === "POST") sent += 1; response.writeHead(200, { "Content-Type": "text/html" }).end(request.method === "POST" ? "<h1>Sent</h1>" : request.url === "/endless" ? "<p>Hello</p><script>setTimeout(() => { for (;;); }, 50)</script>" : PAGE); });
@@ -47,6 +48,15 @@ test("describes elements the way the approval rules need", async () => {
   assert.deepEqual(await surface.facts(1), { tag: "input", type: "email", label: "Email", form: { isSearch: false, fields: 1, empty: [], written: 1, about: "Trap", asks: ["Email (email)"] } });
   assert.deepEqual(await surface.facts(3), { tag: "input", type: "checkbox", label: "I agree", form: null });
   await assert.rejects(surface.facts(99), /no element/);
+});
+
+test("buttons with the same name are told apart by the row they stand in", async () => {
+  const { surface } = await chrome.openWindow(2);
+  await surface.open(`http://${host}/rows`);
+  const page = await surface.read();
+  assert.match(page, /\[1\] button Download \(in the row: 19-Dec-2026 1,927\.00\)\n\[2\] button Download \(in the row: 29-Sep-2025 2,184\.00\)\n\[3\] button Ask us\n/);
+  assert.deepEqual((await surface.facts(2)).alike, ["[1] 19-Dec-2026 1,927.00", "[2] 29-Sep-2025 2,184.00"]);
+  assert.equal((await surface.facts(3)).alike, undefined);
 });
 
 test("types only into text fields, never into a checkbox", async () => {
