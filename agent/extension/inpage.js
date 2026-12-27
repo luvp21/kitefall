@@ -2,7 +2,7 @@
 // Each function is sent to the page on its own, so none of them can use anything defined outside itself.
 // Chrome drops errors thrown inside a page, so actions return what went wrong instead, or nothing if it worked.
 
-/** @typedef {{ tag: string, type: string, label: string, alike?: string[], form: { isSearch: boolean, fields: number, empty?: string[], written?: number, submit?: string, about?: string, asks?: string[] } | null }} ElementFacts */
+/** @typedef {{ tag: string, type: string, label: string, alike?: string[], asks?: string, isTicked?: boolean, form: { isSearch: boolean, fields: number, empty?: string[], written?: number, submit?: string, about?: string, asks?: string[] } | null }} ElementFacts */
 
 /** Describes the page in words and numbers every element the agent can use. What is in a private field is left out, as the user may have just typed it there. @param {string} privateWords */
 export function readPageIn(privateWords) {
@@ -12,14 +12,36 @@ export function readPageIn(privateWords) {
   const hasCodeBoxes = document.querySelectorAll("input[maxlength='1']").length >= FEWEST_BOXES;
   const MAX_ELEMENTS = 130;
   const MAX_TEXT = 9000;
-  document.querySelectorAll("[data-kitefall]").forEach((element) => element.removeAttribute("data-kitefall"));
+  document.querySelectorAll("[data-kitefall]").forEach((element) => { element.removeAttribute("data-kitefall"); element.removeAttribute("data-kitefall-asks"); });
+  const SCREENS_BACK = 3;
+  const MOST_STEPS_UP = 7;
+  const inOneLine = (/** @type {string} */ words) => words.replace(/\s+/g, " ").trim();
+  /** The question an answer such as "Yes" belongs to. Without it nobody can tell four pairs of Yes and No apart. @param {HTMLInputElement} field */
+  const askedBy = (field) => {
+    const isSelect = field.tagName === "SELECT";
+    if (isSelect ? Boolean(field.labels?.length || field.getAttribute("aria-label")) : !field.matches("[type=radio],[type=checkbox]")) return "";
+    const group = isSelect ? [field] : [...(field.form ?? document).querySelectorAll("input")].filter((item) => item.type === field.type && item.name === field.name);
+    if (!isSelect && (group.length < 2 || !field.name)) return "";
+    const legend = field.closest("fieldset")?.querySelector("legend");
+    if (legend) return inOneLine(legend.innerText).slice(0, 120);
+    const own = new Set(group.flatMap((item) => (isSelect ? item.innerText.split("\n") : [item.labels?.[0]?.innerText ?? ""])).map(inOneLine));
+    for (let around = field.parentElement, steps = 0; around && steps < MOST_STEPS_UP; around = around.parentElement, steps += 1) {
+      // Past its own group, the words belong to the next question.
+      if ([...around.querySelectorAll("input:not([type=hidden]),select,textarea")].some((item) => !group.includes(/** @type {HTMLInputElement} */ (item)))) return "";
+      const words = inOneLine(around.innerText.split("\n").filter((line) => !own.has(inOneLine(line))).join(" "));
+      if (words && group.every((item) => around.contains(item))) return words.slice(0, 120);
+    }
+    return "";
+  };
   /** @type {{ element: HTMLElement, label: string, line: string }[]} */
   const found = [];
   const usable = "a[href],button,input,select,textarea,[role=button],[role=link],[role=combobox],[role=option],[role=checkbox],[role=radio],[role=tab],[role=menuitem],[contenteditable=true]";
   for (const element of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll(usable))) {
     if (found.length >= MAX_ELEMENTS) break;
     const box = element.getBoundingClientRect();
-    const isNear = box.bottom > 0 && box.top < innerHeight * 3 && box.width > 0 && box.height > 0;
+    // A field that was scrolled past can still be filled in. A link up there is only in the way.
+    const isBehind = box.bottom > -innerHeight * SCREENS_BACK && element.matches("input,select,textarea");
+    const isNear = (box.bottom > 0 || isBehind) && box.top < innerHeight * 3 && box.width > 0 && box.height > 0;
     if (!isNear || !element.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || element.matches(":disabled")) continue;
     const field = /** @type {HTMLInputElement} */ (element);
     const label = (field.labels?.[0]?.innerText || element.getAttribute("aria-label") || element.innerText || field.placeholder || field.name || element.title || "").replace(/\s+/g, " ").trim().slice(0, 100);
@@ -32,7 +54,27 @@ export function readPageIn(privateWords) {
     else if (element.tagName === "INPUT" && (field.type === "password" || isPrivate.test(label) || /^(one-time-code|cc-|(current|new)-password)/.test(field.autocomplete) || (hasCodeBoxes && field.maxLength === 1))) state = field.value ? "(private, filled in)" : "(private, empty)";
     else if (element.tagName === "INPUT" || element.tagName === "TEXTAREA") state = `(has: "${field.value.slice(0, 200)}")`;
     else if (element instanceof HTMLAnchorElement && label.length > 15 && element.href.startsWith("http")) state = `→ ${element.href.split("/ref=")[0].slice(0, 160)}`;
-    found.push({ element, label, line: `[${number}] ${element.getAttribute("role") ?? element.tagName.toLowerCase()} ${label} ${state}`.trimEnd() });
+    const asks = askedBy(field);
+    if (asks) element.dataset.kitefallAsks = asks;
+    found.push({ element, label, line: `[${number}] ${element.getAttribute("role") ?? element.tagName.toLowerCase()} ${label} ${state}${asks ? ` (answers: ${asks})` : ""}`.trimEnd() });
+  }
+  // Many pages draw their suggestions as plain text over the page, and only take what was picked there. So look at what lies right under the field that was typed in.
+  const LINE_STEP = 9;
+  const LOWEST = 260;
+  const typed = /** @type {HTMLInputElement | null} */ (document.activeElement?.matches("input:not([type=checkbox],[type=radio],[type=password]),textarea") ? document.activeElement : null);
+  const under = typed?.value ? typed.getBoundingClientRect() : null;
+  const isFloating = (/** @type {Element} */ element) => {
+    for (let around = /** @type {Element | null} */ (element); around && !around.contains(typed); around = around.parentElement) if (/^(absolute|fixed)$/.test(getComputedStyle(around).position)) return true;
+    return false;
+  };
+  for (let down = LINE_STEP; under && down < LOWEST; down += LINE_STEP) {
+    const hit = document.elementFromPoint(under.left + Math.min(30, under.width / 2), under.bottom + down);
+    const item = /** @type {HTMLElement | null} */ (hit?.closest("li,[role=option]") ?? hit);
+    const label = inOneLine(item?.innerText ?? "").slice(0, 100);
+    if (!item || !label || !isFloating(item) || item.closest("[data-kitefall]") || item.querySelector("[data-kitefall],li,input") || found.length >= MAX_ELEMENTS) continue;
+    item.dataset.kitefall = String(found.length + 1);
+    const field = found.find(({ element }) => element === typed)?.label;
+    found.push({ element: item, label, line: `[${found.length + 1}] choice ${label} (suggested${field ? ` for ${field}` : ""})` });
   }
   // Four buttons called "Download" say nothing about which year each one is for, so the row they stand in does.
   const rowOf = (/** @type {HTMLElement} */ element, /** @type {string} */ label) => {
@@ -42,7 +84,7 @@ export function readPageIn(privateWords) {
   const times = new Map();
   for (const { label } of found) times.set(label, (times.get(label) ?? 0) + 1);
   const lines = found.map(({ element, label, line }) => {
-    const row = label && times.get(label) > 1 ? rowOf(element, label) : "";
+    const row = label && times.get(label) > 1 && !element.dataset.kitefallAsks ? rowOf(element, label) : "";
     return row ? `${line} (in the row: ${row})` : line;
   });
   const main = /** @type {HTMLElement} */ (document.querySelector("main,[role=main]") ?? document.body);
@@ -93,7 +135,9 @@ export function factsIn(number) {
   const empty = fields.map((item) => /** @type {HTMLInputElement} */ (item)).filter((item) => /^(text|email|tel|textarea)$/.test(item.type) && !item.value.trim() && !item.disabled && item.checkVisibility())
     .map((item) => (item.labels?.[0]?.innerText || item.getAttribute("aria-label") || item.placeholder || item.name || "").replace(/\s+/g, " ").trim().slice(0, 100)).filter(Boolean).slice(0, MAX_EMPTY);
   const written = fields.filter((item) => item.matches("textarea,input:not([type=checkbox],[type=radio],[type=number],[type=range])") && /** @type {HTMLInputElement} */ (item).value.trim()).length;
-  const button = /** @type {HTMLInputElement | null | undefined} */ (form?.querySelector("button:not([type=button],[type=reset]),input[type=submit]"));
+  // Some pages give a form a plain button and press it by script. If it is the only one, it says what the form does.
+  const plain = form ? [...form.querySelectorAll("button[type=button],input[type=button]")].filter((item) => item.checkVisibility()) : [];
+  const button = /** @type {HTMLInputElement | null | undefined} */ (form?.querySelector("button:not([type=button],[type=reset]),input[type=submit]") ?? (plain.length === 1 ? plain[0] : null));
   const submit = (button?.innerText || button?.value || "").replace(/\s+/g, " ").trim().slice(0, 100);
   const nameOf = (/** @type {Element} */ item) => { const field = /** @type {HTMLInputElement} */ (item); return `${field.labels?.[0]?.innerText || field.getAttribute("aria-label") || field.placeholder || field.name || "no name"} (${field.type})`.replace(/\s+/g, " ").trim().slice(0, 80); };
   const heading = form && [...document.querySelectorAll("h1,h2,h3,legend")].filter((item) => item.checkVisibility() && Boolean(item.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING)).at(-1);
@@ -108,6 +152,8 @@ export function factsIn(number) {
   });
   return {
     ...(alike.length > 1 && { alike }),
+    ...(element.dataset.kitefallAsks && { asks: element.dataset.kitefallAsks }),
+    ...(element.checked && { isTicked: true }),
     tag: role === "button" ? "button" : element.tagName.toLowerCase(),
     type: role === "checkbox" ? "checkbox" : (element.type ?? ""),
     label: (element.labels?.[0]?.innerText || element.getAttribute("aria-label") || element.innerText || (element.type === "submit" ? element.value : "") || element.placeholder || element.name || "").replace(/\s+/g, " ").trim().slice(0, 100),

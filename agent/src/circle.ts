@@ -29,7 +29,7 @@ export function markFor({ number, what, language }: { number: number | null; wha
       card: words("Your payment details go here", "Yahan payment ki details daalo"),
       private: words("Only you fill this in", "Ye sirf tum bharo"),
       check: words("Only you can pass this check", "Ye check tumhe khud karna hai"),
-      letters: words("Type the letters you see", "Jo letters dikh rahe hain, wo yahan likho"),
+      letters: words("Type the answer here", "Iska jawab yahan likho"),
       press: words("Check it, then press this yourself", "Ek baar dekh lo, phir ise khud dabao"),
       other: shorten(what),
     },

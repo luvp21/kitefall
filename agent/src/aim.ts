@@ -1,7 +1,7 @@
 /** Shorter names, such as "7" or "OK", have to be the same and not just part of the other. */
 const LONG_ENOUGH = 4;
 /** A line on the page starts with a number and a kind, as in "[1] input To", and some models copy that too. */
-const LINE_START = /^\s*(\[\d+\]\s*)?((input|textarea|select|button|link|a|checkbox|radio|combobox|option|tab|menuitem)\s+(?=\S))?/i;
+const LINE_START = /^\s*(\[\d+\]\s*)?((input|textarea|select|button|link|a|checkbox|radio|combobox|option|choice|tab|menuitem)\s+(?=\S))?/i;
 const plain = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
 
 /**

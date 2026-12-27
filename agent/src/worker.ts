@@ -1,6 +1,7 @@
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import { missed } from "./aim.ts";
+import { createFillIn } from "./fill-in.ts";
 import { createListFirst } from "./batch/list-first.ts";
 import { createOwnList } from "./batch/own-list.ts";
 import type { Rows, Save } from "./batch/typing.ts";
@@ -227,7 +228,7 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
     const page = await getSurface();
     const number = elementNumber(element);
     const facts = await page.facts(number);
-    const miss = missed(number, facts.label, meant);
+    const miss = missed(number, facts.label, meant) && missed(number, `${facts.asks ?? ""} ${facts.label}`, meant);
     if (miss) return miss;
     const name = short(facts.label || "this button", 50);
     const rows = facts.alike?.join("\n") ?? "";
@@ -250,7 +251,8 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
     const check = reason ? await page.robotCheck().catch(() => null) : null;
     if (check) return `Not pressed yet.${tellCheck(check)}`;
     if (reason && !(await isApproved(withCount(reason) + inList))) return notDone();
-    step("press", action === "click" ? `Pressing “${name}”` : "Pressing Enter");
+    if (facts.asks) step("type", `${short(facts.asks, 50)}: ${name}`);
+    else step("press", action === "click" ? `Pressing “${name}”` : "Pressing Enter");
     hasFilledCart ||= fillsCart(facts.label);
     const file = action === "click" && patienceFor(facts.label) !== null ? await page.expectFile?.() : undefined;
     if (await page.press(action, number, Boolean(reason) || isLook || isSimple(action, facts))) { if (reason) sent = [...sent, name]; return `Done.${await fileOf(page, facts.label, file)}`; }
@@ -378,8 +380,9 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
     },
     async choose({ element, name, option }) {
       const page = await getSurface();
-      const { label } = await page.facts(elementNumber(element));
-      const miss = missed(elementNumber(element), label, name);
+      const { label: ownLabel, asks } = await page.facts(elementNumber(element));
+      const label = asks ?? ownLabel;
+      const miss = missed(elementNumber(element), label, name) && missed(elementNumber(element), ownLabel, name);
       if (miss) return miss;
       const listFirstAnswer = listFirst.beforeTyping();
       if (listFirstAnswer) return listFirstAnswer;
@@ -388,6 +391,7 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
       puts = withPut(puts, { label, value: words(option) });
       return "Chosen.";
     },
+    fill_fields: createFillIn({ facts: async (at) => (await getSurface()).facts(at), type: (args) => actions.type_text(args), choose: (args) => actions.choose(args), tick: ({ element, name }) => press("click", element, name) }),
     open_list: ({ path, skip }) => list.begin(words(path), Math.max(0, Math.trunc(Number(skip)) || 0)),
     type_the_rest: () => list.typeRest(),
     look_in_folder: async (args) => (isGuessing() ? ASK_INSTEAD : tidy.look(args)),

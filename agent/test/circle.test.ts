@@ -99,7 +99,7 @@ test("a CAPTCHA is circled, and once it is done nothing is", async () => {
   assert.equal(await window.surface.robotCheck(), "letters");
   assert.equal(await window.surface.circle(mark), "open");
   const { around, says } = (await circled(window))!;
-  assert.deepEqual([around, says], [["txtCaptcha"], "Type the letters you see"]);
+  assert.deepEqual([around, says], [["txtCaptcha"], "Type the answer here"]);
   await window.page.fill("[name=txtCaptcha]", "x7Kp2");
   assert.equal(await window.surface.robotCheck(), null);
   await window.page.waitForTimeout(1200);

@@ -18,6 +18,11 @@ export const TOOLS = [
   defineTool("click", "Click an element", { name: named, element: number }),
   defineTool("type_text", "Replace the text in a field", { name: named, element: number, text }),
   defineTool("choose", "Choose an option in a dropdown by its visible label", { name: named, element: number, option: text }),
+  defineTool("fill_fields", "Fill in several fields of the form on this page in one go: types into text fields, chooses in dropdowns and ticks choices. Use it as soon as you have two or more answers, and give all of them at once, also those further down. It never presses a button.", {
+    fields: { type: "array", description: "One for each field you have a true answer for", items: { type: "object", required: ["element", "name", "value"], properties: {
+      element: number, name: named, value: { type: "string", description: "The text to type, or the option to choose in a dropdown by its visible label. For a choice such as Yes, give the number of the one to tick and yes as its value." },
+    } } },
+  }),
   defineTool("press_enter", "Press Enter in a field", { name: named, element: number }),
   defineTool("open_list", "For a whole list with several rows that goes into a website, such as marks, students or products from a sheet or a photo of a register. First open the page and get to the empty form for ONE new entry, using hand_over if the user has to sign in. Then call this. Call it BEFORE you type anything into the form, as only what comes after it can be repeated. It reads the list, so don't read the file yourself. After it you type the first row, save it, and call type_the_rest.", { path: { type: "string", description: "The sheet, document, PDF or photo with the list, in the work folder" }, skip: { type: "integer", description: "How many rows from the top are on the website already. Usually 0" } }, ["path"]),
   defineTool("type_the_rest", "After open_list, once the page has saved the first row you typed: types all the other rows the same way in seconds. The app shows the user what goes where and asks them first.", {}),
@@ -98,6 +103,7 @@ Today is ${new Date().toLocaleDateString("en-IN", { dateStyle: "full" })}.
 - A bill, form, notice or letter that the user still has to pay, sign, send or answer is not finished, even if they only asked what it says. Put that in your_step with the amount and the last date, such as: Pay ₹1,240 to the water board by 3 March, at its website.
 - "Do mahine se taal raha hoon" says how long the user has avoided this job. It says nothing about how long a problem has lasted, or what they told anyone. Never put it in a letter, form or message.
 - After every step you see the page as it is now, so read it before you press anything. If it already shows what you need, such as the names and prices, act on that at once: don't open links to look around, and don't fetch the same page again with read_pages or a command. A button like "Add to cart" really does it, so press only the one for the exact thing you chose, never to find something out. If a wrong thing went in and the page has no way to take it out, say so in the result and don't keep trying.
+- A cookie notice is not worth a question. If it covers what you need, press the button that refuses, or that allows only the necessary ones. Otherwise leave it alone. Never press the one that accepts all.
 - For a list with several rows that goes into a website, use open_list and type_the_rest. Never type more than the first row yourself.
 - For a paper form that has to be filled in, use the forms skill, read_form and fill_form. Never draw on a PDF or photo with your own script.
 - read_document guesses words it can't make out, and doesn't say so. When amounts or dates matter, check that they fit together, such as parts that add up to the total, and tell the user which one to check on the paper if they don't. Never make up what it left out.

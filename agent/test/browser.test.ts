@@ -8,10 +8,19 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { fillIn, stageIn, stayIn } from "../extension/inpage.js";
 import { type Chrome, openChrome, tile } from "../src/browser.ts";
+import { needsYes } from "../src/gate.ts";
 import { CHROME, isMac } from "../src/system.ts";
 
 const PAGE = `<title>Trap</title><form method="post" action="/sent"><label>Email <input name="email" type="email" value="a@b.c"></label><input type="hidden" name="x"></form>
 <button onclick="document.forms[0].submit()">Next page</button><label><input type="checkbox"> I agree</label><p hidden>secret</p>`;
+const answers = (name: string, type = "radio") => `<ul>${["Yes", "No"].map((word) => `<li><label><input type="${type}" name="${name}" value="${word}"><span>${word}</span></label></li>`).join("")}</ul>`;
+const QUESTIONS = `<title>Apply</title><form method="post" action="/sent"><label>Full name <input name="name"></label><ul>
+<li><div>Are you from Pune? *</div>${answers("pune")}</li><li><div>Can you join now? *</div>${answers("join")}</li><li><div>Gender</div><select name="gender"><option>Select...<option>Woman<option>Man</select></li></ul>
+<fieldset><legend>Which days?</legend>${answers("days", "checkbox")}</fieldset><label><input type="checkbox" name="agree"> I agree</label><div style="height:2600px"></div><button>Submit application</button></form>`;
+/** Suggestions the way many old websites draw them: plain text in a box over the page, with nothing that says it can be pressed. */
+const STATIONS = `<title>Trains</title><style>.wrap{position:relative;width:300px}#names{position:absolute;z-index:9;left:0;top:22px;margin:0;padding:0;background:#fff;width:300px}#names div{padding:4px}</style>
+<div class="wrap"><input id="from" aria-label="From" oninput="names.innerHTML = this.value ? ['PUNE JN. - PUNE','PUNE RVLW PETH - RP'].map((name) => '<li><div>' + name + '</div></li>').join('') : ''"><ul id="names" onclick="from.value = event.target.innerText; this.innerHTML = ''"></ul></div>
+<p>Trains run every day.</p><p>Ask at the station.</p>`;
 let server: Server, chrome: Chrome, profile: string, host: string;
 let sent = 0;
 /** Enough for a busy laptop, and short enough to wait for. */
@@ -21,6 +30,9 @@ before(async () => {
   server = createServer((request, response) => {
     if (request.url === "/slow") { response.writeHead(200, { "Content-Type": "text/html" }).end(`<h1>Dues</h1><p>${"Nothing is due. ".repeat(20)}</p><img src="/never.png"><form action="/receipt"><button>Download</button></form>`); return; }
     if (request.url === "/rows") { response.writeHead(200, { "Content-Type": "text/html" }).end(`<table><tr><td>19-Dec-2026<td>1,927.00<td><button>Download</button></tr><tr><td>29-Sep-2025<td>2,184.00<td><button>Download</button></tr><tr><td>Help<td><td><button>Ask us</button></tr></table>`); return; }
+    if (request.url === "/questions") { response.writeHead(200, { "Content-Type": "text/html" }).end(QUESTIONS); return; }
+    if (request.url === "/trains") { response.writeHead(200, { "Content-Type": "text/html" }).end(`<title>Trains</title><form><label>From <input name="from"></label><label>To <input name="to"></label><input type="button" value="GO"></form><form><label>Note <input name="note"></label><button type="button">Clear</button><button type="button">Save</button></form>`); return; }
+    if (request.url === "/stations") { response.writeHead(200, { "Content-Type": "text/html" }).end(STATIONS); return; }
     if (request.url === "/never.png") return;
     if (request.url?.startsWith("/receipt")) { response.writeHead(200, { "Content-Type": "application/pdf", "Content-Disposition": 'attachment; filename="77001.pdf"' }).end("%PDF-1.4"); return; }
     if (request.method === "POST") sent += 1; response.writeHead(200, { "Content-Type": "text/html" }).end(request.method === "POST" ? "<h1>Sent</h1>" : request.url === "/endless" ? "<p>Hello</p><script>setTimeout(() => { for (;;); }, 50)</script>" : PAGE); });
@@ -57,6 +69,46 @@ test("buttons with the same name are told apart by the row they stand in", async
   assert.match(page, /\[1\] button Download \(in the row: 19-Dec-2026 1,927\.00\)\n\[2\] button Download \(in the row: 29-Sep-2025 2,184\.00\)\n\[3\] button Ask us\n/);
   assert.deepEqual((await surface.facts(2)).alike, ["[1] 19-Dec-2026 1,927.00", "[2] 29-Sep-2025 2,184.00"]);
   assert.equal((await surface.facts(3)).alike, undefined);
+});
+
+test("an answer such as Yes comes with the question it is for", async () => {
+  const { page, surface } = await chrome.openWindow(4);
+  await surface.open(`http://${host}/questions`);
+  const text = await surface.read();
+  assert.match(text, /\[2\] input Yes \(not ticked\) \(answers: Are you from Pune\? \*\)\n\[3\] input No \(not ticked\) \(answers: Are you from Pune\? \*\)\n\[4\] input Yes \(not ticked\) \(answers: Can you join now\? \*\)/);
+  assert.match(text, /\[6\] select .*\(answers: Gender\)/);
+  assert.match(text, /\[7\] input Yes \(not ticked\) \(answers: Which days\?\)/);
+  assert.match(text, /\[9\] input I agree \(not ticked\)\n/, "a single box says what it is for by itself");
+  assert.match((await surface.facts(5)).asks ?? "", /^Can you join now/);
+  assert.equal((await surface.facts(5)).isTicked, undefined);
+  await surface.press("click", 5, false);
+  assert.equal((await surface.facts(5)).isTicked, true);
+  await page.evaluate(() => scrollTo(0, 1200));
+  assert.match(await surface.read(), /input Full name \(has: ""\)[\s\S]*input No \(ticked\) \(answers: Can you join now/, "what was scrolled past can still be answered");
+});
+
+test("a form with one plain button is known by that button, and one with two is not", async () => {
+  const { surface } = await chrome.openWindow(5);
+  await surface.open(`http://${host}/trains`);
+  await surface.read();
+  const trains = await surface.facts(2);
+  assert.equal(trains.form?.submit, "GO");
+  assert.equal(needsYes("enter", trains), null, "looking up trains is nothing to ask about");
+  assert.equal((await surface.facts(4)).form?.submit, undefined);
+});
+
+test("suggestions under a field can be pressed, also when the page doesn't say they can", async () => {
+  const { surface } = await chrome.openWindow(6);
+  await surface.open(`http://${host}/stations`);
+  assert.doesNotMatch(await surface.read(), /suggested/);
+  await surface.fill(1, "PUNE");
+  const page = await surface.read();
+  assert.match(page, /\[2\] choice PUNE JN\. - PUNE \(suggested for From\)\n\[3\] choice PUNE RVLW PETH - RP \(suggested for From\)\n/);
+  assert.equal(needsYes("click", await surface.facts(2)), null);
+  await surface.press("click", 2, false);
+  const after = await surface.read();
+  assert.match(after, /From \(has: "PUNE JN\. - PUNE"\)/);
+  assert.doesNotMatch(after, /suggested|choice Trains run/, "text further down the page is no suggestion");
 });
 
 test("types only into text fields, never into a checkbox", async () => {

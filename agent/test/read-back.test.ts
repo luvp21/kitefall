@@ -26,3 +26,9 @@ test("only the last thing typed into a field counts", () => {
   const puts = withPut(withPut([], { label: "Full name", value: "Ravi" }), { label: "Full name", value: "Ravi Das" });
   assert.deepEqual(readBack(page, puts).lost, []);
 });
+
+test("a dropdown without a name of its own is found by its question", () => {
+  const line = `[6] select Select... Woman Man (chosen: "Woman", options: Select... | Woman | Man) (answers: Gender)`;
+  assert.deepEqual(readBack(line, [{ label: "Gender", value: "Woman" }]), { held: [{ label: "Gender", value: "Woman" }], lost: [] });
+  assert.equal(readBack(line, [{ label: "Gender", value: "Man" }]).lost.length, 1);
+});

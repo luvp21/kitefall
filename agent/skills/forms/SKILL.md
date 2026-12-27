@@ -9,7 +9,7 @@ description: Fill in a form for the user, on a website or on paper (a photo, sca
 5. Leave optional boxes empty, and newsletter boxes unticked.
 6. If a photo, signature, ID number or payment is needed, fill in everything else and leave that as your_step.
 
-On a website: check every field once, then submit. The app asks the user first. Report the confirmation number exactly.
+On a website: once you have the answers, put them all in with one call of fill_fields. Check every field once. A field with suggestions below it, such as a city, usually only takes one of those: type a few letters and click the choice that fits. Then submit. The app asks the user first. Report the confirmation number exactly. If the user wants to add something or send it themselves, leave the form open, filled in and unsent, and say in your_step what is left.
 
 On paper:
 - Call read_form, then fill_form once with every answer you have. Then stop: it is shown to the user, so don't open, convert or draw on the file yourself.
