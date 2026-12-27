@@ -51,3 +51,16 @@ test("a reminder goes to the chat they used last, and to the main one before tha
   assert.equal(createChats([]).inUse(), undefined);
   assert.equal(createChats([]).names, null);
 });
+
+test("in a chat without a page of its own, a long result is its main point, and more brings the rest", async () => {
+  const details = "One line about each part of it. ".repeat(12).trim();
+  const { sent, write, chats } = twoChats(async ({ title }) => ({ isDone: true, summary: `${title} is ready.`, details: title === "short one" ? "Just this." : details, files: [] }));
+  chats.start();
+  write("WhatsApp", "short one");
+  await until(() => sent.WhatsApp.some((text) => /short one is ready\.\n\nJust this\.$/.test(text)));
+  write("WhatsApp", "long one");
+  await until(() => sent.WhatsApp.some((text) => /long one is ready\.\n\nSend \*more\* for the details\.$/.test(text)));
+  write("WhatsApp", "More!");
+  await until(() => sent.WhatsApp.includes(details));
+  chats.stop();
+});

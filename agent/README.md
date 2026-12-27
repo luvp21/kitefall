@@ -380,14 +380,15 @@ It runs next to Telegram, through Twilio's WhatsApp sandbox. Each chat tells you
 
 1. In the Twilio console, open **Messaging**, **Try it out**, **Send a WhatsApp message**. Read the terms, and turn the sandbox on.
 2. From your phone, send the `join …` words it shows to the sandbox number.
-3. Under **Sandbox settings**, empty **When a message comes in**, or Twilio sends an answer of its own to everything you write.
+3. Under **Sandbox settings**, put `https://twimlets.com/echo?Twiml=%3CResponse%3E%3C%2FResponse%3E` into **When a message comes in**. It is an address of
+   Twilio's that answers with nothing. With an empty box, Twilio still sends an answer of its own now and then.
 4. Put the account's SID and token in `.env` as `TWILIO_ACCOUNT_SID` and `TWILIO_AUTH_TOKEN`, and your number with its country code as `KITEFALL_PHONE`.
 5. Install [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/), which pictures and PDFs need, and start Kitefall.
 
-Photos, voice notes, PDFs and results work as on Telegram. There are no buttons and no menu there, so you answer in words. What you send while the
-laptop is off waits at Twilio. A sandbox is for trying it out: you join again every three days, Kitefall can only write within a day of your last
-message, and the word `stop` on its own leaves the sandbox, so send `cancel` to stop a job. For more than that you need a WhatsApp sender of your
-own, and Meta's terms for businesses apply.
+Photos, voice notes, PDFs and results work as on Telegram. There are no buttons and no menu there, so you answer in words. A long result comes as its
+main point, and `more` brings the details. What you send while the laptop is off waits at Twilio. A sandbox is for trying it out: you join again every
+three days, Kitefall can only write within a day of your last message, and the word `stop` on its own leaves the sandbox, so send `cancel` to stop a
+job. For more than that you need a WhatsApp sender of your own, and Meta's terms for businesses apply.
 
 ### Files and settings
 

@@ -31,6 +31,7 @@ const YES = new Set(["sure", "yes please", "yeah", "go ahead", "do it", "haan", 
 const NO = new Set(["no thanks", "don t", "dont", "don t do it", "skip it", "nahi", "nahin", "nai", "na", "no", "nope", "mat karo", "nahi mat karo", "rehne do", "नहीं", "नही", "ना", "मत करो", "नहीं मत करो", "रहने दो", "👎"]);
 const STATUS = new Set(["status", "update", "any update", "how is it going", "what s going on", "what s happening", "kya hua", "kya chal raha hai", "kitna hua", "क्या हुआ", "क्या चल रहा है", "कितना हुआ", "स्टेटस"]);
 const CANCEL = new Set(["cancel", "stop", "stop all", "stop everything", "cancel all", "cancel karo", "sab roko", "ruk jao", "रुक जाओ", "सब रोको", "कैंसल"]);
+const MORE = new Set(["more", "tell me more", "show more", "details", "more details", "aur", "aur batao", "poora batao", "pura batao", "detail mein batao", "और", "और बताओ", "पूरा बताओ"]);
 
 const plain = (text: string) => text.toLowerCase().replace(/[.,!?।"'’]/gu, " ").replace(/\s+/g, " ").trim();
 /** Only a message that is nothing but a yes is a yes. */
@@ -45,13 +46,17 @@ const howToAnswer: Record<Question["kind"], (language: Language) => string> = {
   takeover: (language) => inWords(language, "This one you have to do yourself on the laptop. Send *yes* when it’s done, or *no* to skip it.", "Ye laptop pe tumhe khud karna hoga. Ho jaaye toh *haan* bhejo, chhodna ho toh *nahi*."),
 };
 const askText = ({ title, note }: Task, { kind, text, detail }: Question) => `✋ *${title}*\n${kind === "approve" ? `${text}?` : text}${detail ? `\n\n${detail}` : ""}\n\n${howToAnswer[kind](note.language)}`;
-const resultText = (task: Task) => {
+/** In a chat without a page of its own, a long answer hides its one important line. The rest comes when they ask. */
+const MOST_DETAILS = 220;
+const resultText = (task: Task, { isShort, sendsFiles }: { isShort: boolean; sendsFiles: boolean }) => {
   const { title, status, result, list, note } = task;
   const ready = isReady(task) ? inWords(note.language, readyWords(task).long, readyWords(task).hinglish) : null;
-  const pages = list?.length && !result?.details.includes(list[0].url) ? `\n\n${list.map((page, index) => `${index + 1}. ${page.title}${page.seconds ? ` (${longWords(page.seconds)})` : ""}\n${page.url}`).join("\n")}` : "";
-  const files = result?.files.length ? `\n\nFiles: ${result.files.join(", ")}` : "";
+  const details = result?.details ?? "";
+  const isHeld = isShort && details.length > MOST_DETAILS;
+  const pages = list?.length && (isHeld || !details.includes(list[0].url)) ? `\n\n${list.map((page, index) => `${index + 1}. ${page.title}${page.seconds ? ` (${longWords(page.seconds)})` : ""}\n${page.url}`).join("\n")}` : "";
+  const files = result?.files.length && (!sendsFiles || result.files.length > MAX_DOCUMENTS) ? `\n\nFiles: ${result.files.join(", ")}` : "";
   const step = result?.yourStep ? `\n\n👉 *${inWords(note.language, `Your ${result.yourStep.minutes} min`, `Bas tumhare ${result.yourStep.minutes} minute`)}:* ${result.yourStep.text}` : "";
-  return `${ready ? "👉" : status === "done" ? "✅" : "⚠️"} *${title}*${ready ? `\n_${ready}_` : ""}\n${result?.summary ?? ""}${result?.details ? `\n\n${result.details}` : ""}${pages}${files}${step}`;
+  return `${ready ? "👉" : status === "done" ? "✅" : "⚠️"} *${title}*${ready ? `\n_${ready}_` : ""}\n${result?.summary ?? ""}${details && !isHeld ? `\n\n${details}` : ""}${pages}${files}${step}${isHeld ? `\n\n${inWords(note.language, "Send *more* for the details.", "Poori baat ke liye *more* bhejo.")}` : ""}`;
 };
 const STATUS_WORDS: Record<Task["status"], readonly [english: string, hinglish: string]> = {
   queued: ["waiting its turn", "line mein hai"], working: ["being worked on", "chal raha hai"], waiting: ["needs your yes", "tumhari haan chahiye"],
@@ -153,18 +158,19 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
 
   /** One after the other, so every file comes right below the job it belongs to. */
   let results: Promise<void> = Promise.resolve();
+  /** The details of the last result, for when they ask for more. */
+  let lastDetails = "";
   async function sendResult(task: Task) {
-    await say(resultText(task), await pictureOf(task.id));
+    lastDetails = task.result?.details ?? "";
+    await say(resultText(task, { isShort: !line.board, sendsFiles: Boolean(line.sendDocument) }), await pictureOf(task.id));
     await sendFiles(task);
   }
   async function sendFiles(task: Task) {
     if (!line.sendDocument) return;
     for (const file of (task.result?.files ?? []).slice(0, MAX_DOCUMENTS)) {
       const data = await openFile(file).catch(() => null);
-      if (data) await line.sendDocument(basename(file), data).catch(async (cause) => {
-        console.error(`${line.name} could not send a file:`, cause.message);
-        await say(words(`I couldn’t send ${basename(file)} here. It’s on the laptop.`, `${basename(file)} yahan nahi bhej paya. Laptop pe rakhi hai.`));
-      });
+      const isSent = data !== null && await line.sendDocument(basename(file), data).then(() => true, (cause) => { console.error(`${line.name} could not send a file:`, cause.message); return false; });
+      if (!isSent) await say(words(`I couldn’t send ${basename(file)} here. It’s on the laptop.`, `${basename(file)} yahan nahi bhej paya. Laptop pe rakhi hai.`));
     }
   }
 
@@ -295,6 +301,7 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
     const isForPage = waitsSince > (rang?.at ?? 0);
     if (app && waitsSince && isForPage && !incoming.command) { await app.take(text, files); return; }
     if (STATUS.has(plain(text))) { await sendStatus(); return; }
+    if (MORE.has(plain(text)) && lastDetails) { await say(lastDetails); return; }
     if (CANCEL.has(plain(text))) { await stopAll(); return; }
     // "1 done" means the first on the list they were sent, whatever else is open.
     if (/^\d/.test(text) && await takeTick(text)) return;
@@ -425,14 +432,14 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
     const isGoing = tasks().list().some((task) => task.note.from === from && !isOver(task));
     if (CANCEL.has(plainText) && isGoing) photos.release();
     else if (CANCEL.has(plainText) || (!isAsking() && (saysLeave(plainText) || readAnswer(said.text) === "no"))) { await leavePhoto(); return; }
-    const isPlain = CANCEL.has(plainText) || STATUS.has(plainText) || readAnswer(said.text) !== null;
+    const isPlain = CANCEL.has(plainText) || STATUS.has(plainText) || MORE.has(plainText) || readAnswer(said.text) !== null;
     const isForIt = !isPlain && !(await isForNewerQuestion(said.text)) && await goesWithPhoto(said.text);
     await handle(incoming, isForIt ? together(photos.release(), said) : said);
     if (STATUS.has(plainText)) await askPhoto(true);
   }
 
   const isAsking = () => Boolean((asked && isOpen(asked)) || rang || app?.waitsSince());
-  const isWork = ({ text, command }: Incoming) => !command && !STATUS.has(plain(text)) && !readAnswer(text);
+  const isWork = ({ text, command }: Incoming) => !command && !STATUS.has(plain(text)) && !MORE.has(plain(text)) && !readAnswer(text);
   /** After a short sleep, a reply still belongs to the question that is open. So only work that answers nothing has waited then. */
   function isLate(incoming: Incoming): boolean {
     if (hasWaited(incoming)) return true;
