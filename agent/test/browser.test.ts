@@ -26,6 +26,9 @@ const card = (train: string) => `<div class="card"><div><strong>${train}</strong
 const CLASSES = `<title>Trains</title><style>.box,.hand{cursor:pointer}</style><h1>Two trains</h1>${card("GUJARAT MAIL (12902)")}${card("LOKSHAKTI EXP (22928)")}<label class="hand"><input type="checkbox"> Only with seats</label><div class="hand"><a href="/rows">All trains</a></div><div class="hand" onclick="document.title = 'deleted'">Delete my booking</div><p>Fares can change.</p>`;
 /** A station field that takes only its own suggestions, and empties itself when it is left with anything else. */
 const STRICT = `<title>Stations</title><input id="from" role="searchbox" aria-autocomplete="list" placeholder="From" oninput="setTimeout(() => { names.innerHTML = '<li role=option>PUNE JN - PUNE</li>'; }, 300)" onchange="if (!this.value.includes(' - ')) this.value = ''"><ul id="names" onclick="from.value = event.target.innerText; names.innerHTML = ''"></ul><input role="searchbox" aria-autocomplete="list" aria-label="Search the shop">`;
+/** A date field that only believes what comes with a key, and puts the old day back when it is left. Its calendar is one big box with a hand over it. */
+const weeks = [0, 1, 2, 3, 4].map((week) => `<tr>${[1, 2, 3, 4, 5, 6, 7].map((day) => `<td><a>${week * 7 + day}</a></td>`).join("")}</tr>`).join("");
+const DATED = `<title>Day</title><input id="day" placeholder="DD/MM/YYYY" value="27/12/2026"><div style="cursor:pointer;width:300px"><b>January 2027</b><table>${weeks}</table></div><script>let kept = day.value, isKey = false; day.onkeydown = () => { isKey = true; }; day.oninput = () => { if (isKey) kept = day.value; isKey = false; }; day.onblur = () => { day.value = kept; }; for (const link of document.querySelectorAll("td a")) link.onclick = () => { document.title = "day " + link.innerText; };</script>`;
 let server: Server, chrome: Chrome, profile: string, host: string;
 let sent = 0;
 /** Enough for a busy laptop, and short enough to wait for. */
@@ -41,6 +44,7 @@ before(async () => {
     if (request.url === "/never-starts") { response.writeHead(200, { "Content-Type": "text/html" }).write("<title>Shop</title><h1>One moment</h1>"); return; }
     if (request.url === "/old-buttons") { response.writeHead(200, { "Content-Type": "text/html" }).end(`<title>Account</title><input type="button" value="Delete account"><input type="image" alt="Pay now" src="/never.png" style="width:80px;height:30px"><input type="button" value="Show more">`); return; }
     if (request.url === "/stations") { response.writeHead(200, { "Content-Type": "text/html" }).end(STATIONS); return; }
+    if (request.url === "/dated") { response.writeHead(200, { "Content-Type": "text/html" }).end(DATED); return; }
     if (request.url === "/classes" || request.url === "/strict") { response.writeHead(200, { "Content-Type": "text/html" }).end(request.url === "/strict" ? STRICT : CLASSES); return; }
     if (request.url === "/never.png") return;
     if (request.url?.startsWith("/receipt")) { response.writeHead(200, { "Content-Type": "application/pdf", "Content-Disposition": 'attachment; filename="77001.pdf"' }).end("%PDF-1.4"); return; }
@@ -95,6 +99,22 @@ test("plain boxes that can be pressed are seen, each with the train it belongs t
   assert.match((await surface.facts(2)).part ?? "", /^LOKSHAKTI EXP \(22928\)/, "the question says which train the button is for");
   const removes = boxes.find(({ words }) => words.startsWith("Delete my booking"));
   assert.equal(needsYes("click", await surface.facts(removes!.number)), "Press “Delete my booking”", "a plain box is asked about just like a button");
+});
+
+test("a date field that wants a key keeps the day that is typed, and a day in its calendar can be pressed", async () => {
+  const { page, surface } = await chrome.openWindow(2);
+  await surface.open(`http://${host}/dated`);
+  await surface.read();
+  assert.equal(await page.evaluate(`(${fillIn})(1, "20/01/2027")`), undefined);
+  await page.evaluate("day.blur()");
+  assert.equal(await page.inputValue("#day"), "20/01/2027", "in the user's own Chrome");
+  await surface.fill(1, "21/01/2027");
+  await page.evaluate("day.blur()");
+  assert.equal(await page.inputValue("#day"), "21/01/2027", "in its own Chrome");
+  const days = [...(await surface.read()).matchAll(/\[(\d+)\] box (.*)/g)].map(([, number, words]) => ({ number: Number(number), words }));
+  assert.equal(days.filter(({ words }) => /^\d+$/.test(words)).length, 35, JSON.stringify(days));
+  await surface.press("click", days.find(({ words }) => words === "20")!.number, false);
+  assert.equal(await page.title(), "day 20");
 });
 
 test("a field that only takes its own suggestions keeps what is typed until one is picked", async () => {

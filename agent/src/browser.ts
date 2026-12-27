@@ -63,7 +63,7 @@ async function newHiddenTab(context: BrowserContext): Promise<Page> {
   return opened;
 }
 
-const SLOW_ONES = ["read", "robotCheck", "facts", "fill", "choose", "press", "open", "scroll", "circle", "release"] as const;
+const SLOW_ONES = ["read", "robotCheck", "facts", "fill", "choose", "press", "open", "scroll", "circle", "ask", "release"] as const;
 function withLimit(surface: Surface, ms: number): Surface {
   const limited = SLOW_ONES.map((name) => [name, (...given: unknown[]) => inTime((surface[name] as (...all: unknown[]) => Promise<unknown>)(...given), ms)]);
   return { ...surface, ...Object.fromEntries(limited) };
@@ -134,7 +134,11 @@ function controlPage(page: Page, guard: Guard): Surface {
     facts: async (number) => someFacts(await page.evaluate(factsIn, number)),
     async fill(number, text) {
       noProblem(await page.evaluate(pointIn, number));
+      // Some calendars only believe what comes with a key.
+      const key = { key: "Unidentified", keyCode: 229 };
+      await find(number).dispatchEvent("keydown", key, { timeout: ACTION_TIMEOUT_MS });
       await find(number).fill(text, { timeout: ACTION_TIMEOUT_MS });
+      await find(number).dispatchEvent("keyup", key, { timeout: ACTION_TIMEOUT_MS });
     },
     async choose(number, option) {
       noProblem(await page.evaluate(pointIn, number));
@@ -159,6 +163,10 @@ function controlPage(page: Page, guard: Guard): Surface {
     async circle(mark) {
       if (mark) await page.evaluate(seekSpotIn, PRIVATE_WORDS);
       return page.evaluate(circleIn, mark);
+    },
+    async ask(mark) {
+      const answered = await page.evaluate(circleIn, mark);
+      return typeof answered === "object" ? answered.said : null;
     },
     async release(wasStopped) {
       if (wasStopped) await page.close();

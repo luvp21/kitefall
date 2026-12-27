@@ -121,6 +121,11 @@ circle shows where on the page. Fill in a field and the circle moves to the next
 It sees that a private field is filled in, never what is in it. Some payment companies put their fields in a box of their own that it can't look
 into. Then the whole box is circled.
 
+When it only needs to know something, such as a passenger's age, the question comes up on the page with a field for your answer, on a
+thread from the place it is about. Type it there and press Enter, or type it into the page's own field. The question is on the board and
+in the chat too, and the first answer counts. If you are busy with something else, the page stays behind until you go there. Passwords,
+card details and ID numbers are never asked for this way: those go straight into the website, by you.
+
 ### Show it once, and it types the whole list
 
 For the job everybody puts off: a list on one side, a website that wants it one row at a time on the other.

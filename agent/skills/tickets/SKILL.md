@@ -2,7 +2,7 @@
 name: tickets
 description: Book a ticket on a website for a train, bus, flight, film or event, with the travellers' details, up to the payment.
 ---
-1. Know this before you open the website: from, to, the date, and for every traveller the full name, age and gender. Look in what they said and in my_details. Ask for everything that is missing in one question. Never guess an age or a gender.
+1. Know from, to and the date before you open the website. If one is missing, ask for it. For the travellers, look in what they said and in my_details. If an age, a gender or a name is still missing, go on anyway, and ask for it once you are at that field, with the field's name and element, so that they can answer right there. Never guess an age or a gender.
 2. On the search page type one station or city, press the suggestion that fits, then do the next one. Then the date, then search.
 3. Take the train, bus or flight they named. If they named none, take one that still has seats in the class they want, at a sensible time, and say at the end which one and why. A waiting list or RAC only if nothing else is left, and then ask first.
 4. Classes and dates are often boxes. Press the class, look again, press the day with seats, then Book. If Book does nothing, the class or the day isn't chosen yet.

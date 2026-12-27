@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { type Chrome, type Window, openChrome } from "../src/browser.ts";
-import { markFor } from "../src/circle.ts";
+import { markFor, markToAsk } from "../src/circle.ts";
 import { CHROME } from "../src/system.ts";
 
 const SIGN_IN = `<form><label>Customer ID <input name="user"></label><label>Password <input name="pw" type="password"></label><button>Sign in</button></form>
@@ -15,7 +15,9 @@ const SIGN_IN = `<form><label>Customer ID <input name="user"></label><label>Pass
 const CODE = `<form style="margin-top:1800px"><label>Enter OTP <input name="otp" maxlength="6"></label><button type="button">Send again</button><button>Pay ₹1,240</button></form><div style="height:1500px"></div>`;
 const BOXES = `<h1>Enter the 6-digit code</h1><div>${`<input maxlength="1" size="1">`.repeat(6)}</div><button>Verify</button>`;
 const LETTERS = `<form><label>City <input name="city"></label><img alt="" width="120" height="40"><input name="txtCaptcha"><button>Submit</button></form>`;
+const AGES = `<form><label>Full name <input name="who" value="Asha Verma"></label><label>Age <input name="age"></label><button>Continue</button></form><script>window.heard = ""; document.addEventListener("keydown", ({ key }) => { window.heard += key; }); document.querySelector("form").onsubmit = (event) => { event.preventDefault(); document.title = "sent"; };</script>`;
 const PAGES: Record<string, string> = {
+  "/ages": AGES,
   "/sign-in": SIGN_IN, "/code": CODE, "/boxes": BOXES, "/letters": LETTERS, "/plain": "<h1>Nothing to do here</h1><button>Go on</button>",
   "/no-form": `<input name="q" placeholder="Search"><div style="margin-top:400px"><p><input name="mail" type="email"><p><input name="pw" type="password"><p><button>Sign in</button></div>`,
   "/modal": `<input name="q"><dialog id="d"><form><label>Card number <input name="card"></label><label>CVV <input name="cvv"></label><button>Pay now</button></form></dialog><script>d.showModal()</script>`,
@@ -188,4 +190,49 @@ test("in the user's own Chrome the extension draws it, apart from the page's own
   assert.equal(await order("circle", mark), "done");
   await order("clear");
   assert.equal(await circled(window), null);
+});
+
+const age = (number: number | null) => markToAsk({ number, question: "How old is papa?", language: "English" });
+/** The page can't look inside, and neither can a test. So it is used like a person would: with the keyboard and the mouse. */
+const askAgain = async ({ surface }: Window, number: number | null) => surface.ask!(age(number));
+
+test("a question comes up on the page with a field for the answer, and the page can neither look into it nor start its own shortcuts", async () => {
+  for (const path of ["/ages", "/strict/ages"]) {
+    const window = await open(path);
+    assert.equal(await askAgain(window, 2), null, "nobody has answered yet");
+    await window.page.keyboard.type("he is 58");
+    assert.equal(await askAgain(window, 2), null, "only Enter or the button sends it");
+    assert.equal(await window.page.evaluate(() => document.querySelector("kitefall-circle")?.shadowRoot), null);
+    await window.page.keyboard.press("Enter");
+    assert.equal(await askAgain(window, 2), "he is 58");
+    assert.equal(await window.page.title(), "Page", "Enter sends nothing on the page itself");
+    assert.equal(await window.page.evaluate(() => (globalThis as { heard?: string }).heard ?? ""), "", path);
+    await window.surface.circle(null);
+    assert.equal(await window.page.locator("kitefall-circle").count(), 0);
+  }
+});
+
+test("a question about no single field stands at the bottom, and its button sends the answer", async () => {
+  const window = await open("/plain");
+  assert.equal(await askAgain(window, null), null);
+  const { width, height } = await window.page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  const press = () => window.page.mouse.click(width / 2 - 120, height - 48 - 28);
+  await press();
+  assert.equal(await askAgain(window, null), null, "an empty answer isn't sent");
+  await window.page.keyboard.type("58");
+  await press();
+  assert.equal(await askAgain(window, null), "58");
+  await window.surface.circle(null);
+});
+
+test("an answer typed into the page's own field counts as well, but not what was there before", async () => {
+  const window = await open("/ages");
+  assert.equal(await askAgain(window, 1), null, "the name was there already");
+  await window.surface.circle(null);
+  assert.equal(await askAgain(window, 2), null);
+  await window.page.locator("[name=age]").fill("58");
+  assert.equal(await askAgain(window, 2), null, "they may still be typing");
+  await window.page.locator("[name=who]").focus();
+  assert.equal(await askAgain(window, 2), "58");
+  await window.surface.circle(null);
 });

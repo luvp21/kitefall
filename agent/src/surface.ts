@@ -27,6 +27,10 @@ export type Surface = {
   handOver: (isUsing: boolean) => Promise<void>;
   /** Circles the place on the page where the user is needed, and moves on with them. Null takes it away. */
   circle: (mark: Mark | null) => Promise<Circled>;
+  /** Puts a field for their answer on the page, next to what it is about. Comes back with the answer once it was sent. */
+  ask?: (mark: Mark) => Promise<string | null>;
+  /** Brings the page to the front, unless the user is busy with something else. */
+  comeForward?: () => Promise<void>;
   release: (wasStopped: boolean) => Promise<void>;
   /** A window in the user's own Chrome, where every website knows them. */
   isTheirs?: boolean;

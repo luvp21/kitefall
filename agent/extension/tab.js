@@ -60,6 +60,11 @@ export async function obey({ tabId, site, name, args }) {
       if (mark) await inPage(seekSpotIn, [PRIVATE_WORDS]);
       return inPage(circleIn, [mark]);
     },
+    /** The user's answer, once they have sent it from the page. */
+    async ask(mark) {
+      const answered = await inPage(circleIn, [mark]);
+      return answered?.said ?? null;
+    },
     async facts(number) {
       const facts = await inPage(factsIn, [number]);
       checked.set(`${tabId}:${number}`, facts?.label ?? "");

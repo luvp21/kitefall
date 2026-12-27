@@ -6,10 +6,10 @@ export type { Circled, Mark } from "../extension/circle.js";
 /** The tag next to the circle is small, and the whole question is on the board and the phone anyway. */
 const MOST_WORDS = 90;
 
-function shorten(text: string): string {
+function shorten(text: string, most = MOST_WORDS): string {
   const plain = text.replace(/\s+/g, " ").trim();
-  if (plain.length <= MOST_WORDS) return plain;
-  const cut = plain.slice(0, MOST_WORDS - 1);
+  if (plain.length <= most) return plain;
+  const cut = plain.slice(0, most - 1);
   return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), 1))}…`;
 }
 
@@ -36,3 +36,10 @@ export function markFor({ number, what, language }: { number: number | null; wha
     done: words("I’ve done it", "Ho gaya"),
   };
 }
+
+const MOST_QUESTION = 220;
+/** A question with a field for the answer. `number` is the place on the page it is about. */
+export const markToAsk = ({ number, question, language }: { number: number | null; question: string; language: Language }): Mark => {
+  const mark = markFor({ number, what: "", language });
+  return { ...mark, words: { ...mark.words, other: shorten(question, MOST_QUESTION) }, hint: inWords(language, "Type your answer", "Apna jawab likho"), done: inWords(language, "Send", "Bhejo") };
+};

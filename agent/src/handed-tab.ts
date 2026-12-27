@@ -26,6 +26,7 @@ type Place = Omit<HandedTab, "site"> & { site: string | null };
 export type Send = (name: string, ...args: unknown[]) => Promise<unknown>;
 const robotCheck = z.enum(["page", "box", "letters"]).nullable();
 const circled = z.enum(["open", "clear", "done"]);
+const MOST_SAID = 500;
 type Reply = { id: string; value?: unknown; problem?: string };
 
 const elementFacts = z.object({ tag: z.string(), type: z.string(), label: z.string(), alike: z.array(z.string()).optional(), asks: z.string().optional(), isTicked: z.boolean().optional(), suggests: z.boolean().optional(), part: z.string().optional(), form: z.object({ isSearch: z.boolean(), fields: z.number(), empty: z.array(z.string()).optional(), written: z.number().optional(), submit: z.string().optional(), about: z.string().optional(), asks: z.array(z.string()).optional() }).nullable() }).nullable();
@@ -70,6 +71,7 @@ export const surfaceBy = (send: Send): Omit<Surface, "open" | "release"> => ({
   stay: async () => { await send("stay"); },
   handOver: async (isUsing) => { if (isUsing) await send("show"); },
   circle: async (mark) => circled.parse(await send("circle", mark)),
+  ask: async (mark) => z.string().max(MOST_SAID).nullable().parse(await send("ask", mark)),
 });
 /** The same page, for typing a list into it the way it was shown. */
 export const rowPageBy = (send: Send): Omit<RowPage, "open" | "clear"> => ({

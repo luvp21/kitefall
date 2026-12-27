@@ -157,7 +157,7 @@ async function openWindowFor(task: Task, report: Reporter, signal: AbortSignal) 
     const { tabId, surface, picture } = await everyday.openTab(await idleMs() < BUSY_MS, signal, tabLeftFor(task));
     windows.set(id, picture);
     theirTabs.set(id, tabId);
-    return surface;
+    return { ...surface, comeForward: async () => { if (await idleMs() >= BUSY_MS) await surface.handOver(true); } };
   }
   report.step("web", isInTheirs ? "Your own Chrome didn’t answer, so this happens in Kitefall’s" : "This happens in Kitefall’s own Chrome, where you aren’t signed in");
   const window = await (await workChrome.get()).openWindow(slot ?? 0);

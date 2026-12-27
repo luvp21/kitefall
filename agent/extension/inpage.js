@@ -84,20 +84,30 @@ export function readPageIn(privateWords) {
   const SMALLEST = 12;
   const TALLEST = 400;
   const hasHand = (/** @type {Element | null} */ element) => Boolean(element && getComputedStyle(element).cursor === "pointer");
+  // A calendar may have the hand over all of it. What can be pressed there is each day.
+  const FEWEST_DAYS = 7;
+  const holdsDays = (/** @type {Element} */ element) => element.querySelectorAll("td,a:not([href])").length >= FEWEST_DAYS;
+  const isInBox = (/** @type {Element} */ element) => {
+    for (let around = element.parentElement; hasHand(around); around = around?.parentElement ?? null) if (around && !holdsDays(around)) return true;
+    return false;
+  };
   const known = new Set(found.map(({ label }) => label));
   let boxes = 0;
   for (const element of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll("div,span,td,li,p,strong,b,a:not([href])"))) {
     if (found.length >= MAX_ELEMENTS || boxes >= MOST_BOXES) break;
     const box = element.getBoundingClientRect();
     if (box.bottom <= 0 || box.top >= innerHeight * 3 || box.width < SMALLEST || box.height < SMALLEST || box.height > TALLEST) continue;
-    if (!hasHand(element) || hasHand(element.parentElement) || element.closest("[data-kitefall],label") || element.querySelector("[data-kitefall],input,select,textarea")) continue;
+    if (!hasHand(element) || holdsDays(element) || isInBox(element) || element.closest("[data-kitefall],label") || element.querySelector("[data-kitefall],input,select,textarea")) continue;
     if (!element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
     const label = inOneLine(element.getAttribute("aria-label") || element.innerText || "");
     if (!label || label.length > LONGEST_BOX || known.has(label)) continue;
+    // The page may only listen on the day itself, not on the cell around it.
+    let inner = element;
+    while (inner.children.length === 1 && inOneLine(/** @type {HTMLElement} */ (inner.children[0]).innerText ?? "") === label) inner = /** @type {HTMLElement} */ (inner.children[0]);
     boxes += 1;
-    element.dataset.kitefall = String(found.length + 1);
-    element.dataset.kitefallBox = "";
-    found.push({ element, label: label.slice(0, 100), line: `[${found.length + 1}] box ${label.slice(0, 100)}` });
+    inner.dataset.kitefall = String(found.length + 1);
+    inner.dataset.kitefallBox = "";
+    found.push({ element: inner, label: label.slice(0, 100), line: `[${found.length + 1}] box ${label.slice(0, 100)}` });
   }
   // Four buttons called "Download" say nothing about which year each one is for, so the row they stand in does.
   const isPressed = (/** @type {Element} */ element) => element.matches("button,[role=button],input,[data-kitefall-box]");
@@ -258,10 +268,14 @@ export function fillIn(number, text) {
     return;
   }
   if (element.type === "password") return "That field is private";
+  // Some calendars only believe what comes with a key, and put the old day back otherwise. A phone's keyboard doesn't say which key it was either.
+  const key = { key: "Unidentified", keyCode: 229, bubbles: true, cancelable: true };
+  element.dispatchEvent(new KeyboardEvent("keydown", key));
   // Frameworks such as React only notice a change made through the browser's own setter.
   const kind = element instanceof HTMLTextAreaElement ? HTMLTextAreaElement : HTMLInputElement;
   Object.getOwnPropertyDescriptor(kind.prototype, "value")?.set?.call(element, text);
   element.dispatchEvent(new InputEvent("input", { bubbles: true, data: text, inputType: "insertText" }));
+  element.dispatchEvent(new KeyboardEvent("keyup", key));
   // "change" says that the field was left. One that only takes its own suggestions empties itself then, so it hears it when it really is left.
   const suggests = /^(list|both)$/.test(element.getAttribute("aria-autocomplete") ?? "") || element.getAttribute("role") === "combobox" || element.getAttribute("aria-haspopup") === "listbox";
   const leave = () => element.dispatchEvent(new Event("change", { bubbles: true }));

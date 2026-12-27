@@ -14,7 +14,8 @@ import { KEEP_PRIVATE, type Library, createLookups, siteOf } from "./crew/lookup
 import { PLAN_TOOL, type Plan, allDone, movedTo, readPlan, withPlanStep } from "./crew/plan.ts";
 import { type Closed, heardNow, takeTurns } from "./crew/turns.ts";
 import { SCRIPTS, WRITING, type Writing } from "./document-ai.ts";
-import { markAfter, markFor } from "./circle.ts";
+import { askHere } from "./ask-here.ts";
+import { markAfter, markFor, markToAsk } from "./circle.ts";
 import { isPlainlyRight } from "./crew/quick-check.ts";
 import { answersAll, commandDeservesMore, deservesMore, onlyLooks } from "./decide.ts";
 import { createPatience } from "./crew/patience.ts";
@@ -296,6 +297,13 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
     return facts && !missed(element, facts.label, name) ? element : null;
   }
 
+  /** The field a question is about. What the user types into a private one is never passed on. */
+  async function fieldOf(page: Surface, element: unknown, name: unknown): Promise<number | null> {
+    if (typeof element !== "number" || !Number.isInteger(element) || element < 1) return null;
+    const facts = await page.facts(element).catch(() => null);
+    return facts && ["input", "select", "textarea"].includes(facts.tag) && !isPrivateField(facts) && !missed(element, facts.label, name) ? element : null;
+  }
+
   async function save(path: string, before: string | null, after: string): Promise<string> {
     const name = short(nameOf(path), 60);
     step("file", `${before === null ? "Writing" : "Changing"} ${name}`);
@@ -569,7 +577,7 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
       known = [...new Set([...known, ...lines])];
       return lines.join("\n");
     },
-    async ask_user({ question }) {
+    async ask_user({ question, element, name }) {
       // An answer would be kept with the job, where a secret doesn't belong.
       if (isPrivateField({ type: "text", label: words(question) })) return "Not asked: never ask for passwords, card, account or ID numbers. The user fills those in themselves. Ask only for the rest, or go on without it.";
       const before = askedBefore(words(question), details.list()).filter(({ label }) => !remindedOf.has(label));
@@ -582,7 +590,8 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
         remindedOf = new Set([...remindedOf, ...refused.map(({ label }) => label)]);
         return `Not asked, because they didn't know or didn't want to say this before: ${refused.map(({ label }) => label).join(", ")}. Do without it. If you still need something else, ask only for that.`;
       }
-      const answer = await ask({ kind: "question", text: words(question) });
+      const here = surface?.ask ? askHere(surface, markToAsk({ number: await fieldOf(surface, element, name), question: words(question), language })) : null;
+      const answer = await ask({ kind: "question", text: words(question) }, here?.said).finally(here?.leave);
       isSentToFiles ||= speaksOfFiles(answer);
       known = [...known, `Asked “${words(question)}”, they answered: ${answer}`];
       // Remembering goes on by itself, so the job doesn't wait for it.

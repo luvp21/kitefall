@@ -18,6 +18,7 @@ const GOODS = `<title>Shop</title><h1>Results</h1>${"<p>AA batteries, pack of 10
 /** Its last picture never comes, so Chrome always says that the page is still loading. */
 const UNFINISHED = `<img src="/never">`;
 const pages: Record<string, string> = {
+  "/ages": `<title>Passenger</title><label>Age <input name="age"></label>`,
   "/goodbye": `${GOODS}${UNFINISHED}<script>setTimeout(() => { location.href = "someapp://open"; }, 1500)</script>`,
   "/form": `${GOODS}${UNFINISHED}<form action="/next"><button>Show the cart</button></form>`,
 };
@@ -85,4 +86,20 @@ test("a page that is really left is waited for until the next one is there", { t
   await obey(tabId, "facts", number);
   await obey(tabId, "press", number, "click", true);
   assert.match(String(await obey(tabId, "read")), /One thing in the cart/);
+});
+
+test("a question is answered on the page itself, and the page can't look into the field", { timeout: 30_000 }, async () => {
+  const tabId = await openTab();
+  await obey(tabId, "open", `${address()}ages`);
+  await obey(tabId, "read");
+  const asked = { number: 1, words: { other: "How old is papa?" }, done: "Send", hint: "Type your answer" };
+  assert.equal(await obey(tabId, "ask", asked), null);
+  const page = context.pages().find((one) => one.url().endsWith("/ages"))!;
+  await page.bringToFront();
+  await page.keyboard.type("58");
+  assert.equal(await page.evaluate(() => (globalThis as { kitefallCircle?: unknown }).kitefallCircle), undefined, "the page knows nothing of it");
+  await page.keyboard.press("Enter");
+  assert.equal(await obey(tabId, "ask", asked), "58");
+  await obey(tabId, "circle", null);
+  assert.equal(await page.locator("kitefall-circle").count(), 0);
 });

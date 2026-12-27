@@ -34,6 +34,8 @@ test("finding out, saving a file and going to the next page need no yes, but sen
     assert.ok(isSimple("click", press(label)), `the page may send its form for “${label}”`);
   }
   assert.equal(needsYes("click", press("Search trains", 6)), null, "from, to, day and class");
+  for (const label of ["Modify Search", "Edit search", "Refine results", "Change search", "New search"]) assert.equal(needsYes("click", press(label, 6)), null, label);
+  for (const label of ["Modify booking", "Change password", "New search and pay", "Edit details", "Update"]) assert.ok(needsYes("click", press(label, 6)), label);
   assert.ok(needsYes("click", press("Search", 12)), "a form this long is about the user");
   for (const label of ["Check and pay", "View and confirm", "Show my interest", "Check in", "Go live", "Continue", "Submit", "Download and pay ₹50", "Next: I agree", "Search Dues and agree to the terms", "Getaway"]) {
     assert.ok(needsYes("click", press(label)), label);

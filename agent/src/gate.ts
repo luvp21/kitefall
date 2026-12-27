@@ -21,7 +21,7 @@ export const addsToCart = ({ label, form }: ElementFacts) => ADDS_TO_CART.test(l
 export const isPayment = ({ tag, type, label }: Pick<ElementFacts, "tag" | "type" | "label">) => (tag === "button" || type === "submit" || type === "button") && PAYS.test(label.trim());
 
 /** "Check in" and "Show interest" are not looking something up: they tell someone about the user. */
-const LOOKS_UP = /^(search|find|look ?up|show(?! (my )?interest)|view|see|check(?![ -]?in\b)|track|filter|sort|refresh|go$|calculate|(get|fetch) (my |the |your )?(bill|dues|details|receipts?|status|report|statement|results?|certificate|list)|खोजें|देखें|શોધો|જુઓ)(?![\p{L}\p{M}]).{0,30}$/iu;
+const LOOKS_UP = /^((modify|edit|change|refine|update|new) (the |my |your )?(search|results)|search|find|look ?up|show(?! (my )?interest)|view|see|check(?![ -]?in\b)|track|filter|sort|refresh|go$|calculate|(get|fetch) (my |the |your )?(bill|dues|details|receipts?|status|report|statement|results?|certificate|list)|खोजें|देखें|શોધો|જુઓ)(?![\p{L}\p{M}]).{0,30}$/iu;
 const SAVES_FILE = /^(download|print|export|save (as|to) (a )?(pdf|excel|csv|file|device)|(get|open) (the )?(pdf|receipt)|डाउनलोड|ડાઉનલોડ)(?![\p{L}\p{M}]).{0,40}$/iu;
 const MOVES_ON = /^(next|back|previous|go back)( (page|step))?( ?[›»→>])?$/i;
 /** Trains from here to there on that day take a few fields. A form with more than this is about the user. */
