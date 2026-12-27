@@ -40,11 +40,30 @@ test("out of steps, it has to close honestly instead of vanishing", async () => 
   assert.match(model.last(), /no time left/);
 });
 
-test("asks once whether to go on for longer", async () => {
-  let count = 0, asked = 0;
-  const model = script([...Array.from({ length: 8 }, (_, index) => ({ name: `m${index}` })), finish]);
-  await go(model.think, { perform: async () => String(count++), mayGoOn: async () => { asked += 1; return true; } });
-  assert.deepEqual([count, asked], [8, 1]);
+const many = (length: number) => script([...Array.from({ length }, (_, index) => ({ name: `m${index}` })), finish]);
+test("gets as many more steps as it is given, again and again, and closes when it gets none", async () => {
+  let count = 0;
+  const given = [3, 2, 0], outs: boolean[] = [];
+  const model = many(9);
+  await go(model.think, { perform: async () => String(count++), mayGoOn: async (isOut) => { outs.push(isOut); return given.shift() ?? 0; } });
+  assert.deepEqual([count, outs], [9, [true, true, true]]);
+  assert.equal(model.asked.at(-1)?.only, "finish");
+});
+
+test("used up tokens are looked at like used up steps", async () => {
+  let count = 0;
+  const given = [5, 0];
+  const model = many(4);
+  await go(async (...asked) => ({ ...await model.think!(...asked), tokens: 100 }), { maxSteps: 40, maxTokens: 200, perform: async () => String(count++), mayGoOn: async () => given.shift() ?? 0 });
+  assert.equal(count, 4);
+});
+
+test("an early look tells it to do the whole job or to wrap up, and ends nothing", async () => {
+  const looks = async (more: number) => { const model = many(4); await go(model.think, { maxSteps: 10, firstLook: 2, perform: async () => "done", mayGoOn: async (isOut) => { assert.equal(isOut, false); return more; } }); return model.asked.map(({ messages }) => String(messages.at(-1)?.content)); };
+  const well = await looks(20);
+  assert.deepEqual(well.map((text) => /You have time/.test(text)), [false, false, false, true, false]);
+  const badly = await looks(0);
+  assert.deepEqual(badly.map((text) => /Wrap up soon/.test(text)), [false, false, false, true, true]);
 });
 
 test("the same move with the same result gets a nudge, and then an end", async () => {

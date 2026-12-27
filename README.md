@@ -44,7 +44,7 @@ Every decision is made by a Sarvam model. Without a key, nothing happens.
 |---|---|
 | Splitting what you said into jobs, using Chrome and files, checking the result | `deepseekv4.1-flash-1214`, and `deepseekv4.1-flash-1017` when it can't be reached |
 | Short answers while you talk | `sarvam-105b-conversations` |
-| Telling a yes from a no in your own words, a harmless button from a final one, and a whole answer from one with a gap | `sarvam-prism` |
+| Telling a yes from a no in your own words, a harmless button from a final one, a whole answer from one with a gap, and a long job that needs more time from one that is stuck | `sarvam-prism` |
 | Hearing you, and speaking | `saaras:v4` and `bulbul:v4-flash` |
 | Reading scans, bills and handwriting | Document AI |
 

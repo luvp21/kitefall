@@ -3,7 +3,8 @@ import { mkdtemp, readFile, rm, symlink, writeFile as hostWrite } from "node:fs/
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { canSandbox, run, writeFile } from "../src/sandbox.ts";
+import { readSeconds } from "../src/busy.ts";
+import { type StillRunning, canSandbox, describeRunning, run, writeFile } from "../src/sandbox.ts";
 
 let folder: string;
 before(async () => {
@@ -43,4 +44,28 @@ test("stops commands that run too long or are cancelled", async () => {
   setTimeout(() => cancel.abort(), 200);
   await run(folder, "sleep 20", { signal: cancel.signal });
   assert.ok(Date.now() - started < 5000);
+});
+
+test("a command that is worth it gets more time, and one that isn't is stopped", async () => {
+  const looks: StillRunning[] = [];
+  const work = "python3 -c \"import time; end = time.time() + 2.6\nwhile time.time() < end: pass\nprint('ready')\"";
+  const done = await run(folder, work, { timeLimitMs: 1200, moreTime: async (now) => { looks.push(now); return true; } });
+  assert.deepEqual([done.code, done.output, done.timedOut], [0, "ready\n", false]);
+  assert.equal(looks.length, 2);
+  assert.equal(describeRunning(looks[1]).processor, "busy nearly all the time");
+  const idle: StillRunning[] = [];
+  const stopped = await run(folder, "echo Password:; sleep 30", { timeLimitMs: 1000, moreTime: async (now) => { idle.push(now); return idle.length < 2; } });
+  assert.deepEqual([stopped.timedOut, stopped.output, idle.length], [true, "Password:\n", 2]);
+  const { processor, last_output } = describeRunning(idle[1]);
+  assert.deepEqual([processor, last_output], ["doing nothing", "Password:"]);
+});
+
+test("a command is stopped if nobody can tell whether it is worth it, and one that ends meanwhile is simply done", async () => {
+  assert.equal((await run(folder, "sleep 30", { timeLimitMs: 300, moreTime: async () => { throw new Error("no connection"); } })).timedOut, true);
+  const late = await run(folder, "sleep 0.6; echo done", { timeLimitMs: 300, moreTime: () => new Promise((answer) => setTimeout(() => answer(false), 1500)) });
+  assert.deepEqual([late.timedOut, late.output], [false, "done\n"]);
+});
+
+test("reads the times that ps writes on Ubuntu and on a Mac", () => {
+  assert.deepEqual(["00:01:20", "1:20.50", "2-01:00:00"].map(readSeconds), [80, 80.5, 176_400]);
 });

@@ -9,7 +9,9 @@ export const DOWNLOADED = "Downloaded";
 const CHROME_COUNT = / ?\(\d+\)(?=\.[^.]+$)/;
 export const keepDownloaded = (folder: string, name: string, data: Buffer) => keepAttached(folder, name.replace(CHROME_COUNT, ""), data, DOWNLOADED);
 const MAX_HOPS = 5;
-const TIME_MS = 30_000;
+/** How long a website may send nothing. As long as a file keeps coming, a slow connection is no reason to give up. */
+const QUIET_MS = 30_000;
+const LONGEST_MS = 10 * 60_000;
 const MAX_PAGES = 60;
 /** A syllabus or a set of rules is long, and what matters may be in the middle. */
 const MAX_TEXT = 30_000;
@@ -47,11 +49,31 @@ export function nameFrom(url: URL, disposition: string | null, contentType: stri
   return `${readName(name)?.stem ?? name.replace(/\.[a-z0-9]{1,5}$/i, "")}.${kind}`;
 }
 
-async function readUpTo(response: Response): Promise<Buffer> {
+/** Some public offices leave out a part of their certificate. Chrome finds it by itself, a plain download can't, and trying again doesn't help. */
+const IS_CERTIFICATE = /CERT|SIGNATURE|ISSUER/;
+const whyNot = (cause: Error) => {
+  const code = String((cause.cause as { code?: unknown } | undefined)?.code ?? "");
+  return IS_CERTIFICATE.test(code) ? "This website's certificate is incomplete, so files can only be fetched from it in Chrome. Open the address with open_url, or press its download link there" : `The website could not be reached${code ? ` (${code})` : ""}`;
+};
+
+/** A stop that comes only once nothing has happened for a while. */
+function whileItComes(signal?: AbortSignal) {
+  const stop = new AbortController();
+  const wait = () => setTimeout(() => stop.abort(new Error("The website stopped sending the file")), QUIET_MS);
+  let timer = wait();
+  return {
+    limit: AbortSignal.any([stop.signal, AbortSignal.timeout(LONGEST_MS), ...(signal ? [signal] : [])]),
+    stillComing: () => { clearTimeout(timer); timer = wait(); },
+    end: () => clearTimeout(timer),
+  };
+}
+
+async function readUpTo(response: Response, stillComing: () => void): Promise<Buffer> {
   if (Number(response.headers.get("content-length") ?? 0) > MAX_FILE) throw new Error("That file is larger than 25 MB");
   const parts: Uint8Array[] = [];
   let size = 0;
   for await (const part of response.body ?? []) {
+    stillComing();
     size += part.length;
     if (size > MAX_FILE) throw new Error("That file is larger than 25 MB");
     parts.push(part);
@@ -64,13 +86,17 @@ export type WebFiles = ReturnType<typeof createWebFiles>;
 
 /** Documents on public websites, read or kept without opening them anywhere but in the sandbox. */
 export function createWebFiles({ folder, allowedLocal }: Options) {
-  async function get(address: string, signal?: AbortSignal): Promise<{ name: string; kind: string; data: Buffer }> {
-    const limit = AbortSignal.any([AbortSignal.timeout(TIME_MS), ...(signal ? [signal] : [])]);
+  type Got = { name: string; kind: string; data: Buffer };
+  async function get(address: string, signal?: AbortSignal): Promise<Got> {
+    const { end, ...wait } = whileItComes(signal);
+    return await follow(address, wait).finally(end);
+  }
+  async function follow(address: string, { limit, stillComing }: Omit<ReturnType<typeof whileItComes>, "end">): Promise<Got> {
     let url = new URL(address);
     for (let hop = 0; hop <= MAX_HOPS; hop += 1) {
       // Every stop on the way is checked, not only the first.
       if (!await leadsOutside(url, allowedLocal)) throw new Error("Only files on public websites can be read");
-      const response = await fetch(url, { redirect: "manual", signal: limit, headers: HEADERS });
+      const response = await fetch(url, { redirect: "manual", signal: limit, headers: HEADERS }).catch((cause) => { limit.throwIfAborted(); throw new Error(whyNot(cause), { cause }); });
       const next = response.headers.get("location");
       if (response.status >= 300 && response.status < 400 && next) { await response.body?.cancel(); url = new URL(next, url); continue; }
       if (!response.ok) { await response.body?.cancel(); throw new Error(`The website answered with ${response.status}`); }
@@ -79,7 +105,7 @@ export function createWebFiles({ folder, allowedLocal }: Options) {
       const name = nameFrom(url, response.headers.get("content-disposition"), contentType);
       const kind = readName(name)?.kind;
       if (!kind) { await response.body?.cancel(); throw new Error("Only PDFs, Office files, tables, text and pictures can be fetched"); }
-      const data = await readUpTo(response);
+      const data = await readUpTo(response, stillComing);
       if (kind === "pdf" && !data.subarray(0, 1024).includes("%PDF-")) throw new Error("That isn't really a PDF");
       return { name, kind, data };
     }

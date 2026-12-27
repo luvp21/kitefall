@@ -15,7 +15,8 @@ import { type Closed, heardNow, takeTurns } from "./crew/turns.ts";
 import { SCRIPTS, WRITING, type Writing } from "./document-ai.ts";
 import { markAfter, markFor } from "./circle.ts";
 import { isPlainlyRight } from "./crew/quick-check.ts";
-import { answersAll, onlyLooks } from "./decide.ts";
+import { answersAll, commandDeservesMore, deservesMore, onlyLooks } from "./decide.ts";
+import { createPatience } from "./crew/patience.ts";
 import { deletesFiles, describeDelete, fillsCart, isOwnCleanup, isPayment, isPrivateField, isPublicUrl, isSimple, isUnclear, nameIn, needsYes, savesFile } from "./gate.ts";
 import { readLastDate } from "./last-dates.ts";
 import { readVideo, writeTranscript } from "./lecture.ts";
@@ -31,7 +32,7 @@ import { type PaperForm, fillForm, openForm, readAnswers, tellFilled, tellForm }
 import { type Put, readBack, tellLost, withPut } from "./read-back.ts";
 import { readDocument } from "./read-document.ts";
 import type { Move, nextMove } from "./sarvam.ts";
-import { inPlainPlaces, readText, run, workPath, writeFile } from "./sandbox.ts";
+import { type StillRunning, describeRunning, inPlainPlaces, readText, run, workPath, writeFile } from "./sandbox.ts";
 import { stayWith, tellCheck } from "./person-check.ts";
 import type { Surface } from "./surface.ts";
 import { createTravel, isSamePage } from "./travel.ts";
@@ -55,7 +56,7 @@ import { type WaitForFile, patienceFor, takeSaved, untilLeft } from "./saved-fil
 const MAX_STEPS = 45;
 /** A wait this long is shown among the steps. */
 const WORTH_TELLING_MS = 90_000;
-const WRAP_UP_AFTER = 18;
+const FIRST_LOOK = 18;
 const MAX_TOKENS = 3_000_000;
 const SETTLE_MS = 600;
 const MAX_OUTPUT = 6000;
@@ -93,7 +94,7 @@ export type Reporter = {
   ask: (question: Question, settled?: Promise<string>) => Promise<string>;
 };
 export type Result = { isDone: boolean; summary: string; details: string; files: string[]; yourStep?: { text: string; minutes: number; lastDate: string | null; /** What is left, for the label. */ kind?: LeftKind } | null };
-type Context = { folder: string; /** How the user likes things done. */ ways: readonly Way[]; /** Something they wrote themselves. */ writing?: string; /** Hears what they answered, to remember it. Gives back what was kept. */ onAnswer?: (question: string, answer: string) => Promise<readonly Detail[]>; /** Told once, about a job that was done with the user's own files and passed its check. */ onLesson?: (lesson: Lesson) => void; /** The user's own message. */ said: string; /** Stands in for the model in tests. */ think?: typeof nextMove; /** Other jobs from the same message. Somebody else does those. */ others: readonly string[]; /** What earlier jobs pass on, or how far this one had come. */ earlier: string; /** Links the user already has from earlier jobs. */ trusted: string; language: Language; canRunCommands: boolean; isHandedOver: boolean; /** The tab of the job before this one is still open. */ hasTabLeft?: boolean; /** A quick model that settles what the rules can't, and only ever saves time or a question. */ judge?: { onlyLooks: typeof onlyLooks; answersAll: typeof answersAll }; openSurface: () => Promise<Surface>; allowedLocal: readonly string[]; report: Reporter; signal: AbortSignal; skills: readonly Skill[]; plugins: readonly PluginTool[]; details: Details; readPages: (urls: string[]) => Promise<string>; /** Puts a file from a public website in the work folder and tells where. */ keepWebFile: (url: string, signal: AbortSignal) => Promise<string>; savePages: (pages: Buffer[]) => Promise<void>; /** False if the user is busy, so nothing was opened. */ openTabs: (urls: string[]) => Promise<boolean>; /** The user's home, and where the way back from tidying is kept. */ places: { home: string; store: string }; /** Keeps a file under a free name in the work folder. */ keepFile: Save; /** How far a list was typed before Kitefall was closed. */ rowsBefore: Rows | null };
+type Context = { folder: string; /** How the user likes things done. */ ways: readonly Way[]; /** Something they wrote themselves. */ writing?: string; /** Hears what they answered, to remember it. Gives back what was kept. */ onAnswer?: (question: string, answer: string) => Promise<readonly Detail[]>; /** Told once, about a job that was done with the user's own files and passed its check. */ onLesson?: (lesson: Lesson) => void; /** The user's own message. */ said: string; /** Stands in for the model in tests. */ think?: typeof nextMove; /** Other jobs from the same message. Somebody else does those. */ others: readonly string[]; /** What earlier jobs pass on, or how far this one had come. */ earlier: string; /** Links the user already has from earlier jobs. */ trusted: string; language: Language; canRunCommands: boolean; isHandedOver: boolean; /** The tab of the job before this one is still open. */ hasTabLeft?: boolean; /** A quick model that settles what the rules can't, and only ever saves time or a question. */ judge?: { onlyLooks: typeof onlyLooks; answersAll: typeof answersAll; deservesMore: typeof deservesMore; commandDeservesMore: typeof commandDeservesMore }; openSurface: () => Promise<Surface>; allowedLocal: readonly string[]; report: Reporter; signal: AbortSignal; skills: readonly Skill[]; plugins: readonly PluginTool[]; details: Details; readPages: (urls: string[]) => Promise<string>; /** Puts a file from a public website in the work folder and tells where. */ keepWebFile: (url: string, signal: AbortSignal) => Promise<string>; savePages: (pages: Buffer[]) => Promise<void>; /** False if the user is busy, so nothing was opened. */ openTabs: (urls: string[]) => Promise<boolean>; /** The user's home, and where the way back from tidying is kept. */ places: { home: string; store: string }; /** Keeps a file under a free name in the work folder. */ keepFile: Save; /** How far a list was typed before Kitefall was closed. */ rowsBefore: Rows | null };
 
 const words = (value: unknown) => (typeof value === "string" ? value : "");
 const told = (value: unknown) => withoutDashes(words(value));
@@ -111,7 +112,7 @@ function readYourStep({ your_step: text, your_minutes: minutes, your_last_date: 
   return { text: told(text), minutes: Math.min(MAX_STEP_MINUTES, Math.max(1, Math.round(Number(minutes)) || 1)), lastDate: readLastDate(lastDate), kind: readKind(kind) ?? "other" };
 }
 
-export async function doTask(task: string, { folder, ways, writing = "", onAnswer, onLesson, said, others, think, earlier, trusted, language, canRunCommands, isHandedOver, hasTabLeft = false, judge = { onlyLooks, answersAll }, openSurface, allowedLocal, report, signal, skills, plugins, details, readPages, keepWebFile, savePages, openTabs, places, keepFile, rowsBefore }: Context): Promise<Result> {
+export async function doTask(task: string, { folder, ways, writing = "", onAnswer, onLesson, said, others, think, earlier, trusted, language, canRunCommands, isHandedOver, hasTabLeft = false, judge = { onlyLooks, answersAll, deservesMore, commandDeservesMore }, openSurface, allowedLocal, report, signal, skills, plugins, details, readPages, keepWebFile, savePages, openTabs, places, keepFile, rowsBefore }: Context): Promise<Result> {
   // With the sandbox blocked, offering these would only waste steps on certain failures.
   const ownTools = TOOLS.filter(({ function: { name } }) => (canRunCommands || !NEEDS_SANDBOX.includes(name)) && (!isHandedOver || !NEEDS_OWN_WINDOW.includes(name)));
   // A page the user handed over is worked on alone.
@@ -439,7 +440,12 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
         shownAt = Date.now();
         report.show({ output: lastLines(soFar) });
       };
-      const { code, output, timedOut } = await run(folder, line, { signal, onOutput, shared: await folders.shared() });
+      const moreTime = async (now: StillRunning) => {
+        const isWorthIt = await judge.commandDeservesMore({ purpose: words(purpose), command: short(line, 600), ...describeRunning(now) }, signal) === "more";
+        if (isWorthIt) step("command", `Giving it more time: ${short(words(purpose).trim() || "the command", 50)}`);
+        return isWorthIt;
+      };
+      const { code, output, timedOut } = await run(folder, line, { signal, onOutput, moreTime, shared: await folders.shared() });
       const checks = readChecks(output);
       did = [...did, { purpose: words(purpose), command: line, isOk: code === 0 && !timedOut, output: output.slice(-MAX_OUTPUT) }];
       report.show({ output: lastLines(output), ...(checks ? { checks } : {}) });
@@ -584,8 +590,20 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
     },
   };
 
+  const patience = createPatience({
+    decide: (facts) => judge.deservesMore(facts, signal), usual: MAX_STEPS, tell: (what) => step("crew", what),
+    askUser: async () => await isApproved(inWords(language, "This is taking longer than usual. Keep going", "Isme zyada time lag raha hai. Chalta rahun")) || wasSetAside(),
+    about: () => ({ asked: request(), plan, workedMs: Date.now() - startedAt - waitedMs }),
+  });
+
   async function perform(move: Move): Promise<string> {
+    const [from, waited, told] = [Date.now(), waitedMs, log.length];
     const outcome = await doMove(move);
+    const target = [move.args.url, move.args.query, move.args.path].find((value) => typeof value === "string" && value);
+    patience.note({
+      what: [log.length > told ? log.at(-1) : move.name.replaceAll("_", " "), target && `(${target})`].filter(Boolean).join(" "),
+      where: NEEDS_SANDBOX.includes(move.name) && move.name !== "save_from_web" ? "commands" : "websites", ms: Date.now() - from - (waitedMs - waited), outcome,
+    });
     seen = `${seen}\n${outcome}`;
     return outcome;
   }
@@ -747,8 +765,7 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
     const result = await takeTurns<Result>({
       messages: [{ role: "system", content: instructions(skills, workPath(folder)) }, { role: "user", content: `Task: ${task}${earlier}${hasTabLeft ? TAB_LEFT : ""}${tellMemory(details.list(), details.skipped())}${tellWays(ways)}${tellWriting(writing)}${listFirst.hint}\n\nWrite everything the user reads in ${language}${letters}: the plan, summary, details, your_step, reasons and documents. Only a letter or form for someone else follows its own rules.${await firstLook()}` }],
       tools, signal, perform, closing: "finish", close, onDraft, onTokens: report.used, hear, think,
-      maxSteps: MAX_STEPS, maxTokens: MAX_TOKENS, wrapUpAfter: WRAP_UP_AFTER,
-      mayGoOn: async () => await isApproved(inWords(language, "This is taking longer than usual. Keep going", "Isme zyada time lag raha hai. Chalta rahun")) || wasSetAside(),
+      maxSteps: MAX_STEPS, maxTokens: MAX_TOKENS, firstLook: FIRST_LOOK, mayGoOn: patience.mayGoOn,
     });
     return result ?? { isDone: false, summary: inWords(language, "It took too many steps, so this isn’t finished.", "Bahut steps ho gaye, par kaam poora nahi hua."), details: "", files: [] };
   } finally {

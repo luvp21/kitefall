@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { answersAll, isAboutPhoto, isSomethingElse, meaningOf, onlyLooks } from "../src/decide.ts";
+import { answersAll, commandDeservesMore, deservesMore, isAboutPhoto, isSomethingElse, meaningOf, onlyLooks } from "../src/decide.ts";
 
 const { fetch: realFetch } = globalThis;
 const realKey = process.env.SARVAM_API_KEY;
@@ -76,5 +76,18 @@ test("without an answer from the model the user is asked, the work is checked, a
   console.warn = () => {};
   answers({}, 429);
   assert.deepEqual([await onlyLooks({ button: "OK", about: "City", asks: ["City (text)"] }), await answersAll("a", "b"), await isAboutPhoto("a", "")], [false, false, true]);
+  console.warn = warn;
+});
+
+test("more time needs a clear yes, and an end needs a clear no", async () => {
+  const { warn } = console;
+  console.warn = () => {};
+  for (const ask of [deservesMore, commandDeservesMore]) {
+    answers(choice("more", 0.9));
+    assert.equal(await ask({}), "more");
+    answers(choice("stop", 0.75));
+    assert.equal(await ask({}), "stop");
+    for (const doubtful of [choice("more", 0.5), choice("stop", 0.42), choice("unclear", 0.99), {}]) { answers(doubtful); assert.equal(await ask({}), "unsure"); }
+  }
   console.warn = warn;
 });

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import type { Check } from "../../src/crew/checker.ts";
+import type { Verdict } from "../../src/decide.ts";
 import { canSandbox } from "../../src/sandbox.ts";
 import type { Lesson } from "../../src/know-how.ts";
 import type { Detail } from "../../src/details.ts";
@@ -423,7 +424,8 @@ function unclearForm(asks: string[]) {
   const office = taxOffice("Proceed");
   return { ...office, surface: { ...office.surface, facts: async () => ({ tag: "button", type: "submit", label: "Proceed", form: { isSearch: false, fields: asks.length, empty: [], written: 1, about: "Challan status", asks } }) } satisfies Surface };
 }
-const judges = (looks: boolean, whole = false) => { const seen: string[] = []; return { seen, judge: { onlyLooks: async ({ button }: { button: string }) => { seen.push(button); return looks; }, answersAll: async (request: string) => { seen.push(request); return whole; } } }; };
+const unsure = async (): Promise<Verdict> => "unsure";
+const judges = (looks: boolean, whole = false) => { const seen: string[] = []; return { seen, judge: { onlyLooks: async ({ button }: { button: string }) => { seen.push(button); return looks; }, answersAll: async (request: string) => { seen.push(request); return whole; }, deservesMore: unsure, commandDeservesMore: unsure } }; };
 
 test("an unclear button is pressed without a question only if the model is sure that it just shows something", { skip }, async () => {
   for (const [looks, asks, questions, judged] of [[true, ["Vehicle number (text)"], 0, 1], [false, ["Vehicle number (text)"], 1, 1], [true, ["Your name (text)"], 1, 0]] as const) {
@@ -465,4 +467,22 @@ test("receipts of an earlier time that lie around are not all sent, only the one
   assert.deepEqual((await result).files, ["Copy 2025.pdf"]);
   assert.match(model.asked.at(-1)?.messages.at(-1)?.content ?? "", /names 2 files, “Downloaded\/r-2026\.pdf”, “Copy 2025\.pdf”/);
   assert.equal(checks.length, 0);
+});
+
+/** A list of 60 things, which takes more steps than a job usually gets. */
+const longJob = (verdict: Verdict) => start(
+  [...Array.from({ length: 60 }, (_, index) => ({ name: "write_file", args: { path: `things/${index}.txt`, content: String(index) } })), { name: "finish", args: { is_done: true, summary: "All 60 are written" } }, { name: "verdict", args: { points: [{ what: "All 60", is_met: true, proof: "Counted" }] } }],
+  {}, "Write 60 things", [], "", { judge: { ...judges(false).judge, deservesMore: async () => verdict } });
+
+test("a long job that is getting somewhere is finished without a question, and one that is stuck ends by itself", { skip }, async () => {
+  const going = longJob("more");
+  assert.equal((await going.result).summary, "All 60 are written");
+  assert.deepEqual([going.asked.length, going.steps.filter((step) => /Taking more time/.test(step)).length], [0, 1]);
+  const stuck = longJob("stop");
+  await stuck.result;
+  assert.deepEqual([stuck.asked.length, stuck.steps.filter((step) => /nothing new/.test(step)).length], [0, 1]);
+  assert.equal(stuck.model.asked.at(-1)?.only, "finish");
+  const doubtful = longJob("unsure");
+  await doubtful.result;
+  assert.match(doubtful.asked[0], /taking longer than usual/);
 });

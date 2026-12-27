@@ -8,26 +8,33 @@ export type Turns<T> = {
   perform: (move: Move) => Promise<string>;
   /** The tool that ends the work, and what to do when it is called. `isLast` means there is no time left to go on. */
   closing: string; close: (move: Move, isLast: boolean) => Promise<Closed<T>>;
-  maxSteps: number; maxTokens?: number; wrapUpAfter?: number; maxMs?: number;
+  maxSteps: number; maxTokens?: number; maxMs?: number;
+  /** After this many steps it is looked at how the job goes, and then again and again. */
+  firstLook?: number;
   onDraft?: (draft: string | null) => void;
   onTokens?: (used: number) => void;
   /** What the user said since the last move. */
   hear?: () => readonly string[];
-  /** Asked once when the steps run out. True means the same number again. */
-  mayGoOn?: () => Promise<boolean>;
+  /** How many more steps the job gets. Asked at each look, and with `isOut` once its steps or tokens are used up. Then 0 is the end. */
+  mayGoOn?: (isOut: boolean) => Promise<number>;
   /** Only tests bring their own model. */
   think?: typeof nextMove;
 };
 
 export const heardNow = (said: readonly string[]) => `The user just said this while you were working:\n${said.join("\n")}\n\nIt is what they want now. If it changes your direction, switch at once and keep what is still useful. Don't go on with the old plan.`;
+const LOOK_EVERY = 12;
+const HAS_TIME = "(You have time. Do the whole job, to the last part of it.)";
 const OUT_OF_TIME = "There is no time left. Close now with what you have. Say honestly what is done and what is not.";
 
 /** Lets one agent make moves until it closes its work. The lead, its helpers and the checker all run on this. */
-export async function takeTurns<T>({ messages: first, tools, signal, perform, closing, close, maxSteps, maxTokens = Infinity, wrapUpAfter = Infinity, maxMs = Infinity, onDraft, onTokens, hear, mayGoOn, think = nextMove }: Turns<T>): Promise<T | null> {
+export async function takeTurns<T>({ messages: first, tools, signal, perform, closing, close, maxSteps, maxTokens = Infinity, firstLook = Infinity, maxMs = Infinity, onDraft, onTokens, hear, mayGoOn, think = nextMove }: Turns<T>): Promise<T | null> {
   let messages = first;
   let tokens = 0;
   let limit = maxSteps;
-  let hasAsked = false;
+  let tokenLimit = maxTokens;
+  let nextLook = firstLook;
+  /** What the last look has to say to the agent. */
+  let advice: (step: number) => string = () => "";
   const isRepeat = createRepeatGuard();
   const endsAt = Date.now() + maxMs;
   const add = (...more: Message[]) => { messages = [...messages, ...more]; };
@@ -47,12 +54,22 @@ export async function takeTurns<T>({ messages: first, tools, signal, perform, cl
     { role: "tool", tool_call_id: move.id, content },
   );
 
-  for (let step = 0; tokens < maxTokens && Date.now() < endsAt; step += 1) {
-    if (step >= limit) {
-      if (hasAsked || !await mayGoOn?.()) break;
-      hasAsked = true;
-      limit += maxSteps;
-    }
+  /** Whether there is a next step. */
+  const goesOn = async (step: number): Promise<boolean> => {
+    const isOut = step >= limit || tokens >= tokenLimit;
+    if (!isOut && step < nextLook) return true;
+    nextLook = step + LOOK_EVERY;
+    const more = await mayGoOn?.(isOut) ?? 0;
+    signal.throwIfAborted();
+    advice = more > 0 ? (now) => (now === step ? HAS_TIME : "") : (now) => `(Step ${now + 1} of ${limit}. Wrap up soon with what you have.)`;
+    if (!isOut) return true;
+    if (more === 0) return false;
+    limit = step + more;
+    tokenLimit = tokens + maxTokens;
+    return true;
+  };
+
+  for (let step = 0; Date.now() < endsAt && await goesOn(step); step += 1) {
     const said = hear?.() ?? [];
     if (said.length > 0) add({ role: "user", content: heardNow(said) });
     const { move, text } = await ask();
@@ -68,7 +85,7 @@ export async function takeTurns<T>({ messages: first, tools, signal, perform, cl
     }
     const outcome = await perform(move);
     const repeat = isRepeat({ name: move.name, args: { ...move.args, plan_step: undefined } }, outcome);
-    const notes = [repeat === "fine" ? "" : NUDGE, step >= wrapUpAfter ? `(Step ${step + 1} of ${limit}. Wrap up soon with what you have.)` : ""].filter(Boolean);
+    const notes = [repeat === "fine" ? "" : NUDGE, advice(step)].filter(Boolean);
     answer(move, [outcome, ...notes].join("\n\n"));
     if (repeat === "stop") break;
   }

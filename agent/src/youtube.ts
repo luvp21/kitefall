@@ -10,7 +10,8 @@ import { LANGUAGE, PROGRAMS } from "./system.ts";
 const HOSTS = ["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"];
 const VIDEO_ID = /^[\w-]{11}$/;
 const FIND_LIMIT_MS = 40_000;
-const FETCH_LIMIT_MS = 180_000;
+/** The sound of a long lecture, on a slow connection. */
+const FETCH_LIMIT_MS = 15 * 60_000;
 const MAX_SIZE = "300M";
 const FOUND = 10;
 const MAX_IN_LIST = 40;

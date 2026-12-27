@@ -12,7 +12,9 @@ export type WaitForFile = (beginsMs: number, signal?: AbortSignal) => Promise<Sa
 const SURELY_BEGINS_MS = 20_000;
 /** "Receipt" may be a page as well as a file. */
 const MAY_BEGIN_MS = 1500;
-const ENDS_WITHIN_MS = 60_000;
+/** How long a file that has begun may stand still. As long as it grows, it is waited for. */
+const STANDS_STILL_MS = 60_000;
+const LONGEST_MS = 10 * 60_000;
 const LOOK_MS = 250;
 const PAGE_LOOK_MS = 700;
 const UNFINISHED = /\.(crdownload|part|partial|download|tmp)$/i;
@@ -31,12 +33,12 @@ export async function expectIn(folder: string): Promise<WaitForFile> {
   return async (beginsMs, signal) => {
     const start = Date.now();
     let sizes: ReadonlyMap<string, number> = new Map();
-    for (let limit = beginsMs; Date.now() - start < limit; await new Promise((done) => setTimeout(done, LOOK_MS))) {
+    for (let until = start + beginsMs; Date.now() < until; await new Promise((done) => setTimeout(done, LOOK_MS))) {
       signal?.throwIfAborted();
       const fresh = (await names()).filter((name) => !before.has(name));
-      if (fresh.length > 0) limit = ENDS_WITHIN_MS;
       const whole = fresh.filter((name) => !UNFINISHED.test(name) && !name.startsWith(".") && !fresh.includes(`${name}.crdownload`));
-      const now = new Map(await Promise.all(whole.map(async (name) => [name, await stat(join(folder, name)).then(({ size }) => size, () => 0)] as const)));
+      const now = new Map(await Promise.all(fresh.map(async (name) => [name, await stat(join(folder, name)).then(({ size }) => size, () => 0)] as const)));
+      if (fresh.some((name) => now.get(name) !== sizes.get(name))) until = Math.min(start + LONGEST_MS, Date.now() + STANDS_STILL_MS);
       // Only a file that has stopped growing is all there.
       const done = whole.find((name) => now.get(name) && now.get(name) === sizes.get(name));
       if (done) return { name: done, data: (now.get(done) ?? 0) > MAX_FILE ? null : await readFile(join(folder, done)) };
