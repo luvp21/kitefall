@@ -11,11 +11,15 @@ const PRIVATE_FIELD = new RegExp(PRIVATE_WORDS, "i");
 const DELETES = /(^|[\s;&|(`])(rm|rmdir|unlink|shred|truncate)\s|-delete\b|rmtree|os\.(remove|unlink|removedirs)|\.unlink\(|unlinkSync|\brmSync|\brm\(|git\s+(clean|reset\s+--hard|checkout\s+--)/;
 
 const ADDS_TO_CART = /^add\b.{0,80}\bto (your |the |my )?(cart|basket|bag)$/i;
+/** The choice between buying once and getting it every month. It only opens that part of the page. */
+const isOneTime = ({ type, label }: ElementFacts) => type !== "submit" && /^one-?time purchase\b/i.test(label.trim());
+/** Some shops put the keys for a button in its name, such as "Add to cart, shift, alt, K". */
+const SHORTCUT = /(,\s*(shift|alt|ctrl|control|option|command|cmd)\b)+(,\s*\w)?\s*$/i;
 const FILLS_CART = /\badd\b.{0,80}\bto (your |the |my )?(cart|basket|bag)\b/i;
 /** Whether a button puts something in a cart, whatever else its name says. */
 export const fillsCart = (label: string) => FILLS_CART.test(label);
 /** Filling a cart buys nothing and is easily undone. Only if the whole name says so, and nothing the user would mind sending goes with it. */
-export const addsToCart = ({ label, form }: ElementFacts) => ADDS_TO_CART.test(label.trim()) && (!form || form.written === 0);
+export const addsToCart = ({ label, form }: ElementFacts) => ADDS_TO_CART.test(label.replace(SHORTCUT, "").trim()) && (!form || form.written === 0);
 
 /** A button that takes the user's money. One that only leads to the page for it, such as "Pay bill", is not. */
 export const isPayment = ({ tag, type, label }: Pick<ElementFacts, "tag" | "type" | "label">) => (tag === "button" || type === "submit" || type === "button") && PAYS.test(label.trim());
@@ -76,7 +80,7 @@ export const mayLeadOn = (action: "click" | "enter", { label, form }: ElementFac
 /** Why using this element needs the user's yes, or null if it doesn't. Kept in code, so no web page can talk its way past it. */
 export function needsYes(action: "click" | "enter", facts: ElementFacts): string | null {
   const { tag, type, label, form } = facts;
-  if (addsToCart(facts)) return null;
+  if (addsToCart(facts) || isOneTime(facts)) return null;
   const name = label || "this button";
   if (type === "checkbox" || type === "radio") return PROMISES.test(label) ? `Tick “${name}”` : null;
   if (tag === "a") return FINAL_LINK_WORDS.test(label) ? `Open “${name}”` : null;

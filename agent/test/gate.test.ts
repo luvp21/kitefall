@@ -146,3 +146,17 @@ test("only a button that starts the booking they asked for may go on without the
   assert.ok(!mayLeadOn("click", element({ label: "Book Now", form: { ...form, asks: ["Passenger name (text)"] } }), said), "a form about the user");
   assert.ok(!mayLeadOn("enter", element({ label: "Book Now" }), said));
 });
+
+test("the keys in the name of a button change nothing about what it does", () => {
+  const cart = { ...form, fields: 3, written: 0 };
+  assert.equal(needsYes("click", element({ type: "submit", label: "Add to cart, shift, alt, K", form: cart })), null);
+  assert.ok(isSimple("click", element({ type: "submit", label: "Add to cart, shift, alt, K", form: cart })));
+  assert.ok(needsYes("click", element({ type: "submit", label: "Buy now, shift, alt, B", form: cart })));
+  assert.ok(needsYes("click", element({ type: "submit", label: "Add to cart and pay, shift, alt, K", form: cart })));
+});
+
+test("buying once instead of every month is a choice, not an order", () => {
+  assert.equal(needsYes("click", element({ tag: "button", label: "One-time purchase ₹442.00" })), null);
+  assert.ok(needsYes("click", element({ tag: "button", label: "Purchase" })));
+  assert.ok(needsYes("click", element({ type: "submit", label: "One-time purchase", form: { ...form, fields: 3, written: 0 } })));
+});
