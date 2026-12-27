@@ -19,7 +19,7 @@ import { markAfter, markFor, markToAsk } from "./circle.ts";
 import { isPlainlyRight } from "./crew/quick-check.ts";
 import { answersAll, commandDeservesMore, deservesMore, onlyLooks } from "./decide.ts";
 import { createPatience } from "./crew/patience.ts";
-import { type ElementFacts, deletesFiles, describeDelete, fillsCart, isOwnCleanup, isPayment, isPrivateField, isPublicUrl, isSimple, isUnclear, nameIn, needsYes, savesFile } from "./gate.ts";
+import { type ElementFacts, deletesFiles, describeDelete, fillsCart, isOwnCleanup, isPayment, isPrivateField, isPublicUrl, isSignIn, isSimple, isUnclear, nameIn, needsYes, savesFile, signsIn } from "./gate.ts";
 import { readLastDate } from "./last-dates.ts";
 import { readVideo, writeTranscript } from "./lecture.ts";
 import { type Listed, createLinks } from "./links.ts";
@@ -152,8 +152,7 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
       if (waited > WORTH_TELLING_MS) step("you", `Waited ${Math.round(waited / 60_000)} min for you`);
     }
   };
-  let did: readonly Did[] = [];
-  let written: readonly string[] = [];
+  let [did, written]: [readonly Did[], readonly string[]] = [[], []];
   let form: PaperForm | null = null;
   let known: readonly string[] = details.list().filter((item) => !isContact(item)).map(writtenFact);
   let used: readonly string[] = [];
@@ -252,6 +251,7 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
       return `Not pressed yet, as ${facts.alike?.length} buttons here are called “${name}”:\n${rows}\nWhich one is for exactly what the user sent or asked for, by its period, date or number? The top one is often just the newest. Press only that one now.`;
     }
     if (isPayment(action === "enter" ? { tag: "button", type: "submit", label: facts.form?.submit ?? "" } : facts)) return "Not pressed, because only the user pays. Fill in everything else first. Then call hand_over with this button, and finish once they have paid or skipped it.";
+    if (signsIn(action, facts)) return await actions.hand_over({ what: inWords(language, `Check it, and press “${nameIn(action, facts)}” yourself`, `Ek baar dekh lo, aur “${nameIn(action, facts)}” khud dabao`), element, name: facts.label });
     // Rows of a list are saved one by one, so nothing about them is a mere look.
     const isLook = list.size() === 0 && isUnclear(action, facts) && await judge.onlyLooks({ button: nameIn(action, facts), about: facts.form?.about ?? "", asks: facts.form?.asks ?? [] });
     const reason = isLook ? null : needsYes(action, facts);
@@ -289,11 +289,10 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
   }
 
   /** The place the agent means, for the circle. A CAPTCHA is found without it, and a number that doesn't fit its name counts for nothing. */
-  async function placeOf(page: Surface, element: unknown, name: unknown): Promise<number | null> {
-    const check = await page.robotCheck().catch(() => null);
-    if (check || typeof element !== "number" || !Number.isInteger(element) || element < 1) return null;
-    const facts = await page.facts(element).catch(() => null);
-    return facts && !missed(element, facts.label, name) ? element : null;
+  async function placeOf(page: Surface, element: unknown, name: unknown): Promise<{ number: number | null; isToSignIn: boolean }> {
+    const facts = typeof element !== "number" || !Number.isInteger(element) || element < 1 ? null : await page.facts(element).catch(() => null);
+    if (!facts || missed(Number(element), facts.label, name)) return { number: null, isToSignIn: false };
+    return { number: await page.robotCheck().catch(() => null) ? null : Number(element), isToSignIn: isSignIn(facts) };
   }
 
   /** The field a question is about. What the user types into a private one is never passed on. */
@@ -601,16 +600,17 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
     },
     async hand_over({ what, element, name }) {
       const page = await getSurface();
-      const mark = markFor({ number: await placeOf(page, element, name), what: words(what), language });
+      const { number, isToSignIn } = await placeOf(page, element, name);
+      const mark = markFor({ number, what: words(what), language });
       await page.handOver(true);
       const isCircled = await page.circle(mark).catch(() => null) === "open";
       const detail = isCircled ? { detail: inWords(language, "It’s circled on the page.", "Page par us jagah gola bana hai.") } : {};
-      const stay = stayWith(page, isCircled ? markAfter(mark, language) : mark);
+      const stay = stayWith(page, isCircled ? markAfter(mark, language) : mark, undefined, isToSignIn);
       const answer = await ask({ kind: "takeover", text: words(what), ...detail }, stay.passed).finally(stay.leave);
       await page.handOver(false);
       // Whatever they changed themselves is right.
       puts = allPuts = [];
-      return answer === "yes" ? "The user says it is done." : answer === CHANGED ? SET_ASIDE : REFUSED;
+      return answer === "yes" ? "The user says it is done. Look at the page now, and go on where it stopped." : answer === CHANGED ? SET_ASIDE : REFUSED;
     },
   };
 

@@ -121,10 +121,10 @@ export async function circleIn(mark) {
     .drawn .halo,.drawn .loop{stroke-dasharray:1;animation:draw .7s cubic-bezier(.45,.05,.3,1) both}
     .drawn .thread,.drawn .under,.drawn~div{animation:come .25s .5s cubic-bezier(.22,1,.36,1) both}
     div{position:absolute;left:0;top:0;box-sizing:border-box;width:max-content;max-width:264px;padding:14px 16px;border-radius:12px;background:#fff;color:#171716;box-shadow:0 0 0 1px rgb(23 23 22/.12),0 12px 28px -12px rgb(23 23 22/.4);font:500 15px/1.35 system-ui,sans-serif}
-    p{margin:0 0 10px;overflow-wrap:anywhere}
+    p{margin:0 0 10px;overflow-wrap:anywhere;white-space:pre-line}
     button{all:unset;box-sizing:border-box;height:32px;padding:0 14px;border-radius:16px;background:#171716;color:#fff;font:500 14px/32px system-ui,sans-serif;cursor:pointer;pointer-events:auto}
     button:hover{background:#363634}button:focus-visible{outline:2px solid #d63f12;outline-offset:2px}
-    .asks{width:320px;max-width:320px;pointer-events:auto;animation:come .25s cubic-bezier(.22,1,.36,1) both}
+    .asks{width:360px;max-width:360px;pointer-events:auto;animation:come .25s cubic-bezier(.22,1,.36,1) both}
     input{all:unset;box-sizing:border-box;display:block;width:100%;height:40px;margin:0 0 10px;padding:0 12px;border-radius:8px;background:#fff;color:#171716;box-shadow:inset 0 0 0 1px rgb(23 23 22/.3);font:400 16px/40px system-ui,sans-serif;cursor:text}
     input:focus{box-shadow:inset 0 0 0 2px #d63f12}input::placeholder{color:#6b6b66}
     @keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}

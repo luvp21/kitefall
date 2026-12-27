@@ -91,8 +91,8 @@ test("a job stays on the website it began on, or on those the user named, unless
 test("a CAPTCHA is left to the user, and the job goes on as soon as it is passed", async () => {
   const page = (looks: (RobotCheck | null)[], circles: Circled[] = []) => ({ robotCheck: async () => looks.shift() ?? null, circle: async () => circles.shift() ?? "clear" as const });
   /** What should be passed gets long enough for a busy computer, and ends as soon as it is. */
-  const within = async (surface: Parameters<typeof stayWith>[0], ms = 80) => {
-    const { passed, leave } = stayWith(surface, mark, 2);
+  const within = async (surface: Parameters<typeof stayWith>[0], ms = 80, isSignIn = false) => {
+    const { passed, leave } = stayWith(surface, mark, 2, isSignIn);
     let timer: NodeJS.Timeout | undefined;
     const said = await Promise.race([passed, new Promise((done) => { timer = setTimeout(done, ms, "still waiting"); })]);
     clearTimeout(timer);
@@ -104,6 +104,8 @@ test("a CAPTCHA is left to the user, and the job goes on as soon as it is passed
   assert.equal(looks.length, 0, "one look without it is not enough");
   assert.equal(await within(page([])), "still waiting", "a sign-in ends when the user says so");
   assert.equal(await within(page(["box"], Array(200).fill("open"))), "still waiting", "a password is still missing on the same page");
+  assert.equal(await within(page([], ["open", "open"]), 3000, true), "yes", "they are signed in once the place for the password is gone");
+  assert.equal(await within(page([]), 80, true), "still waiting", "nothing was there to sign in to yet");
   assert.equal(await within(page([], ["open", "open", "done"]), 3000), "yes", "they said so on the page itself");
   assert.equal(await within({ robotCheck: async () => null, circle: async () => { throw new Error("Unknown order"); } }), "still waiting", "an extension that can't draw it yet stops nothing");
   assert.equal(tellCheck(null), "");

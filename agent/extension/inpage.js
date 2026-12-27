@@ -267,11 +267,17 @@ export async function pointIn(number) {
   for (const part of [ring, arrow]) { part.style.transition = ""; part.style.visibility = ""; }
   put();
   await new Promise((done) => setTimeout(done, 360));
+  /** Whether the page has put something over it, such as a question of its own. */
+  const isCovered = () => {
+    const box = element.getBoundingClientRect();
+    for (let over = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2); over && !over.contains(element) && !element.contains(over); over = over.parentElement) if (getComputedStyle(over).position === "fixed") return true;
+    return false;
+  };
   // The page may still move, as when a line above goes away. So the kite stays with the element, and goes when that is gone.
   const stay = () => {
     if (!here.isConnected || here.dataset.turn !== turn) return;
     const isThere = element.isConnected && element.checkVisibility();
-    for (const part of [ring, arrow]) { part.style.transition = "none"; part.style.visibility = isThere ? "" : "hidden"; }
+    for (const part of [ring, arrow]) { part.style.transition = "none"; part.style.visibility = isThere && !isCovered() ? "" : "hidden"; }
     if (!isThere) return;
     put();
     requestAnimationFrame(stay);
@@ -344,7 +350,13 @@ export function pressIn(number, action, expected) {
   const label = (element.labels?.[0]?.innerText || element.getAttribute("aria-label") || element.innerText || (/^(submit|button|reset)$/.test(element.type) ? element.value : element.getAttribute("alt")) || element.placeholder || element.name || "").replace(/\s+/g, " ").trim().slice(0, 100);
   if (label !== expected) return "The page changed. Look at it again";
   element.focus();
-  if (action === "click") { element.click(); return; }
+  if (action === "click") {
+    // A hand presses what lies in the middle, and a page may only listen right there, such as on the link inside a tab.
+    const box = element.getBoundingClientRect();
+    const middle = element.matches("a[href],button,input,select,textarea,label") ? null : document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    (middle instanceof HTMLElement && middle.closest("[data-kitefall]") === element ? middle : element).click();
+    return;
+  }
   const key = { key: "Enter", code: "Enter", keyCode: 13, bubbles: true, cancelable: true };
   const isHandled = !element.dispatchEvent(new KeyboardEvent("keydown", key));
   element.dispatchEvent(new KeyboardEvent("keyup", key));

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type ElementFacts, deletesFiles, describeDelete, isOwnCleanup, isPayment, isPrivateField, isPublicUrl, isSimple, isUnclear, fillsCart, needsYes } from "../src/gate.ts";
+import { type ElementFacts, deletesFiles, describeDelete, isOwnCleanup, isPayment, isPrivateField, isPublicUrl, isSimple, isUnclear, fillsCart, needsYes, signsIn } from "../src/gate.ts";
 
 const element = (given: Partial<ElementFacts>): ElementFacts => ({ tag: "button", type: "button", label: "", form: null, ...given });
 const form = { isSearch: false, fields: 5 };
@@ -125,4 +125,14 @@ test("a model may only be asked about a button that no rule settles, on a form w
   assert.ok(!isUnclear("click", press("Continue", ["Course (text)"], "")), "nothing is known about the page");
   assert.ok(!isUnclear("click", element({ type: "submit", label: "Continue", form: { isSearch: false, fields: 1 } })), "an older extension doesn't tell what the fields are");
   assert.ok(needsYes("click", press("Proceed")), "without the model it still asks");
+});
+
+test("a password goes off by the user's own hand only", () => {
+  const signIn = { isSearch: false, fields: 3, submit: "SIGN IN", asks: ["User Name (text)", "Password (password)", "Send me a code instead (checkbox)"] };
+  assert.ok(signsIn("click", element({ type: "submit", label: "SIGN IN", form: signIn })));
+  assert.ok(signsIn("click", element({ label: "Log in", form: signIn })), "a button that is pressed by script");
+  assert.ok(signsIn("enter", element({ tag: "input", type: "text", label: "User Name", form: signIn })));
+  assert.ok(!signsIn("click", element({ label: "Show password", form: signIn })));
+  assert.ok(!signsIn("click", element({ type: "submit", label: "Search", form: { isSearch: false, fields: 30, asks: signIn.asks } })), "one form around a whole page");
+  assert.ok(!signsIn("click", element({ label: "Login", form: null })), "a button that only opens the sign-in");
 });

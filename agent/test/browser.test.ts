@@ -6,7 +6,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { fillIn, stageIn, stayIn } from "../extension/inpage.js";
+import { fillIn, pressIn, stageIn, stayIn } from "../extension/inpage.js";
 import { type Chrome, openChrome, tile } from "../src/browser.ts";
 import { needsYes } from "../src/gate.ts";
 import { CHROME, isMac } from "../src/system.ts";
@@ -243,9 +243,30 @@ test("the kite stays with what it pressed when the page moves, and goes when tha
   await page.waitForTimeout(120);
   const moved = await at();
   assert.ok(moved.isSeen && moved.apart < 12, JSON.stringify(moved));
+  await page.evaluate(() => document.body.insertAdjacentHTML("beforeend", `<div id="over" style="position:fixed;inset:0;background:#0008"><p>Go on?</p></div>`));
+  await page.waitForTimeout(120);
+  assert.equal((await at()).isSeen, false, "it doesn't lie on a question of the page");
+  await page.evaluate(() => document.querySelector("#over")?.remove());
+  await page.waitForTimeout(120);
+  assert.equal((await at()).isSeen, true);
   await page.evaluate(() => document.querySelector("#it")?.remove());
   await page.waitForTimeout(120);
   assert.equal((await at()).isSeen, false);
+});
+
+test("a tab that only listens on the link inside it is pressed there, and a button inside a box is left alone", async () => {
+  const { page } = await chrome.openWindow(7);
+  await page.goto(`http://${host}/form`);
+  await page.evaluate(() => {
+    document.body.innerHTML = `<ul><li role="tab" data-kitefall="1" style="width:200px;height:40px"><a style="display:block;height:40px">AC 2 Tier</a></li></ul><div data-kitefall="2" style="width:200px;height:40px"><button data-kitefall="3" style="width:200px;height:40px">Remove</button></div>`;
+    const heard = (what: string) => () => { document.title += ` ${what}`; };
+    document.title = "";
+    document.querySelector("a")?.addEventListener("click", heard("tab"));
+    document.querySelector("button")?.addEventListener("click", heard("remove"));
+  });
+  assert.equal(await page.evaluate(`(${pressIn})(1, "click", "AC 2 Tier")`), undefined);
+  assert.equal(await page.evaluate(`(${pressIn})(2, "click", "Remove")`), undefined);
+  assert.equal(await page.title(), "tab");
 });
 
 test("a press waits for what the page is still loading, but not for a sign that was there before", async () => {

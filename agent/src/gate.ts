@@ -39,6 +39,17 @@ export function isSimple(action: "click" | "enter", facts: ElementFacts): boolea
   return MOVES_ON.test(name) || ((LOOKS_UP.test(name) || savesFile(name)) && (facts.form?.fields ?? 0) <= MOST_LOOKED_UP);
 }
 
+const SIGNS_IN = /^(sign ?in|log ?in|log ?on|साइन इन|लॉग ?इन|સાઇન ઇન|લૉગ ?ઇન)(?![\p{L}\p{M}])/iu;
+/** A name, a password, a CAPTCHA and a box or two to tick. A page that is one large form around everything has more. */
+const MOST_TO_SIGN_IN = 6;
+/** Whether the user signs in here. */
+export const isSignIn = ({ form }: Pick<ElementFacts, "form">) => Boolean(form?.asks?.some((field) => field.endsWith("(password)"))) && (form?.fields ?? 0) <= MOST_TO_SIGN_IN;
+/** A password goes off by the user's own hand only, also one that Chrome has filled in. */
+export function signsIn(action: "click" | "enter", facts: ElementFacts): boolean {
+  if (!isSignIn(facts)) return false;
+  return SIGNS_IN.test(nameIn(action, facts)) || action === "enter" || facts.type === "submit" || facts.type === "image";
+}
+
 /** What is about the user, or goes to somebody. */
 const PERSONAL = /\b(name|e-?mail|phone|mobile|contact|address|message|comments?|aadhaa?r|dob|birth|father|mother|husband|gender|resume|cv|signature|account|card|upi|ifsc|beneficiary|amount)\b|\((textarea|file|password|email|tel)\)|नाम|मोबाइल|पता|નામ|મોબાઇલ|સરનામ/i;
 /**

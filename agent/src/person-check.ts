@@ -17,9 +17,10 @@ export function tellCheck(check: RobotCheck | null): string {
 
 /**
  * Keeps the circle at the place where the user is needed, on every page they get to. `passed` turns into a yes once they press
- * the button next to it, or as soon as a check is passed and nothing else is left there, so nobody has to come back and say so.
+ * the button next to it, or as soon as a check is passed or they are signed in, and nothing else is left there. So nobody has to
+ * come back and say so.
  */
-export function stayWith(surface: Pick<Surface, "robotCheck" | "circle">, mark: Mark, everyMs = LOOKS_EVERY_MS) {
+export function stayWith(surface: Pick<Surface, "robotCheck" | "circle">, mark: Mark, everyMs = LOOKS_EVERY_MS, isSignIn = false) {
   const over = new AbortController();
   const { promise: passed, resolve } = Promise.withResolvers<string>();
   async function watch() {
@@ -32,7 +33,7 @@ export function stayWith(surface: Pick<Surface, "robotCheck" | "circle">, mark: 
       // An older extension can't draw it. The question itself is still on the board and the phone.
       const circled = await surface.circle(mark).catch(() => "clear");
       if (circled === "done") break;
-      wasOpen ||= Boolean(check);
+      wasOpen ||= Boolean(check) || (isSignIn && circled === "open");
       clear = wasOpen && check === null && circled === "clear" ? clear + 1 : 0;
     }
     resolve("yes");

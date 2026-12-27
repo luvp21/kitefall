@@ -506,3 +506,15 @@ test("it asks before it gives up over a choice, but never twice, and not after a
   assert.match(first.model.asked[1].messages.at(-1)?.content ?? "", /Ask it now with ask_user/);
   assert.equal(first.model.asked.length, 3);
 });
+
+test("signing in is left to the user, who is not asked for a yes first", { skip }, async () => {
+  const { surface, pressed } = orderForm();
+  const asked: { kind: string; text: string }[] = [];
+  const looks = ["open", "open", "clear", "clear", "clear", "clear", "clear"] as const;
+  let at = 0;
+  const site: Surface = { ...surface, facts: async () => ({ tag: "button", type: "submit", label: "SIGN IN", form: { isSearch: false, fields: 2, empty: [], submit: "SIGN IN", asks: ["User Name (text)", "Password (password)"] } }), circle: async (mark) => (mark ? looks[Math.min(at++, looks.length - 1)] : "clear") };
+  const { model, result } = start([submit, done], { ask: async ({ kind, text }, settled) => { asked.push({ kind, text }); return await settled ?? "no"; } }, "Book it", [], "", { surface: site });
+  await result;
+  assert.deepEqual([asked, pressed], [[{ kind: "takeover", text: "Check it, and press “SIGN IN” yourself" }], []]);
+  assert.match(model.asked[1].messages.at(-1)?.content ?? "", /The user says it is done/);
+});

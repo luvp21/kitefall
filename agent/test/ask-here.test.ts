@@ -43,3 +43,10 @@ test("an answer from the phone takes the field away from the page for good", asy
   assert.equal(page.calls().at(-1), "gone");
   assert.equal(page.calls().length, after);
 });
+
+test("no choice is cut off, and each one keeps its own line", () => {
+  const choices = Array.from({ length: 3 }, (_, at) => `${at + 1}. Night Mail,   ${20 + at} January, waiting list ${at + 5}`);
+  const question = `3A on 20 January is full on every train that leaves in the evening.\n${choices.join("\n")}\n\nWhich one?`;
+  const { words } = markToAsk({ number: null, question, language: "English" });
+  assert.deepEqual(words.other.split("\n").slice(1), ["1. Night Mail, 20 January, waiting list 5", "2. Night Mail, 21 January, waiting list 6", "3. Night Mail, 22 January, waiting list 7", "Which one?"]);
+});
