@@ -281,8 +281,8 @@ export function scrollIn() {
 /** @typedef {{ kitefallLeftAt?: number, kitefallDrawnAt?: number, kitefallIsHere?: boolean, kitefallSize?: number, kitefallSteadyAt?: number, kitefallFilledAt?: number }} WithStage */
 /**
  * Whether the page can be read and used by now. Its last pictures and counters may still be on their way then, which takes a minute on a slow website.
- * "coming" is a page that is still being written, or one that is about to be left for the next.
- * @returns {"here" | "coming"}
+ * "coming" is a page that is still being written. "leaving" is one that said it is about to be left for the next.
+ * @returns {"here" | "coming" | "leaving"}
  */
 export function stageIn() {
   /** The longest wait for the page after this one. A file that was saved instead never brings one. */
@@ -296,7 +296,7 @@ export function stageIn() {
     page.kitefallLeftAt = 0;
     addEventListener("beforeunload", () => { page.kitefallLeftAt = Date.now(); });
   }
-  if (Date.now() - page.kitefallLeftAt < LEAVES_WITHIN_MS) return "coming";
+  if (Date.now() - page.kitefallLeftAt < LEAVES_WITHIN_MS) return "leaving";
   if (page.kitefallIsHere) return "here";
   if (document.readyState === "loading") {
     // Some shops keep sending bits of a page long after all of it is on the screen. So a page full of words that stopped growing will do.

@@ -181,7 +181,7 @@ test("a page can be used before its last picture, but not while it is about to b
   await page.waitForTimeout(400);
   assert.equal(await stage(), "here");
   await page.evaluate(() => { dispatchEvent(new Event("beforeunload")); });
-  assert.equal(await stage(), "coming", "the next page is on its way");
+  assert.equal(await stage(), "leaving", "the next page is on its way");
   await page.evaluate(stayIn);
   assert.equal(await stage(), "here", "a file was saved, and the page stayed");
 });

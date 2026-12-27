@@ -8,19 +8,37 @@ const SETTLE_MS = 700;
 const TAP_MS = 150;
 const LOAD_LIMIT_MS = 20_000;
 const LOOK_MS = 150;
+const LONG_WAIT_MS = 3000;
+const FALSE_AFTER_LOOKS = 4;
+const MOST_WAITS = 20;
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 /** What each element was called when the user was asked about it. */
 const checked = new Map();
 
-const stageOf = (tabId) => chrome.scripting.executeScript({ target: { tabId }, func: stageIn, injectImmediately: true }).then(([{ result }]) => result, () => "coming");
+const stageOf = (tabId) => chrome.scripting.executeScript({ target: { tabId }, func: stageIn, injectImmediately: true }).then(([{ result }]) => result, () => "unreachable");
+/** The long waits since the last answer, for Kitefall's own log. Only the website's name is in there. */
+let longWaits = [];
+export function takeLongWaits() { const taken = longWaits; longWaits = []; return taken; }
 /** Waits until the page can be used. Chrome calls it complete only after its very last picture, and on a slow website every step would wait for that. */
 async function loaded(tabId) {
-  for (const giveUp = Date.now() + LOAD_LIMIT_MS; Date.now() < giveUp; await wait(LOOK_MS)) {
-    const { status, pendingUrl } = await chrome.tabs.get(tabId);
+  const from = Date.now();
+  let saw = {};
+  let falseGoodbyes = 0;
+  let site = "";
+  for (; Date.now() - from < LOAD_LIMIT_MS; await wait(LOOK_MS)) {
+    const { status, url = "", pendingUrl } = await chrome.tabs.get(tabId);
+    site = URL.canParse(url) ? new URL(url).hostname : "";
     // Asked every time, as the page only notices that it is being left once it was asked.
     const stage = await stageOf(tabId);
-    if (status === "complete" || (!pendingUrl && stage === "here")) return;
+    if (status === "complete" || (!pendingUrl && stage === "here")) break;
+    // A page also says goodbye when it only tries to open an app or an email. Chrome knows the next address if there really is one.
+    falseGoodbyes = stage === "leaving" && !pendingUrl ? falseGoodbyes + 1 : 0;
+    if (falseGoodbyes === FALSE_AFTER_LOOKS) await chrome.scripting.executeScript({ target: { tabId }, func: stayIn, injectImmediately: true }).catch(() => { /* It was left after all. */ });
+    const why = pendingUrl ? "next page" : stage;
+    saw = { ...saw, [why]: (saw[why] ?? 0) + 1 };
   }
+  const ms = Date.now() - from;
+  if (ms >= LONG_WAIT_MS) longWaits = [...longWaits, { site, ms, saw }].slice(-MOST_WAITS);
 }
 
 /** `site` is the only website of a handed-over tab. It is null in a window Kitefall opened itself, which may go anywhere. */

@@ -13,9 +13,21 @@ const SOON_MS = 6000;
 let place: string;
 let context: BrowserContext;
 let worker: Worker;
+const NEXT_PAGE_MS = 3000;
+const GOODS = `<title>Shop</title><h1>Results</h1>${"<p>AA batteries, pack of 10</p>".repeat(60)}<button onclick="document.title = 'In the cart'">Add to cart</button>`;
+/** Its last picture never comes, so Chrome always says that the page is still loading. */
+const UNFINISHED = `<img src="/never">`;
+const pages: Record<string, string> = {
+  "/goodbye": `${GOODS}${UNFINISHED}<script>setTimeout(() => { location.href = "someapp://open"; }, 1500)</script>`,
+  "/form": `${GOODS}${UNFINISHED}<form action="/next"><button>Show the cart</button></form>`,
+};
 /** A shop that has shown all it has, but never ends its page. */
-const shop = createServer((_request, response) => {
-  response.writeHead(200, { "Content-Type": "text/html" }).write(`<title>Shop</title><h1>Results</h1>${"<p>AA batteries, pack of 10</p>".repeat(60)}<button onclick="document.title = 'In the cart'">Add to cart</button>`);
+const shop = createServer(({ url = "/" }, response) => {
+  if (url === "/never") return;
+  const html = { "Content-Type": "text/html" };
+  if (url.startsWith("/next")) { setTimeout(() => response.writeHead(200, html).end("<title>Cart</title><h1>One thing in the cart</h1>"), NEXT_PAGE_MS); return; }
+  if (pages[url]) { response.writeHead(200, html).end(pages[url]); return; }
+  response.writeHead(200, html).write(GOODS);
 });
 const address = () => `http://127.0.0.1:${(shop.address() as AddressInfo).port}/`;
 
@@ -39,8 +51,11 @@ after(async () => { await context?.close(); shop.closeAllConnections(); shop.clo
 type Obey = (order: { tabId: number; site: null; name: string; args: unknown[] }) => Promise<unknown>;
 const obey = (tabId: number, name: string, ...args: unknown[]) => worker.evaluate((order) => (globalThis as unknown as { obey: Obey }).obey(order), { tabId, site: null, name, args });
 
+const openTab = () => worker.evaluate(async () => (await (globalThis as unknown as { chrome: { tabs: { create: (tab: object) => Promise<{ id: number }> } } }).chrome.tabs.create({ url: "about:blank" })).id);
+const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
 test("a shop that never stops sending its page is read and used soon", { timeout: 30_000 }, async () => {
-  const tabId = await worker.evaluate(async () => (await (globalThis as unknown as { chrome: { tabs: { create: (tab: object) => Promise<{ id: number }> } } }).chrome.tabs.create({ url: "about:blank" })).id);
+  const tabId = await openTab();
   const from = Date.now();
   await obey(tabId, "open", address());
   const page = String(await obey(tabId, "read"));
@@ -51,4 +66,23 @@ test("a shop that never stops sending its page is read and used soon", { timeout
   assert.match(String(await obey(tabId, "read")), /Title: In the cart/);
   const took = Date.now() - from;
   assert.ok(took < SOON_MS, `it took ${took} ms`);
+});
+
+test("a page that says goodbye to open an app, but stays, is used soon", { timeout: 30_000 }, async () => {
+  const tabId = await openTab();
+  await obey(tabId, "open", `${address()}goodbye`);
+  await pause(1500);
+  const from = Date.now();
+  assert.match(String(await obey(tabId, "read")), /button Add to cart/);
+  const took = Date.now() - from;
+  assert.ok(took < NEXT_PAGE_MS, `it took ${took} ms`);
+});
+
+test("a page that is really left is waited for until the next one is there", { timeout: 30_000 }, async () => {
+  const tabId = await openTab();
+  await obey(tabId, "open", `${address()}form`);
+  const number = Number(/\[(\d+)\] button Show the cart/.exec(String(await obey(tabId, "read")))?.[1]);
+  await obey(tabId, "facts", number);
+  await obey(tabId, "press", number, "click", true);
+  assert.match(String(await obey(tabId, "read")), /One thing in the cart/);
 });

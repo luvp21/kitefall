@@ -38,7 +38,8 @@ const messageBody = z.object({ text: z.string().trim().max(8000), files: z.array
 const everydayBody = z.object({ isOn: z.boolean(), version: z.string().max(20).optional() });
 const notedBody = z.object({ tabId: z.number().int(), step: shownStep.optional(), saw: z.string().max(2000).optional() });
 const panelBody = z.object({ panel: z.string().min(1).max(40) });
-const tabReply = z.object({ id: z.string(), value: z.unknown().optional(), problem: z.string().max(500).optional() });
+const longWait = z.object({ site: z.string().max(260), ms: z.number(), saw: z.record(z.string().max(40), z.number()) });
+const tabReply = z.object({ id: z.string(), value: z.unknown().optional(), problem: z.string().max(500).optional(), waits: z.array(longWait).max(50).optional() });
 const listBody = z.object({ file: z.string().regex(attachedPath), name: z.string().trim().max(80).default("") });
 const shownBody = z.object({
   id: z.uuid(), steps: z.array(shownStep).min(1).max(300), path: z.string().max(2000), tookMs: z.number().min(0),
@@ -159,7 +160,9 @@ export async function createControl({ give, attach, later, page, moments, port, 
     },
     "/api/tab": async (request) => {
       if (request.headers.origin !== extension) throw new BadRequest("Only the extension can answer for a tab");
-      return { ok: bridge.reply(await readJson(request, tabReply)) };
+      const { waits = [], ...answer } = await readJson(request, tabReply);
+      for (const { site, ms, saw } of waits) console.warn(`Waited ${(ms / 1000).toFixed(1)} s for a page of ${site || "a new tab"}: ${Object.entries(saw).map(([why, times]) => `${why} ${times}x`).join(", ")}`);
+      return { ok: bridge.reply(answer) };
     },
     // Tabs in the user's own Chrome. The extension asks for what to do there, and only while they have switched it on.
     "/api/everyday": async (request) => {

@@ -1,6 +1,6 @@
 // Jobs in tabs of the user's own Chrome, where they are signed in already. Only on while they have switched it on in the panel.
 // Orders are fetched from Kitefall on this laptop. They only ever work in tabs that were opened here, never in the user's others.
-import { obey } from "./tab.js";
+import { obey, takeLongWaits } from "./tab.js";
 
 const KITEFALL = "http://127.0.0.1:4747";
 const ANYWHERE = { origins: ["<all_urls>"] };
@@ -125,7 +125,7 @@ async function carryOut({ tabId: first, site, name, args }) {
 }
 async function answer(order) {
   const result = await carryOut(order).then((value) => ({ value: value ?? null }), (cause) => ({ problem: String(cause.message).slice(0, 300) }));
-  await post("/api/tab", { id: order.id, ...result });
+  await post("/api/tab", { id: order.id, ...result, waits: takeLongWaits() });
 }
 
 let isListening = false;
