@@ -27,6 +27,14 @@ test("does not interrupt ordinary browsing", () => {
   assert.equal(needsYes("enter", element({ tag: "textarea", type: "textarea", label: "Message", form })), null);
 });
 
+test("looking something up by its number needs no yes, but sending something off does, whatever the button says first", () => {
+  const press = (label: string, fields: number) => needsYes("click", element({ type: "submit", label, form: { isSearch: false, fields } }));
+  for (const label of ["Search Dues", "Show bill", "View status", "Track", "Check dues"]) assert.equal(press(label, 1), null, label);
+  assert.equal(press("Search Dues", 2), null, "a number and the letters of a CAPTCHA");
+  assert.ok(press("Search", 3), "with more fields it is a form like any other");
+  for (const label of ["Check and pay", "View and confirm", "Show my interest and submit", "Next", "Search Dues and agree to the terms"]) assert.ok(press(label, 1), label);
+});
+
 test("leaves passwords, cards and IDs to the user", () => {
   for (const label of ["Enter OTP", "Card number", "CVV", "Aadhaar number", "PAN", "ATM PIN"]) assert.ok(isPrivateField({ type: "text", label }), label);
   assert.ok(isPrivateField({ type: "password", label: "" }));

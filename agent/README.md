@@ -86,6 +86,10 @@ Attach it with the paper clip, paste it, or drop it on the message box, on the b
 or a PDF. Say what should happen with it, or send it without a word: a photo of a bill comes back with the amount, the last date and
 one step left for you.
 
+Ask "is this pending or paid?" and Kitefall doesn't trust the paper. It opens the website printed on the bill, looks up your number there
+and tells you what is due today, what was paid last and when. Looking something up needs no yes. If the page has a CAPTCHA, that part is yours.
+
+- A paper photographed on its side is turned upright before it is read.
 - Sarvam's Document AI reads print and handwriting in 22 Indian languages and English. A PDF that already has text is read on your
   laptop, and only its scanned pages are sent.
 - It guesses words it can't make out. Kitefall checks that amounts add up, but look at the paper before you pay or sign.

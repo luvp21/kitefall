@@ -6,8 +6,8 @@ import { readDocument } from "./read-document.ts";
 export type Look = { path: string; text: string; file: string | null };
 
 const MOST_FILES = 3;
-/** A job must not wait long for this. Without it, the agent reads the file itself. */
-const WITHIN_MS = 7000;
+/** A job must not wait long for this. Without it, the agent reads the file itself. A full page of small print takes 8 to 9 seconds. */
+const WITHIN_MS = 11_000;
 const MOST_LETTERS = 1500;
 const PICTURE = /\.(jpe?g|png|webp|bmp|gif|tiff?)$/i;
 const PDF = /\.pdf$/i;

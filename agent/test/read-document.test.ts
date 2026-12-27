@@ -25,6 +25,11 @@ def make(name, pages):
         pdf.showPage()
     pdf.save()
 make("mixed.pdf", "TPTPB"); make("long.pdf", "P" * 45); make("huge.pdf", "T" * 63)
+from PIL import ImageDraw
+page = Image.new("RGB", (900, 1200), "white"); draw = ImageDraw.Draw(page)
+words = "The tax for this house is due by the end of August and can be paid at the city office or on its website".split()
+for line in range(26): draw.text((70, 60 + line * 40), " ".join(words[(line * 5 + at) % len(words)] for at in range(11)), fill="black", font_size=22)
+page.save("upright.jpg"); page.rotate(90, expand=True).save("side.jpg"); page.rotate(-4, expand=True, fillcolor="gray").save("slanted.jpg")
 photo = Image.new("RGB", (80, 40), "white"); exif = photo.getexif(); exif[0x0112] = 6; exif[0x010F] = "SecretPhone"; photo.save("photo.jpg", exif=exif)
 `;
 before(async () => { if (hasTools) { await writeFile(join(folder, "make.py"), MAKE); assert.equal((await run(folder, "python3 make.py")).code, 0); } });
@@ -65,6 +70,18 @@ test("a photo is turned upright and doesn't say where or with what it was taken"
   assert.equal((await result).file, "photo.text.txt");
   assert.doesNotMatch(scans[0].data.toString("latin1"), /SecretPhone|Exif/);
   assert.deepEqual((await readdir(folder)).filter((name) => name.startsWith(".kitefall")), [], "nothing is left behind");
+});
+
+/** Width and height, from the picture's own header. */
+function sizeOf(jpeg: Buffer) {
+  let at = 2;
+  while (jpeg[at + 1] < 0xc0 || jpeg[at + 1] > 0xc2) at += 2 + jpeg.readUInt16BE(at + 2);
+  return [jpeg.readUInt16BE(at + 7), jpeg.readUInt16BE(at + 5)];
+}
+
+test("a paper photographed on its side is turned before it is read, and any other is left as it is", { skip }, async () => {
+  const shapeOf = async (name: string) => { const { scans, result } = start(name); await result; const [wide, high] = sizeOf(scans[0].data); return high > wide ? "standing" : "lying"; };
+  assert.deepEqual(await Promise.all(["side.jpg", "upright.jpg", "slanted.jpg"].map(shapeOf)), ["standing", "standing", "standing"]);
 });
 
 test("nothing outside the work folder can be read", { skip }, async () => {

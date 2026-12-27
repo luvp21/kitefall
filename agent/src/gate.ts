@@ -20,6 +20,11 @@ export const addsToCart = ({ label, form }: ElementFacts) => ADDS_TO_CART.test(l
 /** A button that takes the user's money. One that only leads to the page for it, such as "Pay bill", is not. */
 export const isPayment = ({ tag, type, label }: Pick<ElementFacts, "tag" | "type" | "label">) => (tag === "button" || type === "submit" || type === "button") && PAYS.test(label.trim());
 
+const LOOKS_UP = /^(search|find|look ?up|show|view|check|track)\b.{0,30}$/i;
+const MOST_LOOKED_UP = 2;
+/** "Search dues" after one number, and perhaps the letters of a CAPTCHA. Finding something out sends nothing off and is no different from a search box. */
+const looksUp = ({ label, form }: ElementFacts) => LOOKS_UP.test(label.trim()) && !FINAL_WORDS.test(label) && !PROMISES.test(label) && form !== null && form.fields <= MOST_LOOKED_UP;
+
 /** Why using this element needs the user's yes, or null if it doesn't. Kept in code, so no web page can talk its way past it. */
 export function needsYes(action: "click" | "enter", { tag, type, label, form }: ElementFacts): string | null {
   if (addsToCart({ tag, type, label, form })) return null;
@@ -27,7 +32,7 @@ export function needsYes(action: "click" | "enter", { tag, type, label, form }: 
   if (type === "checkbox" || type === "radio") return PROMISES.test(label) ? `Tick “${name}”` : null;
   if (tag === "a") return FINAL_LINK_WORDS.test(label) ? `Open “${name}”` : null;
   const submits = action === "enter" ? tag !== "textarea" : type === "submit" || type === "image";
-  if (submits && form && !form.isSearch && form.fields > 0) return `Submit the form with “${name}”`;
+  if (submits && form && !form.isSearch && form.fields > 0 && !looksUp({ tag, type, label, form })) return `Submit the form with “${name}”`;
   if (action === "enter") return null;
   if (form?.isSearch) return null;
   return (tag === "button" || type === "button" || type === "submit") && FINAL_WORDS.test(label) ? `Press “${name}”` : null;

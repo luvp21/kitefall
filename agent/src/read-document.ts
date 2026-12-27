@@ -6,12 +6,35 @@ import { inPlainPlaces, writeFile } from "./sandbox.ts";
 /** Half a rupee a page, so 60 pages cost ₹30. */
 export const MAX_PAGES = 60;
 const MAX_RETURNED = 240_000;
-/** Phone photos say where they were taken. Drawing the picture again leaves that out, and turns it the right way up. */
+/**
+ * Phone photos say where they were taken. Drawing the picture again leaves that out, and turns it the right way up. A phone held flat
+ * over a paper often gets that wrong. Text on its side can hardly be read, so if its lines run from top to bottom, it is turned once
+ * more. It may be upside down then, which reads just as well.
+ */
 const PHOTO = `python3 -c '
 import sys
-from PIL import Image, ImageOps
+import numpy as np
+from PIL import Image, ImageChops, ImageFilter, ImageOps
+def is_on_its_side(picture):
+    small = picture.convert("L")
+    small.thumbnail((1000, 1000))
+    ink = ImageChops.subtract(small.filter(ImageFilter.GaussianBlur(9)), small, 1, -8).point(lambda dark: min(dark, 60))
+    along = across = 0
+    # A photo is never quite straight, so a few slants are tried. Lines of text make rows of ink with gaps between them.
+    for slant in range(-9, 10, 3):
+        marks = np.asarray(ink.rotate(slant, Image.Resampling.BILINEAR), float)
+        rows = columns = 0
+        for top in range(0, marks.shape[0] - 99, 100):
+            for left in range(0, marks.shape[1] - 99, 100):
+                tile = marks[top:top + 100, left:left + 100]
+                if tile.mean() < 0.6: continue
+                rows += (np.diff(tile.mean(1)) ** 2).sum() / tile.mean()
+                columns += (np.diff(tile.mean(0)) ** 2).sum() / tile.mean()
+        along, across = max(along, rows), max(across, columns)
+    return along < 0.75 * across
 picture = ImageOps.exif_transpose(Image.open(sys.argv[1])).convert("RGB")
 picture.thumbnail((3000, 3000))
+if is_on_its_side(picture): picture = picture.transpose(Image.Transpose.ROTATE_90)
 picture.save(sys.argv[2] + "/photo.jpg", quality=90)
 ' "$1" "$2"`;
 /** Reads what a PDF already says about itself, and puts only the pages that are pictures into new files. */
