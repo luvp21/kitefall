@@ -12,7 +12,7 @@ import { KEEP_PRIVATE, type Library, createLookups, siteOf } from "./crew/lookup
 import { PLAN_TOOL, type Plan, allDone, movedTo, readPlan, withPlanStep } from "./crew/plan.ts";
 import { type Closed, heardNow, takeTurns } from "./crew/turns.ts";
 import { SCRIPTS, WRITING, type Writing } from "./document-ai.ts";
-import { markFor } from "./circle.ts";
+import { markAfter, markFor } from "./circle.ts";
 import { isPlainlyRight } from "./crew/quick-check.ts";
 import { answersAll, onlyLooks } from "./decide.ts";
 import { deletesFiles, describeDelete, fillsCart, isOwnCleanup, isPayment, isPrivateField, isPublicUrl, isSimple, isUnclear, nameIn, needsYes, savesFile } from "./gate.ts";
@@ -571,7 +571,7 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
       await page.handOver(true);
       const isCircled = await page.circle(mark).catch(() => null) === "open";
       const detail = isCircled ? { detail: inWords(language, "It’s circled on the page.", "Page par us jagah gola bana hai.") } : {};
-      const stay = stayWith(page, mark);
+      const stay = stayWith(page, isCircled ? markAfter(mark, language) : mark);
       const answer = await ask({ kind: "takeover", text: words(what), ...detail }, stay.passed).finally(stay.leave);
       await page.handOver(false);
       // Whatever they changed themselves is right.

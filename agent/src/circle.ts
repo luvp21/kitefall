@@ -13,6 +13,10 @@ function shorten(text: string): string {
   return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), 1))}…`;
 }
 
+/** Once there was a circle, a page with nothing left to circle is most likely the one after it, such as the receipt. What was asked for before would only confuse there. */
+export const markAfter = (mark: Mark, language: Language): Mark =>
+  ({ ...mark, words: { ...mark.words, other: inWords(language, "All done here? Press this, and I’ll carry on", "Yahan sab ho gaya? Ise dabao, phir kaam aage badhega") } });
+
 /** What the circle says at each kind of place. Only a place the page says nothing about gets the agent's own words. */
 export function markFor({ number, what, language }: { number: number | null; what: string; language: Language }): Mark {
   const words = (english: string, hinglish: string) => inWords(language, english, hinglish);

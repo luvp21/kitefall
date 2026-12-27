@@ -304,6 +304,7 @@ test("paying is left to the user, who sees the place and can say on the page tha
   assert.match(model.asked[1].messages.at(-1)?.content ?? "", /Not pressed.*only the user pays.*hand_over/is);
   assert.deepEqual([pressed, asked[0]], [[], { kind: "takeover", detail: "It’s circled on the page." }]);
   assert.deepEqual([marks[0]?.number, marks[0]?.words.other], [1, "Pay the bill"]);
+  assert.deepEqual([marks[1]?.number, marks[1]?.words.other], [1, "All done here? Press this, and I’ll carry on"], "the page that says thank you doesn't ask for the payment again");
   assert.match(model.asked[2].messages.at(-1)?.content ?? "", /The user says it is done/);
   const cleared = marks.indexOf(null);
   assert.ok(cleared > 0, "the circle goes away with the question");
