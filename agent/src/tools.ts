@@ -18,7 +18,7 @@ export const TOOLS = [
   defineTool("click", "Click an element", { name: named, element: number }),
   defineTool("type_text", "Replace the text in a field", { name: named, element: number, text }),
   defineTool("choose", "Choose an option in a dropdown by its visible label", { name: named, element: number, option: text }),
-  defineTool("fill_fields", "Fill in several fields of the form on this page in one go: types into text fields, chooses in dropdowns and ticks choices. Use it as soon as you have two or more answers, and give all of them at once, also those further down. It never presses a button.", {
+  defineTool("fill_fields", "Fill in several fields of the form on this page in one go: types into text fields, chooses in dropdowns and ticks choices. Use it as soon as you have two or more answers, and give all of them at once, also those further down. Leave out a field that opens suggestions while you type, such as a station, a city or an airport: type into that one alone, then click the suggestion that fits. It never presses a button.", {
     fields: { type: "array", description: "One for each field you have a true answer for", items: { type: "object", required: ["element", "name", "value"], properties: {
       element: number, name: named, value: { type: "string", description: "The text to type, or the option to choose in a dropdown by its visible label. For a choice such as Yes, give the number of the one to tick and yes as its value." },
     } } },

@@ -32,6 +32,7 @@ before(async () => {
     if (request.url === "/rows") { response.writeHead(200, { "Content-Type": "text/html" }).end(`<table><tr><td>19-Dec-2026<td>1,927.00<td><button>Download</button></tr><tr><td>29-Sep-2025<td>2,184.00<td><button>Download</button></tr><tr><td>Help<td><td><button>Ask us</button></tr></table>`); return; }
     if (request.url === "/questions") { response.writeHead(200, { "Content-Type": "text/html" }).end(QUESTIONS); return; }
     if (request.url === "/trains") { response.writeHead(200, { "Content-Type": "text/html" }).end(`<title>Trains</title><form><label>From <input name="from"></label><label>To <input name="to"></label><input type="button" value="GO"></form><form><label>Note <input name="note"></label><button type="button">Clear</button><button type="button">Save</button></form>`); return; }
+    if (request.url === "/old-buttons") { response.writeHead(200, { "Content-Type": "text/html" }).end(`<title>Account</title><input type="button" value="Delete account"><input type="image" alt="Pay now" src="/never.png" style="width:80px;height:30px"><input type="button" value="Show more">`); return; }
     if (request.url === "/stations") { response.writeHead(200, { "Content-Type": "text/html" }).end(STATIONS); return; }
     if (request.url === "/never.png") return;
     if (request.url?.startsWith("/receipt")) { response.writeHead(200, { "Content-Type": "application/pdf", "Content-Disposition": 'attachment; filename="77001.pdf"' }).end("%PDF-1.4"); return; }
@@ -95,6 +96,15 @@ test("a form with one plain button is known by that button, and one with two is 
   assert.equal(trains.form?.submit, "GO");
   assert.equal(needsYes("enter", trains), null, "looking up trains is nothing to ask about");
   assert.equal((await surface.facts(4)).form?.submit, undefined);
+});
+
+test("an old kind of button is known by the words on it, so a final one is still asked about", async () => {
+  const { surface } = await chrome.openWindow(8);
+  await surface.open(`http://${host}/old-buttons`);
+  assert.match(await surface.read(), /\[1\] button Delete account\n\[2\] button Pay now\n\[3\] button Show more\n/);
+  assert.equal(needsYes("click", await surface.facts(1)), "Press “Delete account”");
+  assert.equal((await surface.facts(2)).label, "Pay now");
+  assert.equal(needsYes("click", await surface.facts(3)), null);
 });
 
 test("suggestions under a field can be pressed, also when the page doesn't say they can", async () => {

@@ -44,7 +44,9 @@ export function readPageIn(privateWords) {
     const isNear = (box.bottom > 0 || isBehind) && box.top < innerHeight * 3 && box.width > 0 && box.height > 0;
     if (!isNear || !element.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || element.matches(":disabled")) continue;
     const field = /** @type {HTMLInputElement} */ (element);
-    const label = (field.labels?.[0]?.innerText || element.getAttribute("aria-label") || element.innerText || field.placeholder || field.name || element.title || "").replace(/\s+/g, " ").trim().slice(0, 100);
+    // An old kind of button has its words in its value, and one with a picture has them in its alt text.
+    const isButton = element.matches("input[type=submit],input[type=button],input[type=reset],input[type=image]");
+    const label = (field.labels?.[0]?.innerText || element.getAttribute("aria-label") || element.innerText || (isButton && field.type !== "image" ? field.value : element.getAttribute("alt")) || field.placeholder || field.name || element.title || "").replace(/\s+/g, " ").trim().slice(0, 100);
     if (!label && element.tagName === "A") continue;
     const number = found.length + 1;
     element.dataset.kitefall = String(number);
@@ -52,11 +54,11 @@ export function readPageIn(privateWords) {
     if (field.type === "checkbox" || field.type === "radio") state = field.checked ? "(ticked)" : "(not ticked)";
     else if (element instanceof HTMLSelectElement) state = `(chosen: "${element.selectedOptions[0]?.label ?? ""}", options: ${[...element.options].slice(0, 40).map((option) => option.label).join(" | ")})`;
     else if (element.tagName === "INPUT" && (field.type === "password" || isPrivate.test(label) || /^(one-time-code|cc-|(current|new)-password)/.test(field.autocomplete) || (hasCodeBoxes && field.maxLength === 1))) state = field.value ? "(private, filled in)" : "(private, empty)";
-    else if (element.tagName === "INPUT" || element.tagName === "TEXTAREA") state = `(has: "${field.value.slice(0, 200)}")`;
+    else if (!isButton && (element.tagName === "INPUT" || element.tagName === "TEXTAREA")) state = `(has: "${field.value.slice(0, 200)}")`;
     else if (element instanceof HTMLAnchorElement && label.length > 15 && element.href.startsWith("http")) state = `→ ${element.href.split("/ref=")[0].slice(0, 160)}`;
     const asks = askedBy(field);
     if (asks) element.dataset.kitefallAsks = asks;
-    found.push({ element, label, line: `[${number}] ${element.getAttribute("role") ?? element.tagName.toLowerCase()} ${label} ${state}${asks ? ` (answers: ${asks})` : ""}`.trimEnd() });
+    found.push({ element, label, line: `[${number}] ${element.getAttribute("role") ?? (isButton ? "button" : element.tagName.toLowerCase())} ${label} ${state}${asks ? ` (answers: ${asks})` : ""}`.trimEnd() });
   }
   // Many pages draw their suggestions as plain text over the page, and only take what was picked there. So look at what lies right under the field that was typed in.
   const LINE_STEP = 9;
@@ -156,7 +158,7 @@ export function factsIn(number) {
     ...(element.checked && { isTicked: true }),
     tag: role === "button" ? "button" : element.tagName.toLowerCase(),
     type: role === "checkbox" ? "checkbox" : (element.type ?? ""),
-    label: (element.labels?.[0]?.innerText || element.getAttribute("aria-label") || element.innerText || (element.type === "submit" ? element.value : "") || element.placeholder || element.name || "").replace(/\s+/g, " ").trim().slice(0, 100),
+    label: (element.labels?.[0]?.innerText || element.getAttribute("aria-label") || element.innerText || (/^(submit|button|reset)$/.test(element.type) ? element.value : element.getAttribute("alt")) || element.placeholder || element.name || "").replace(/\s+/g, " ").trim().slice(0, 100),
     form: form ? { isSearch, fields: fields.length, empty, written, ...(submit && { submit }), about, asks: fields.slice(0, MAX_EMPTY).map(nameOf) } : null,
   };
 }
@@ -240,7 +242,7 @@ export function chooseIn(number, option) {
 export function pressIn(number, action, expected) {
   const element = /** @type {HTMLInputElement | null} */ (document.querySelector(`[data-kitefall="${Number(number)}"]`));
   if (!element) return "There is no element with that number now";
-  const label = (element.labels?.[0]?.innerText || element.getAttribute("aria-label") || element.innerText || (element.type === "submit" ? element.value : "") || element.placeholder || element.name || "").replace(/\s+/g, " ").trim().slice(0, 100);
+  const label = (element.labels?.[0]?.innerText || element.getAttribute("aria-label") || element.innerText || (/^(submit|button|reset)$/.test(element.type) ? element.value : element.getAttribute("alt")) || element.placeholder || element.name || "").replace(/\s+/g, " ").trim().slice(0, 100);
   if (label !== expected) return "The page changed. Look at it again";
   element.focus();
   if (action === "click") { element.click(); return; }
