@@ -21,8 +21,8 @@ export type Surface = {
   expectFile?: () => Promise<WaitForFile>;
   /** A file came instead of a new page, so there is nothing more to wait for. */
   stay?: () => Promise<void>;
-  /** Resolves to false if the end of the page was reached before. */
-  scroll: () => Promise<boolean>;
+  /** One screen further, or to the first place with these words. Resolves to false if the end was reached before, or the words are nowhere. */
+  scroll: (words?: string) => Promise<boolean>;
   /** While the user is using the page themselves, nothing is held back. */
   handOver: (isUsing: boolean) => Promise<void>;
   /** Circles the place on the page where the user is needed, and moves on with them. Null takes it away. */

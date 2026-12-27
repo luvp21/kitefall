@@ -9,6 +9,7 @@ import { canSandbox } from "../../src/sandbox.ts";
 import type { Lesson } from "../../src/know-how.ts";
 import type { Detail } from "../../src/details.ts";
 import type { Mark } from "../../src/circle.ts";
+import type { Skill } from "../../src/skills.ts";
 import type { Surface } from "../../src/surface.ts";
 import type { Way } from "../../src/ways.ts";
 import { CHANGED } from "../../src/tasks.ts";
@@ -22,7 +23,7 @@ let folder = "";
 before(async () => { folder = await mkdtemp(join(tmpdir(), "kitefall-work-")); await writeFile(join(folder, "keep.txt"), "mine"); });
 after(() => rm(folder, { recursive: true, force: true }));
 
-function start(moves: Parameters<typeof script>[0], more: Partial<Reporter> = {}, job = "Write the total\nWrite 40 into total.txt", ways: readonly Way[] = [], earlier = "", { surface, judge, hasTabLeft = false, saved = [], onAnswer, said = "write the total, and book the train" }: { surface?: Surface; judge?: Parameters<typeof doTask>[1]["judge"]; hasTabLeft?: boolean; said?: string; saved?: Detail[]; onAnswer?: (question: string, answer: string) => Promise<Detail[]> } = {}, home = folder) {
+function start(moves: Parameters<typeof script>[0], more: Partial<Reporter> = {}, job = "Write the total\nWrite 40 into total.txt", ways: readonly Way[] = [], earlier = "", { surface, judge, hasTabLeft = false, saved = [], onAnswer, said = "write the total, and book the train", skills = [] }: { skills?: Skill[]; surface?: Surface; judge?: Parameters<typeof doTask>[1]["judge"]; hasTabLeft?: boolean; said?: string; saved?: Detail[]; onAnswer?: (question: string, answer: string) => Promise<Detail[]> } = {}, home = folder) {
   const lessons: Lesson[] = [];
   const opened: string[] = [];
   const model = script(moves);
@@ -35,7 +36,7 @@ function start(moves: Parameters<typeof script>[0], more: Partial<Reporter> = {}
   };
   const result = doTask(job, {
     folder, ways, onAnswer, onLesson: (lesson) => { lessons.push(lesson); }, said, others: ["Book the train"], earlier, trusted: "", language: "English", canRunCommands: true, isHandedOver: false, hasTabLeft, ...(judge ? { judge } : {}),
-    openSurface: async () => { if (!surface) throw new Error("no browser here"); return surface; }, allowedLocal: [], report, signal: new AbortController().signal, skills: [], plugins: [],
+    openSurface: async () => { if (!surface) throw new Error("no browser here"); return surface; }, allowedLocal: [], report, signal: new AbortController().signal, skills, plugins: [],
     places: { home, store: join(home, ".store") }, keepFile: async (path) => path, rowsBefore: null, details: { list: () => saved.filter(({ value }) => value), skipped: () => saved.filter(({ value }) => !value), all: () => saved, set: async (list) => [...list], add: async (item) => [item] }, readPages: async () => "", keepWebFile: async (url) => `Downloaded/${url.split("/").at(-1)}`, savePages: async () => {}, openTabs: async (urls) => { opened.push(...urls); return true; }, think: model.think,
   });
   return { model, steps, checks, asked, opened, lessons, result };
@@ -485,4 +486,23 @@ test("a long job that is getting somewhere is finished without a question, and o
   const doubtful = longJob("unsure");
   await doubtful.result;
   assert.match(doubtful.asked[0], /taking longer than usual/);
+});
+
+test("a job that surely needs a skill has it from the start", { skip }, async () => {
+  const tickets: Skill = { name: "tickets", description: "Book a ticket", when: "\\bbook\\b.{0,60}\\btickets?\\b", body: "Never guess an age.", isLearned: false };
+  const { model, steps, result } = start([done], {}, "Book a train ticket\nBook a train ticket to Pune", [], "", { skills: [tickets] });
+  await result;
+  assert.match(model.asked[0].messages.at(-1)?.content ?? "", /your skill tickets says[\s\S]*Never guess an age/);
+  assert.ok(steps.includes("Using what it knows about tickets"));
+  const other = start([done], {}, "Find trains\nWhich trains go to Pune?", [], "", { skills: [tickets] });
+  await other.result;
+  assert.doesNotMatch(other.model.asked[0].messages.at(-1)?.content ?? "", /Never guess an age/);
+});
+
+test("it asks before it gives up over a choice, but never twice, and not after a no", { skip }, async () => {
+  const givesUp = { name: "finish", args: { is_done: false, summary: "3A is full", still_to_do: "book", your_step: "Tell me if a waiting list is fine, or another day.", files: [] } };
+  const first = start([givesUp, { name: "ask_user", args: { question: "Waiting list 5, or RAC a day later?" } }, givesUp], { ask: async () => "RAC" }, "Book it");
+  assert.equal((await first.result).isDone, false);
+  assert.match(first.model.asked[1].messages.at(-1)?.content ?? "", /Ask it now with ask_user/);
+  assert.equal(first.model.asked.length, 3);
 });

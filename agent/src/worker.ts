@@ -36,14 +36,16 @@ import { readDocument } from "./read-document.ts";
 import type { Move, nextMove } from "./sarvam.ts";
 import { type StillRunning, describeRunning, inPlainPlaces, readText, run, workPath, writeFile } from "./sandbox.ts";
 import { stayWith, tellCheck } from "./person-check.ts";
+import { standsFor, tellScrolled } from "./standing.ts";
 import type { Surface } from "./surface.ts";
 import { createTravel, isSamePage } from "./travel.ts";
 import { createShutSites, tellShut } from "./shut-sites.ts";
-import type { Skill } from "./skills.ts";
+import { type Skill, surelyNeeded } from "./skills.ts";
 import { CHANGED, type StepKind, type Task } from "./tasks.ts";
 import { LOOK_TOOL, NEEDS_OWN_WINDOW, NEEDS_SANDBOX, TAB_LEFT, TOOLS, instructions } from "./tools.ts";
 import { tellHopeless } from "./crew/pages-read.ts";
 import { canSearch } from "./search.ts";
+import { ASK_FIRST, createCompared, isOnlyAQuestion, isOnlyWaiting } from "./ask-first.ts";
 import { ASK_INSTEAD, createFolders, isBareNote, speaksOfFiles } from "./folders.ts";
 import { createSaveCopy } from "./save-copy.ts";
 import { createTidy } from "./tidy.ts";
@@ -162,13 +164,12 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
   const lookups = createLookups(library, { step, enough: ENOUGH_LOOKUPS, most: MAX_LOOKUPS });
   let plan: Plan | null = null;
   let helpers: readonly Helper[] = [];
-  let roundsOfHelpers = 0;
+  let [roundsOfHelpers, checks] = [0, 0];
   let lastCheck: Check | null = null;
-  let checks = 0;
+  const compared = createCompared();
   let refused: readonly string[] = [];
   let lastList: readonly Listed[] = [];
   let shownPages: number | null = null;
-  let hasLeftFiles = false;
   let changes: readonly string[] = [];
   const hear = () => { const now = report.hear(); changes = [...changes, ...now]; return now; };
   /** What this job has to answer to: its own part of the message, and whatever the user said about it later. */
@@ -177,9 +178,7 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
     others.length > 0 && `Only this part of that message is this job: ${task}\nOther agents do the rest, so it is not missing here: ${others.join("; ")}`,
     changes.length > 0 && `Later the user added, and this counts more than what came before: ${changes.join(" / ")}`,
   ].filter(Boolean).join("\n");
-  let hasOpenedTabs = false;
-  let isSureOfLinks = false;
-  let isShown = false;
+  let [hasLeftFiles, hasOpenedTabs, isSureOfLinks, isShown] = [false, false, false, false];
   let ownFiles: ReadonlySet<string> = new Set();
   /** Files a website gave, just as they came. */
   let fromWeb: ReadonlySet<string> = new Set();
@@ -268,10 +267,10 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
     if (check) return `Not pressed yet.${tellCheck(check)}`;
     if (reason && !(await isApproved(withCount(reason) + inList, await aboutPress(page, facts)))) return notDone();
     if (facts.asks) step("type", `${short(facts.asks, 50)}: ${name}`);
-    else step("press", action === "click" ? `Pressing “${name}”` : "Pressing Enter");
+    else step("press", action === "click" ? `Pressing “${name}”${standsFor(facts.part)}` : "Pressing Enter");
     hasFilledCart ||= fillsCart(facts.label);
     const file = action === "click" && patienceFor(facts.label) !== null ? await page.expectFile?.() : undefined;
-    if (await page.press(action, number, Boolean(reason) || isLook || isSimple(action, facts))) { if (reason) sent = [...sent, name]; return `Done.${await fileOf(page, facts.label, file)}`; }
+    if (await page.press(action, number, Boolean(reason) || isLook || isSimple(action, facts))) { if (reason) sent = [...sent, name]; const isCompared = !reason && !file && !fillsCart(facts.label) && list.size() === 0; return `Done.${await fileOf(page, facts.label, file)}${isCompared ? compared(name, standsFor(facts.part)) : ""}`; }
     if (!(await isApproved(withCount(`Send this form with “${name}”`), await aboutPress(page, facts)))) return notDone();
     await page.press(action, number, true);
     sent = [...sent, name];
@@ -440,12 +439,14 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
       step("web", "Going on where the last job stopped");
       return "Nothing was changed.";
     },
-    async scroll_down() {
-      step("web", "Reading further down");
-      return await (await getSurface()).scroll() ? "Scrolled." : "That was the end already. You have seen the whole page, so what it says is all there is.";
+    async scroll_down({ to }) {
+      const wanted = short(words(to).trim(), 60);
+      step("web", wanted ? `Looking for “${wanted}”` : "Reading further down");
+      return tellScrolled(wanted, await (await getSurface()).scroll(wanted));
     },
     async run_command({ command, purpose }) {
       const line = words(command);
+      if (isOnlyWaiting(line)) return surface ? `The page after a moment:\n${await readHere(surface)}` : "Nothing was run, as this does nothing.";
       const refusal = listFirst.beforeReading(line);
       if (refusal) return refusal;
       const isDeleting = deletesFiles(line) && !isOwnCleanup(inPlainPlaces(folder, line), ownFiles);
@@ -737,14 +738,13 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
     });
   }
 
-  let isToldOfStep = false;
-  let isToldOfBlanks = false;
-  let isToldToPick = false;
+  let [isToldOfStep, isToldOfBlanks, isToldToPick, isToldToAsk] = [false, false, false, false];
   async function close({ args }: Move, isLast: boolean): Promise<Closed<Result>> {
     const named = readResult(args);
     const { files, fetched } = await sortHanded(folder, named.files);
     const result = { ...named, files };
     if (!isLast) {
+      if (isOnlyAQuestion(result) && !isToldToAsk && refused.length === 0) { isToldToAsk = true; return { again: ASK_FIRST }; }
       if (result.isDone && !isToldToPick && files.length > 1 && fetched.length > 0) {
         isToldToPick = true;
         // The picture on the phone has to be of the file that is left.
@@ -784,9 +784,10 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
   };
 
   try {
+    const needed = surelyNeeded(skills, task);
     const letters = language === "English" || language === "Hinglish" ? "" : ", in the same letters the user wrote in";
     const result = await takeTurns<Result>({
-      messages: [{ role: "system", content: instructions(skills, workPath(folder)) }, { role: "user", content: `Task: ${task}${earlier}${hasTabLeft ? TAB_LEFT : ""}${tellMemory(details.list(), details.skipped())}${tellWays(ways)}${tellWriting(writing)}${listFirst.hint}\n\nWrite everything the user reads in ${language}${letters}: the plan, summary, details, your_step, reasons and documents. Only a letter or form for someone else follows its own rules.${await firstLook()}` }],
+      messages: [{ role: "system", content: instructions(skills, workPath(folder)) }, { role: "user", content: `Task: ${task}${earlier}${hasTabLeft ? TAB_LEFT : ""}${tellMemory(details.list(), details.skipped())}${tellWays(ways)}${tellWriting(writing)}${listFirst.hint}\n\nWrite everything the user reads in ${language}${letters}: the plan, summary, details, your_step, reasons and documents. Only a letter or form for someone else follows its own rules.${needed ? `\n\nThis is what your skill ${needed.name} says. You have it now, so follow it:\n${await actions.use_skill({ name: needed.name })}` : ""}${await firstLook()}` }],
       tools, signal, perform, closing: "finish", close, onDraft, onTokens: report.used, hear, think,
       maxSteps: MAX_STEPS, maxTokens: MAX_TOKENS, firstLook: FIRST_LOOK, mayGoOn: patience.mayGoOn,
     });

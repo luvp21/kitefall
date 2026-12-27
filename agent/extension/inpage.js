@@ -141,7 +141,10 @@ export function readPageIn(privateWords) {
   });
   const main = /** @type {HTMLElement} */ (document.querySelector("main,[role=main]") ?? document.body);
   const text = main.innerText.replace(/\n\s*\n+/g, "\n");
-  const start = scrollY > 0 ? Math.floor((scrollY / document.documentElement.scrollHeight) * text.length) : 0;
+  // Where it went for certain words, the text begins with them. Elsewhere this is only about right, which will do.
+  const { kitefallFrom: from } = /** @type {{ kitefallFrom?: { line: string, y: number } }} */ (globalThis);
+  const sought = from && Math.abs(from.y - scrollY) < 2 ? text.indexOf(from.line) : -1;
+  const start = sought >= 0 ? sought : scrollY > 0 ? Math.floor((scrollY / document.documentElement.scrollHeight) * text.length) : 0;
   // Or a short page looks as if it was cut off, and is opened and searched all over again. A longer one may still grow when it is scrolled.
   const isAll = text.length - start <= MAX_TEXT && lines.length < MAX_ELEMENTS && document.documentElement.scrollHeight - scrollY <= innerHeight * 3;
   return `URL: ${location.href}\nTitle: ${document.title}\n\nThings you can use:\n${lines.join("\n")}\n\nText from here on${start ? " (scrolled)" : ""}:\n${text.slice(start, start + MAX_TEXT)}${isAll ? "\n(End of the page. You have seen all of it.)" : ""}`;
@@ -250,14 +253,42 @@ export async function pointIn(number) {
     inside.append(document.createElement("i"), kite);
     document.documentElement.append(host);
   }
-  const box = element.getBoundingClientRect();
   const ring = /** @type {HTMLElement} */ (host.shadowRoot?.querySelector("i"));
   const arrow = /** @type {SVGElement} */ (host.shadowRoot?.querySelector("svg"));
-  ring.style.width = `${box.width + 4}px`;
-  ring.style.height = `${box.height + 4}px`;
-  ring.style.transform = `translate(${box.left - 5}px, ${box.top - 5}px)`;
-  arrow.style.transform = `translate(${box.left + Math.min(box.width / 2, 160)}px, ${box.top + box.height / 2}px)`;
+  const here = host;
+  const turn = here.dataset.turn = String(Number(here.dataset.turn ?? 0) + 1);
+  const put = () => {
+    const box = element.getBoundingClientRect();
+    ring.style.width = `${box.width + 4}px`;
+    ring.style.height = `${box.height + 4}px`;
+    ring.style.transform = `translate(${box.left - 5}px, ${box.top - 5}px)`;
+    arrow.style.transform = `translate(${box.left + Math.min(box.width / 2, 160)}px, ${box.top + box.height / 2}px)`;
+  };
+  for (const part of [ring, arrow]) { part.style.transition = ""; part.style.visibility = ""; }
+  put();
   await new Promise((done) => setTimeout(done, 360));
+  // The page may still move, as when a line above goes away. So the kite stays with the element, and goes when that is gone.
+  const stay = () => {
+    if (!here.isConnected || here.dataset.turn !== turn) return;
+    const isThere = element.isConnected && element.checkVisibility();
+    for (const part of [ring, arrow]) { part.style.transition = "none"; part.style.visibility = isThere ? "" : "hidden"; }
+    if (!isThere) return;
+    put();
+    requestAnimationFrame(stay);
+  };
+  stay();
+}
+
+/** How many signs of something still loading can be seen. A site may always show one, so only more than before a press mean that its answer is still on its way. @returns {number} */
+export function busyIn() {
+  const SAYS_WAIT = /^(please wait|loading|just a moment|one moment|fetching)\b[\s.…]*$/i;
+  const signs = /** @type {HTMLElement[]} */ ([...document.querySelectorAll("[aria-busy=true],[role=progressbar],[class*=loader i],[class*=loading i],[class*=spinner i],[id*=loader i]")]);
+  const written = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (written.nextNode()) if (SAYS_WAIT.test(written.currentNode.textContent?.trim() ?? "") && written.currentNode.parentElement) signs.push(written.currentNode.parentElement);
+  return [...new Set(signs)].filter((sign) => {
+    const { width, height } = sign.getBoundingClientRect();
+    return width > 0 && height > 0 && sign.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+  }).length;
 }
 
 export function clearCursorIn() {
@@ -339,8 +370,21 @@ export function wasHeldIn() {
   return wasHeld;
 }
 
-/** @returns {boolean} False if the end was reached before. */
-export function scrollIn() {
+/** One screen further down, or straight to the first place with these words. @param {string} [words] @returns {boolean} False if the end was reached before, or the words are nowhere. */
+export function scrollIn(words = "") {
+  const inOneLine = (/** @type {string} */ text) => text.replace(/\s+/g, " ").trim().toLowerCase();
+  const wanted = inOneLine(words);
+  if (wanted) {
+    const has = (/** @type {Element} */ element) => element instanceof HTMLElement && inOneLine(element.innerText).includes(wanted);
+    if (!has(document.body)) return false;
+    let place = /** @type {HTMLElement} */ (document.body);
+    for (let next = /** @type {Element | undefined} */ (place); next; next = [...place.children].find(has)) place = /** @type {HTMLElement} */ (next);
+    place.scrollIntoView({ block: "start", behavior: "instant" });
+    // Many pages have a bar that stays at the top and would cover it.
+    scrollBy({ top: -innerHeight / 5, behavior: "instant" });
+    /** @type {{ kitefallFrom?: { line: string, y: number } }} */ (globalThis).kitefallFrom = { line: place.innerText.trim().split("\n", 1)[0], y: scrollY };
+    return true;
+  }
   const canGoOn = scrollY + innerHeight < document.documentElement.scrollHeight - 2;
   scrollBy({ top: innerHeight * 0.85, behavior: "instant" });
   return canGoOn;

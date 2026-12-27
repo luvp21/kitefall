@@ -229,6 +229,45 @@ test("on a page that glides when it scrolls, the kite is already at the right pl
   assert.ok(apart < 12, `the kite is ${apart}px away from the button`);
 });
 
+test("the kite stays with what it pressed when the page moves, and goes when that is gone", async () => {
+  const { surface, page } = await chrome.openWindow(7);
+  await page.goto(`http://${host}/form`);
+  await page.evaluate(() => { document.body.innerHTML = `<div id="line" style="height:80px">A line</div><button type="button" id="it">Sleeper</button>`; });
+  await surface.read();
+  await surface.press("click", 1, false);
+  const at = () => page.evaluate(() => {
+    const frame = document.querySelector("kitefall-cursor")?.shadowRoot?.querySelector("i");
+    return { isSeen: Boolean(frame && getComputedStyle(frame).visibility === "visible"), apart: Math.abs((frame?.getBoundingClientRect().top ?? 9999) - (document.querySelector("#it")?.getBoundingClientRect().top ?? 0)) };
+  });
+  await page.evaluate(() => document.querySelector("#line")?.remove());
+  await page.waitForTimeout(120);
+  const moved = await at();
+  assert.ok(moved.isSeen && moved.apart < 12, JSON.stringify(moved));
+  await page.evaluate(() => document.querySelector("#it")?.remove());
+  await page.waitForTimeout(120);
+  assert.equal((await at()).isSeen, false);
+});
+
+test("a press waits for what the page is still loading, but not for a sign that was there before", async () => {
+  const { surface, page } = await chrome.openWindow(7);
+  await page.goto(`http://${host}/form`);
+  const press = async (html: string) => { await page.evaluate((inner) => { document.body.innerHTML = inner; }, html); await surface.read(); const from = Date.now(); await surface.press("click", 1, false); return { ms: Date.now() - from, read: await surface.read() }; };
+  const seats = await press(`<button type="button" onclick="over.innerHTML = '<div>Please Wait...</div>'; setTimeout(() => { over.innerHTML = 'WL 5'; }, 1800)">AC 3 Tier</button><div id="over"></div>`);
+  assert.match(seats.read, /WL 5/);
+  assert.ok((await press(`<button type="button">Buy</button><div class="spinner" style="width:9px;height:9px"></div>`)).ms < 1800, "a site that always shows one holds nobody up");
+});
+
+test("goes straight to one train in a long list, and says so when it isn't there", async () => {
+  const { surface, page } = await chrome.openWindow(7);
+  await page.goto(`http://${host}/form`);
+  await page.evaluate(() => { document.body.innerHTML = Array.from({ length: 40 }, (_, at) => `<div style="height:220px"><strong>TRAIN <b>(${12900 + at})</b></strong><p>${"Runs every day. ".repeat(at === 3 ? 90 : 3)}</p><button type="button">Book Now</button></div>`).join(""); });
+  assert.equal(await surface.scroll("train (12930)"), true);
+  const read = await surface.read();
+  assert.match(read, /\(scrolled\):\n(TRAIN )?\(12930\)/, "the text begins with it, however long the ones before are");
+  assert.match(read, /button Book Now \(in the row: TRAIN \(12930\)/);
+  assert.equal(await surface.scroll("99999"), false);
+});
+
 test("types only into text fields, never into a checkbox", async () => {
   const { page, surface } = await chrome.openWindow(3);
   await surface.open(`http://${host}/`);

@@ -67,7 +67,7 @@ export const surfaceBy = (send: Send): Omit<Surface, "open" | "release"> => ({
     noProblem(failed);
     return wasSent;
   },
-  scroll: async () => await send("scroll") !== false,
+  scroll: async (words = "") => await send("scroll", words) !== false,
   stay: async () => { await send("stay"); },
   handOver: async (isUsing) => { if (isUsing) await send("show"); },
   circle: async (mark) => circled.parse(await send("circle", mark)),

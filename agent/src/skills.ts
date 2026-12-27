@@ -7,7 +7,9 @@ import { BUILT_IN_SKILLS, OWN_SKILLS } from "./paths.ts";
 import { isMac } from "./system.ts";
 
 const MAX_LENGTH = 24_000;
-const header = z.object({ name: z.string().regex(/^[\w-]{1,64}$/), description: z.string().min(1).max(1024) });
+const pattern = z.string().max(300).refine((text) => { try { new RegExp(text, "i"); return true; } catch { return false; } }, "is not a pattern");
+/** `when` is a pattern for jobs that always need this skill, so nobody has to think of it first. */
+const header = z.object({ name: z.string().regex(/^[\w-]{1,64}$/), description: z.string().min(1).max(1024), when: pattern.optional() });
 export type Skill = z.infer<typeof header> & { body: string; /** Written by Kitefall after a job that went well. */ isLearned: boolean };
 
 /** Where each skills folder is inside the sandbox, so a skill can bring its own scripts and templates. */
@@ -33,3 +35,6 @@ export async function loadSkills(): Promise<Skill[]> {
   }));
   return [...new Map(found.flat().filter((skill) => skill !== null).map((skill) => [skill.name, skill])).values()];
 }
+
+/** The skill a job surely needs. It is handed over with the job, as an agent that forgot to look for it did the work far worse. */
+export const surelyNeeded = (skills: readonly Skill[], task: string): Skill | undefined => skills.find(({ when }) => when && new RegExp(when, "i").test(task));

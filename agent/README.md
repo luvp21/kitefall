@@ -186,7 +186,7 @@ day before, and once more on the last day. Tick the step and the reminders stop.
 
 - **Skills:** put a folder with a `SKILL.md` in `~/.kitefall/skills`. It is the open [Agent Skills](https://agentskills.io) format, so
   skills made for other agents can work here too. `agent/skills` has the built-in ones: forms, letters, decisions, calls and visits, trips, learning,
-  study notes, slides and data reports.
+  study notes, slides and data reports. A line `when:` in its header, with a pattern, hands it to every job that matches without waiting to be asked for.
 - **Plugins:** Kitefall can use [MCP](https://modelcontextprotocol.io) servers. List them in `~/.kitefall/plugins.json`, in the format other apps
   use, then restart:
 

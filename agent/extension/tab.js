@@ -2,9 +2,11 @@
 import { circleIn, seekSpotIn } from "./circle.js";
 import { PRIVATE_WORDS } from "./private.js";
 import { findIn, stateIn, stopWatchingIn, watchIn } from "./watch.js";
-import { chooseIn, clearCursorIn, factsIn, fillIn, holdFormsIn, pointIn, pressIn, readPageIn, robotCheckIn, scrollIn, stageIn, stayIn, wasHeldIn } from "./inpage.js";
+import { busyIn, chooseIn, clearCursorIn, factsIn, fillIn, holdFormsIn, pointIn, pressIn, readPageIn, robotCheckIn, scrollIn, stageIn, stayIn, wasHeldIn } from "./inpage.js";
 
 const SETTLE_MS = 700;
+/** The longest wait for what a press asked the website for, while the page says that it is still loading. */
+const ANSWERS_WITHIN_MS = 8000;
 const TAP_MS = 150;
 const LOAD_LIMIT_MS = 20_000;
 const LOOK_MS = 150;
@@ -78,8 +80,11 @@ export async function obey({ tabId, site, name, args }) {
       const failed = await inPage(pointIn, [number]);
       if (failed) return { wasSent: false, failed };
       if (!isAllowed) await inPage(holdFormsIn, [], "MAIN");
+      const busy = () => inPage(busyIn).catch(() => 0);
+      const before = await busy();
       const problem = await inPage(pressIn, [number, action, checked.get(`${tabId}:${number}`) ?? ""]);
       await wait(SETTLE_MS);
+      for (const from = Date.now(); Date.now() - from < ANSWERS_WITHIN_MS && await busy() > before;) await wait(LOOK_MS);
       // The page may have moved on, and then nothing was held back.
       const wasHeld = !isAllowed && await inPage(wasHeldIn).catch(() => false);
       return { wasSent: !wasHeld, failed: problem };
@@ -104,7 +109,7 @@ export async function obey({ tabId, site, name, args }) {
       await wait(TAP_MS);
       return problem;
     },
-    scroll: () => inPage(scrollIn),
+    scroll: (words = "") => inPage(scrollIn, [words]),
     async clear() { await inPage(circleIn, [null]); await inPage(clearCursorIn); },
     async open(address) {
       if (site !== null && new URL(address).origin !== site) throw new Error("That is another website");

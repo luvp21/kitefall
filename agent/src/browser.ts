@@ -3,7 +3,7 @@ import { OFFERED } from "./crew/pages-read.ts";
 import { type BrowserContext, type Download, type Page, chromium } from "playwright-core";
 import { circleIn, seekSpotIn } from "../extension/circle.js";
 import { PRIVATE_WORDS } from "../extension/private.js";
-import { chooseIn, clearCursorIn, factsIn, pointIn, readPageIn, robotCheckIn, scrollIn } from "../extension/inpage.js";
+import { busyIn, chooseIn, clearCursorIn, factsIn, pointIn, readPageIn, robotCheckIn, scrollIn } from "../extension/inpage.js";
 import { listWindow } from "./batch/own-window.ts";
 import { isPublicUrl } from "./gate.ts";
 import { inTime } from "./in-time.ts";
@@ -19,6 +19,9 @@ const PAGE_TIMEOUT_MS = 25_000;
 /** Longer than any of the limits inside. A page whose own code never stops would otherwise hold a job forever. */
 const ANSWER_MS = 32_000;
 const SETTLE_MS = 600;
+/** The longest wait for what a press asked the website for, while the page says that it is still loading. */
+const ANSWERS_WITHIN_MS = 8000;
+const LOOK_MS = 150;
 const FILE_LOOK_MS = 200;
 const HEARS_FILES_MS = 90_000;
 const READ_TIMEOUT_MS = 12_000;
@@ -148,14 +151,17 @@ function controlPage(page: Page, guard: Guard): Surface {
       noProblem(await page.evaluate(pointIn, number));
       guard.blocked = false;
       guard.allowedUntil = isAllowed ? Date.now() + APPROVAL_LASTS_MS : 0;
+      const busy = () => page.evaluate(busyIn).catch(() => 0);
+      const before = await busy();
       if (action === "click") await find(number).click({ timeout: ACTION_TIMEOUT_MS });
       else await find(number).press("Enter", { timeout: ACTION_TIMEOUT_MS });
       await page.waitForTimeout(SETTLE_MS);
+      for (const from = Date.now(); Date.now() - from < ANSWERS_WITHIN_MS && await busy() > before;) await page.waitForTimeout(LOOK_MS);
       return !guard.blocked;
     },
     expectFile: () => expectFrom(page),
     async open(url) { await page.goto(url, { timeout: PAGE_TIMEOUT_MS, waitUntil: "domcontentloaded" }); },
-    scroll: () => page.evaluate(scrollIn),
+    scroll: (words = "") => page.evaluate(scrollIn, words),
     async handOver(isUsing) {
       guard.allowedUntil = isUsing ? Infinity : 0;
       if (isUsing) await page.bringToFront();
