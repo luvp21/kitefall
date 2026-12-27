@@ -12,7 +12,8 @@ import { KEEP_PRIVATE, type Library, createLookups, siteOf } from "./crew/lookup
 import { PLAN_TOOL, type Plan, allDone, movedTo, readPlan, withPlanStep } from "./crew/plan.ts";
 import { type Closed, heardNow, takeTurns } from "./crew/turns.ts";
 import { SCRIPTS, WRITING, type Writing } from "./document-ai.ts";
-import { addsToCart, deletesFiles, describeDelete, fillsCart, isOwnCleanup, isPrivateField, isPublicUrl, needsYes } from "./gate.ts";
+import { markFor } from "./circle.ts";
+import { addsToCart, deletesFiles, describeDelete, fillsCart, isOwnCleanup, isPayment, isPrivateField, isPublicUrl, needsYes } from "./gate.ts";
 import { readLastDate } from "./last-dates.ts";
 import { readVideo, writeTranscript } from "./lecture.ts";
 import { type Listed, createLinks } from "./links.ts";
@@ -28,7 +29,7 @@ import { type Put, readBack, tellLost, withPut } from "./read-back.ts";
 import { readDocument } from "./read-document.ts";
 import type { Move, nextMove } from "./sarvam.ts";
 import { inPlainPlaces, readText, run, workPath, writeFile } from "./sandbox.ts";
-import { tellCheck, whenPassed } from "./person-check.ts";
+import { stayWith, tellCheck } from "./person-check.ts";
 import type { Surface } from "./surface.ts";
 import { createTravel } from "./travel.ts";
 import { createShutSites, tellShut } from "./shut-sites.ts";
@@ -215,6 +216,7 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
     const miss = missed(number, facts.label, meant);
     if (miss) return miss;
     const name = short(facts.label || "this button", 50);
+    if (isPayment(action === "enter" ? { tag: "button", type: "submit", label: facts.form?.submit ?? "" } : facts)) return "Not pressed, because only the user pays. Fill in everything else first. Then call hand_over with this button, and finish once they have paid or skipped it.";
     const reason = needsYes(action, facts);
     const missing = reason && list.size() === 0 ? leftOut(facts.form?.empty ?? [], details.list()).filter(({ field }) => !remindedOf.has(field)) : [];
     if (missing.length > 0) {
@@ -234,6 +236,14 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
     await page.press(action, number, true);
     sent = [...sent, name];
     return "Done, with the user's yes.";
+  }
+
+  /** The place the agent means, for the circle. A CAPTCHA is found without it, and a number that doesn't fit its name counts for nothing. */
+  async function placeOf(page: Surface, element: unknown, name: unknown): Promise<number | null> {
+    const check = await page.robotCheck().catch(() => null);
+    if (check || typeof element !== "number" || !Number.isInteger(element) || element < 1) return null;
+    const facts = await page.facts(element).catch(() => null);
+    return facts && !missed(element, facts.label, name) ? element : null;
   }
 
   async function save(path: string, before: string | null, after: string): Promise<string> {
@@ -508,11 +518,14 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
       void onAnswer?.(words(question), answer).then((kept) => { if (kept.length > 0) step("file", `Remembered for next time: ${kept.map(({ label }) => label).join(", ")}`); }, (cause: Error) => console.warn("An answer was not remembered:", cause.message));
       return `The user answered: ${answer}`;
     },
-    async hand_over({ what }) {
+    async hand_over({ what, element, name }) {
       const page = await getSurface();
+      const mark = markFor({ number: await placeOf(page, element, name), what: words(what), language });
       await page.handOver(true);
-      const over = new AbortController();
-      const answer = await ask({ kind: "takeover", text: words(what) }, whenPassed(page, AbortSignal.any([signal, over.signal]))).finally(() => over.abort());
+      const isCircled = await page.circle(mark).catch(() => null) === "open";
+      const detail = isCircled ? { detail: inWords(language, "It’s circled on the page.", "Page par us jagah gola bana hai.") } : {};
+      const stay = stayWith(page, mark);
+      const answer = await ask({ kind: "takeover", text: words(what), ...detail }, stay.passed).finally(stay.leave);
       await page.handOver(false);
       // Whatever they changed themselves is right.
       puts = [];

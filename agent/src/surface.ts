@@ -1,4 +1,5 @@
 import type { ListWindow } from "./batch/own-window.ts";
+import type { Circled, Mark } from "./circle.ts";
 import type { ElementFacts } from "./gate.ts";
 
 /** What only a person can do on a page: a whole page of it, a box to tick, or letters to type. */
@@ -18,6 +19,8 @@ export type Surface = {
   scroll: () => Promise<void>;
   /** While the user is using the page themselves, nothing is held back. */
   handOver: (isUsing: boolean) => Promise<void>;
+  /** Circles the place on the page where the user is needed, and moves on with them. Null takes it away. */
+  circle: (mark: Mark | null) => Promise<Circled>;
   release: (wasStopped: boolean) => Promise<void>;
   /** A window in the user's own Chrome, where every website knows them. */
   isTheirs?: boolean;

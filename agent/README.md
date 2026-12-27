@@ -105,6 +105,15 @@ box and tick box, and writes your answers on a clean copy as a PDF. The photo it
   goes to Sarvam to work out the answers.
 - Up to 10 pages. Look it over before you sign: a line it doesn't recognise stays empty.
 
+### When it needs you, it circles the place
+
+Passwords, one-time codes, card details, CAPTCHAs and the Pay button are always yours. When a job gets to one, Kitefall calls you, and a pen
+circle shows where on the page. Fill in a field and the circle moves to the next one, then to the button, and on to the next page. Press
+**I’ve done it** next to it, or on the board or your phone, and the job goes on. After a CAPTCHA it goes on by itself.
+
+It sees that a private field is filled in, never what is in it. Some payment companies put their fields in a box of their own that it can't look
+into. Then the whole box is circled.
+
 ### Show it once, and it types the whole list
 
 For the job everybody puts off: a list on one side, a website that wants it one row at a time on the other.
@@ -129,8 +138,8 @@ that says what became of every row.
 It works with pages that reload and pages that don't, pop-ups, linked dropdowns such as state and city, and search boxes with a
 list below. It can't pick dates in a calendar that only has buttons, type passwords or ID numbers, or repeat a payment. Up to 500 rows at a time.
 
-To try it without touching a real website, run `npm run practice` in this folder. It opens three make-believe sites: a college
-admissions office, an exam office for marks and an internship form. The lists are `practice/students.csv` and `practice/marks.csv`, with a few
+To try it without touching a real website, run `npm run practice` in this folder. It opens four make-believe sites: a college
+admissions office, an exam office for marks, an internship form and an electricity bill to pay with made-up card details. The lists are `practice/students.csv` and `practice/marks.csv`, with a few
 rows that are wrong on purpose. Jobs in Kitefall's own Chrome can't open pages on your laptop, so allow these for the trial: start it with
 `KITEFALL_ALLOW_LOCAL=127.0.0.1:4750 npm start`.
 

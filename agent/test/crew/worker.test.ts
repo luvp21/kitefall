@@ -7,6 +7,7 @@ import type { Check } from "../../src/crew/checker.ts";
 import { canSandbox } from "../../src/sandbox.ts";
 import type { Lesson } from "../../src/know-how.ts";
 import type { Detail } from "../../src/details.ts";
+import type { Mark } from "../../src/circle.ts";
 import type { Surface } from "../../src/surface.ts";
 import type { Way } from "../../src/ways.ts";
 import { CHANGED } from "../../src/tasks.ts";
@@ -133,7 +134,7 @@ function orderForm(empty: string[] = []) {
   const pressed: boolean[] = [];
   const surface: Surface = {
     read: async () => "[1] button Submit order", robotCheck: async () => null, facts: async () => ({ tag: "button", type: "submit", label: "Submit order", form: { isSearch: false, fields: 3, empty } }),
-    press: async (_, __, isAllowed) => { pressed.push(isAllowed); return true; }, fill: async () => {}, choose: async () => {}, open: async () => {}, scroll: async () => {}, handOver: async () => {}, release: async () => {},
+    press: async (_, __, isAllowed) => { pressed.push(isAllowed); return true; }, fill: async () => {}, choose: async () => {}, open: async () => {}, scroll: async () => {}, handOver: async () => {}, circle: async () => "clear", release: async () => {},
   };
   return { surface, pressed };
 }
@@ -244,7 +245,7 @@ function cityForm(keeps: () => boolean) {
   let city = "";
   const surface: Surface = {
     read: async () => `URL: http://course.example/\n[1] input City (has: "${city}")`, robotCheck: async () => null, facts: async () => ({ tag: "input", type: "text", label: "City", form: { isSearch: false, fields: 1, empty: [] } }),
-    press: async () => true, fill: async (_, text) => { if (keeps()) city = text; }, choose: async () => {}, open: async () => {}, scroll: async () => {}, handOver: async () => {}, release: async () => {},
+    press: async () => true, fill: async (_, text) => { if (keeps()) city = text; }, choose: async () => {}, open: async () => {}, scroll: async () => {}, handOver: async () => {}, circle: async () => "clear", release: async () => {},
   };
   return surface;
 }
@@ -289,6 +290,24 @@ test("a form with an open CAPTCHA isn't sent, and the user is asked to do that p
   await result;
   assert.match(model.asked[1].messages.at(-1)?.content ?? "", /Not pressed yet.*CAPTCHA/s);
   assert.deepEqual([asked, pressed], [["takeover", "approve"], [true]]);
+});
+
+test("paying is left to the user, who sees the place and can say on the page that it is done", { skip }, async () => {
+  const { surface, pressed } = orderForm();
+  const marks: (Mark | null)[] = [];
+  const asked: { kind: string; detail?: string }[] = [];
+  const bill: Surface = { ...surface, facts: async () => ({ tag: "button", type: "submit", label: "Pay ₹1,240", form: { isSearch: false, fields: 0, empty: [] } }), circle: async (mark) => { marks.push(mark); return mark === null ? "clear" : marks.length > 1 ? "done" : "open"; } };
+  const over = { name: "hand_over", args: { what: "Pay the bill", element: 1, name: "Pay ₹1,240" } };
+  const wrong = { name: "hand_over", args: { what: "Pay the bill", element: 1, name: "Download the receipt" } };
+  const { model, result } = start([submit, over, wrong, done], { ask: async ({ kind, detail }, settled) => { asked.push({ kind, detail }); return await settled ?? "no"; } }, "Pay the water bill", [], "", { surface: bill });
+  await result;
+  assert.match(model.asked[1].messages.at(-1)?.content ?? "", /Not pressed.*only the user pays.*hand_over/is);
+  assert.deepEqual([pressed, asked[0]], [[], { kind: "takeover", detail: "It’s circled on the page." }]);
+  assert.deepEqual([marks[0]?.number, marks[0]?.words.other], [1, "Pay the bill"]);
+  assert.match(model.asked[2].messages.at(-1)?.content ?? "", /The user says it is done/);
+  const cleared = marks.indexOf(null);
+  assert.ok(cleared > 0, "the circle goes away with the question");
+  assert.equal(marks[cleared + 1]?.number, null, "a number that doesn't fit its name circles nothing");
 });
 
 test("in the user's own Chrome, another website needs their yes, and a no brings the job back", { skip }, async () => {

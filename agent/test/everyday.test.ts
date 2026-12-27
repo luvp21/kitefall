@@ -1,14 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createCaller } from "../src/call-user.ts";
+import { type Circled, type Mark, markFor } from "../src/circle.ts";
 import { createEveryday } from "../src/everyday.ts";
 import { type Order, createBridge } from "../src/handed-tab.ts";
-import { tellCheck, whenPassed } from "../src/person-check.ts";
+import { stayWith, tellCheck } from "../src/person-check.ts";
 import type { RobotCheck } from "../src/surface.ts";
 import type { Task } from "../src/tasks.ts";
 import { createTravel, ownerOf } from "../src/travel.ts";
 
 const never = new AbortController().signal;
+const mark = markFor({ number: null, what: "Sign in", language: "English" });
 /** The extension's side: asks for orders and answers each one. */
 function connect(answer: (order: Order) => unknown) {
   const seen: Order[] = [];
@@ -87,13 +89,27 @@ test("a job stays on the website it began on, or on those the user named, unless
 });
 
 test("a CAPTCHA is left to the user, and the job goes on as soon as it is passed", async () => {
-  const looks: (RobotCheck | null)[] = ["box", "box", null, "box", null, null, null];
-  assert.equal(await whenPassed({ robotCheck: async () => looks.shift() ?? null }, never, 2), "yes");
+  const page = (looks: (RobotCheck | null)[], circles: Circled[] = []) => ({ robotCheck: async () => looks.shift() ?? null, circle: async () => circles.shift() ?? "clear" as const });
+  const within = async (surface: Parameters<typeof stayWith>[0]) => { const { passed, leave } = stayWith(surface, mark, 2); const said = await Promise.race([passed, new Promise((done) => setTimeout(done, 80, "still waiting"))]); await leave(); return said; };
+  const looks: (RobotCheck | null)[] = ["box", "box", null, "box", null, null, null, null, null];
+  assert.equal(await within(page(looks)), "yes");
   assert.equal(looks.length, 0, "one look without it is not enough");
-  const none = await Promise.race([whenPassed({ robotCheck: async () => null }, AbortSignal.timeout(40), 2), new Promise((done) => setTimeout(done, 60, "still waiting"))]);
-  assert.equal(none, "still waiting", "a sign-in ends when the user says so");
+  assert.equal(await within(page([])), "still waiting", "a sign-in ends when the user says so");
+  assert.equal(await within(page(["box"], Array(200).fill("open"))), "still waiting", "a password is still missing on the same page");
+  assert.equal(await within(page([], ["open", "open", "done"])), "yes", "they said so on the page itself");
+  assert.equal(await within({ robotCheck: async () => null, circle: async () => { throw new Error("Unknown order"); } }), "still waiting", "an extension that can't draw it yet stops nothing");
   assert.equal(tellCheck(null), "");
   assert.match(tellCheck("letters"), /Fill in everything else first.*hand_over/s);
+});
+
+test("the circle is gone once the question is, even if it was just being drawn", async () => {
+  const drawn: (string | null)[] = [];
+  const slow = { robotCheck: async () => null, circle: async (given: Mark | null) => { if (given) await new Promise((done) => setTimeout(done, 20)); drawn.push(given && "circle"); return "open" as const; } };
+  const { leave } = stayWith(slow, mark, 2);
+  await new Promise((done) => setTimeout(done, 12));
+  await leave();
+  await new Promise((done) => setTimeout(done, 40));
+  assert.equal(drawn.at(-1), null);
 });
 
 test("the user is called once for each check, and the call goes away with it", async () => {

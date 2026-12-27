@@ -1,6 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { OFFERED } from "./crew/pages-read.ts";
 import { type BrowserContext, type Page, chromium } from "playwright-core";
+import { circleIn, seekSpotIn } from "../extension/circle.js";
+import { PRIVATE_WORDS } from "../extension/private.js";
 import { chooseIn, clearCursorIn, factsIn, pointIn, readPageIn, robotCheckIn, scrollIn } from "../extension/inpage.js";
 import { listWindow } from "./batch/own-window.ts";
 import { isPublicUrl } from "./gate.ts";
@@ -57,7 +59,7 @@ async function newHiddenTab(context: BrowserContext): Promise<Page> {
   return opened;
 }
 
-const SLOW_ONES = ["read", "robotCheck", "facts", "fill", "choose", "press", "open", "scroll", "release"] as const;
+const SLOW_ONES = ["read", "robotCheck", "facts", "fill", "choose", "press", "open", "scroll", "circle", "release"] as const;
 function withLimit(surface: Surface, ms: number): Surface {
   const limited = SLOW_ONES.map((name) => [name, (...given: unknown[]) => inTime((surface[name] as (...all: unknown[]) => Promise<unknown>)(...given), ms)]);
   return { ...surface, ...Object.fromEntries(limited) };
@@ -105,7 +107,7 @@ function controlPage(page: Page, guard: Guard): Surface {
   return {
     async read() {
       await page.waitForLoadState("domcontentloaded", { timeout: ACTION_TIMEOUT_MS }).catch(() => { /* A slow page is still readable. */ });
-      return page.evaluate(readPageIn);
+      return page.evaluate(readPageIn, PRIVATE_WORDS);
     },
     robotCheck: () => page.evaluate(robotCheckIn),
     facts: async (number) => someFacts(await page.evaluate(factsIn, number)),
@@ -132,9 +134,13 @@ function controlPage(page: Page, guard: Guard): Surface {
       guard.allowedUntil = isUsing ? Infinity : 0;
       if (isUsing) await page.bringToFront();
     },
+    async circle(mark) {
+      if (mark) await page.evaluate(seekSpotIn, PRIVATE_WORDS);
+      return page.evaluate(circleIn, mark);
+    },
     async release(wasStopped) {
       if (wasStopped) await page.close();
-      else await page.evaluate(clearCursorIn);
+      else { await page.evaluate(circleIn, null); await page.evaluate(clearCursorIn); }
     },
   };
 }

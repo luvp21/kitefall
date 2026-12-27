@@ -65,7 +65,8 @@ version has had far less testing. Check its answers before you rely on them.
 ## What it won't do
 
 - **It asks first** before it submits, sends, buys or deletes. The rule is in the code, so a website can't talk it out of it.
-- **It never types** passwords, card details, one-time codes or ID numbers, and it never pays or solves a CAPTCHA. It calls you.
+- **It never types** passwords, card details, one-time codes or ID numbers, and it never pays or solves a CAPTCHA. It calls you, and
+  [circles the place on the page](agent/README.md#when-it-needs-you-it-circles-the-place).
 
 What a job reads goes to Sarvam. Messages from your phone pass through Telegram and our server, which
 [says what it can see](server/README.md#what-it-can-see). The rest stays on your laptop.

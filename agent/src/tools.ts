@@ -60,7 +60,9 @@ export const TOOLS = [
   defineTool("use_skill", "Read the instructions of one of your skills before you start that kind of work.", { name: text }),
   defineTool("my_details", "Read everything the user saved, with the parts you were only told the names of: phone, email, address, customer numbers, and the addresses of websites they use. When they name a site you don't know, such as my college site, look here before you search or ask. Use it before you fill in any form. A name field is never left empty when their name is saved.", {}),
   defineTool("ask_user", "Ask the user one short question. For what you need and can't find out yourself, and for what you don't know yet about them and the people in their life, such as their HOD's name or their roll number. If several things are missing, ask for all of them in this one question, in one or two short sentences: only what the work can't do without, three things at most, each in a few words, with no examples in brackets. Their answer is remembered, so they are asked for it only once.", { question: text }),
-  defineTool("hand_over", "Let the user do something in the Chrome window themselves, such as signing in or typing a password.", { what: text }),
+  defineTool("hand_over", "Let the user do something in the Chrome window themselves: sign in, type a password, a code or card details, pass a CAPTCHA, or pay. The place is circled on the page for them.", {
+    what: { type: "string", description: "What they have to do there, in one short sentence" }, name: { type: "string", description: "The words of the one field or button they need, copied from its line on the current page. Empty if there is none" }, element: { type: "integer", description: "The number at the start of that same line. 0 if there is none" },
+  }),
   defineTool("finish", "End the task once it is done and checked, or can't be done.", {
     is_done: { type: "boolean", description: "False if the task could not be completed" },
     summary: { type: "string", description: "The result, in the language you were told to write in, in at most 2 short sentences without file paths, with the answer first. Say honestly what was not done." },

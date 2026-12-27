@@ -5,6 +5,7 @@ import { PRIVATE_WORDS } from "../extension/private.js";
 
 const FINAL_WORDS = /\b(submit|send|pay|buy|purchase|place (your )?order|order now|delete|remove|post|publish|confirm|check ?out|apply|book|transfer|withdraw|unsubscribe|sign ?up|register|create (an )?account|accept|agree|donate|subscribe)\b|जमा|भेजें|भुगतान|हटाएं|खरीदें/i;
 const FINAL_LINK_WORDS = /\b(delete|unsubscribe|pay now|buy now|place (your )?order|confirm|log ?out|sign ?out)\b/i;
+const PAYS = /^pay( now| securely)?$|\bpay\b.{0,20}(₹|\$|€|\brs\b|\binr\b|\d)|(\band|&) pay\b|\bmake (the |a )?payment\b|भुगतान करें/i;
 const PROMISES = /\b(agree|confirm|accept|certify|declare|consent|authori[sz]e|terms)\b|सहमत|घोषणा/i;
 const PRIVATE_FIELD = new RegExp(PRIVATE_WORDS, "i");
 const DELETES = /(^|[\s;&|(`])(rm|rmdir|unlink|shred|truncate)\s|-delete\b|rmtree|os\.(remove|unlink|removedirs)|\.unlink\(|unlinkSync|\brmSync|\brm\(|git\s+(clean|reset\s+--hard|checkout\s+--)/;
@@ -15,6 +16,9 @@ const FILLS_CART = /\badd\b.{0,80}\bto (your |the |my )?(cart|basket|bag)\b/i;
 export const fillsCart = (label: string) => FILLS_CART.test(label);
 /** Filling a cart buys nothing and is easily undone. Only if the whole name says so, and nothing the user would mind sending goes with it. */
 export const addsToCart = ({ label, form }: ElementFacts) => ADDS_TO_CART.test(label.trim()) && (!form || form.written === 0);
+
+/** A button that takes the user's money. One that only leads to the page for it, such as "Pay bill", is not. */
+export const isPayment = ({ tag, type, label }: Pick<ElementFacts, "tag" | "type" | "label">) => (tag === "button" || type === "submit" || type === "button") && PAYS.test(label.trim());
 
 /** Why using this element needs the user's yes, or null if it doesn't. Kept in code, so no web page can talk its way past it. */
 export function needsYes(action: "click" | "enter", { tag, type, label, form }: ElementFacts): string | null {

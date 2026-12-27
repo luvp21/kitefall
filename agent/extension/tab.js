@@ -1,4 +1,5 @@
 // Carries out the agent's orders in a tab the user handed over, or in a window Kitefall opened in their Chrome.
+import { circleIn, seekSpotIn } from "./circle.js";
 import { PRIVATE_WORDS } from "./private.js";
 import { findIn, stateIn, stopWatchingIn, watchIn } from "./watch.js";
 import { chooseIn, clearCursorIn, factsIn, fillIn, holdFormsIn, pointIn, pressIn, readPageIn, robotCheckIn, scrollIn, wasHeldIn } from "./inpage.js";
@@ -27,8 +28,12 @@ export async function obey({ tabId, site, name, args }) {
   const onElement = async (func, [number, ...rest]) => (await inPage(pointIn, [number])) ?? inPage(func, [number, ...rest]);
 
   const orders = {
-    read: () => inPage(readPageIn),
+    read: () => inPage(readPageIn, [PRIVATE_WORDS]),
     robot: () => inPage(robotCheckIn),
+    async circle(mark) {
+      if (mark) await inPage(seekSpotIn, [PRIVATE_WORDS]);
+      return inPage(circleIn, [mark]);
+    },
     async facts(number) {
       const facts = await inPage(factsIn, [number]);
       checked.set(`${tabId}:${number}`, facts?.label ?? "");
@@ -67,7 +72,7 @@ export async function obey({ tabId, site, name, args }) {
       return problem;
     },
     scroll: () => inPage(scrollIn),
-    clear: () => inPage(clearCursorIn),
+    async clear() { await inPage(circleIn, [null]); await inPage(clearCursorIn); },
     async open(address) {
       if (site !== null && new URL(address).origin !== site) throw new Error("That is another website");
       await chrome.tabs.update(tabId, { url: address });

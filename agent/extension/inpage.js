@@ -2,10 +2,14 @@
 // Each function is sent to the page on its own, so none of them can use anything defined outside itself.
 // Chrome drops errors thrown inside a page, so actions return what went wrong instead, or nothing if it worked.
 
-/** @typedef {{ tag: string, type: string, label: string, form: { isSearch: boolean, fields: number, empty?: string[], written?: number } | null }} ElementFacts */
+/** @typedef {{ tag: string, type: string, label: string, form: { isSearch: boolean, fields: number, empty?: string[], written?: number, submit?: string } | null }} ElementFacts */
 
-/** Describes the page in words and numbers every element the agent can use. */
-export function readPageIn() {
+/** Describes the page in words and numbers every element the agent can use. What is in a private field is left out, as the user may have just typed it there. @param {string} privateWords */
+export function readPageIn(privateWords) {
+  const FEWEST_BOXES = 4;
+  const isPrivate = new RegExp(privateWords, "i");
+  // One little box for each digit of a code. They rarely have a name.
+  const hasCodeBoxes = document.querySelectorAll("input[maxlength='1']").length >= FEWEST_BOXES;
   const MAX_ELEMENTS = 130;
   const MAX_TEXT = 9000;
   document.querySelectorAll("[data-kitefall]").forEach((element) => element.removeAttribute("data-kitefall"));
@@ -25,7 +29,7 @@ export function readPageIn() {
     let state = "";
     if (field.type === "checkbox" || field.type === "radio") state = field.checked ? "(ticked)" : "(not ticked)";
     else if (element instanceof HTMLSelectElement) state = `(chosen: "${element.selectedOptions[0]?.label ?? ""}", options: ${[...element.options].slice(0, 40).map((option) => option.label).join(" | ")})`;
-    else if (field.type === "password") state = "(private)";
+    else if (element.tagName === "INPUT" && (field.type === "password" || isPrivate.test(label) || /^(one-time-code|cc-|(current|new)-password)/.test(field.autocomplete) || (hasCodeBoxes && field.maxLength === 1))) state = field.value ? "(private, filled in)" : "(private, empty)";
     else if (element.tagName === "INPUT" || element.tagName === "TEXTAREA") state = `(has: "${field.value.slice(0, 200)}")`;
     else if (element instanceof HTMLAnchorElement && label.length > 15 && element.href.startsWith("http")) state = `→ ${element.href.split("/ref=")[0].slice(0, 160)}`;
     lines.push(`[${number}] ${element.getAttribute("role") ?? element.tagName.toLowerCase()} ${label} ${state}`.trimEnd());
@@ -36,24 +40,32 @@ export function readPageIn() {
   return `URL: ${location.href}\nTitle: ${document.title}\n\nThings you can use:\n${lines.join("\n")}\n\nText from here on${start ? " (scrolled)" : ""}:\n${text.slice(start, start + MAX_TEXT)}`;
 }
 
-/** A check only a person can do that is still open: a whole page of it, a box to tick, or letters to type. Kitefall never tries to solve one. @returns {"page" | "box" | "letters" | null} */
+/** A check only a person can do that is still open: a whole page of it, a box to tick, or letters to type. Kitefall never tries to solve one, and only marks where it is. @returns {"page" | "box" | "letters" | null} */
 export function robotCheckIn() {
   const FEWEST_LETTERS = 4;
   const isShown = (/** @type {Element | null | undefined} */ element, width = 40, height = 14) => {
     const box = element?.getBoundingClientRect();
     return Boolean(element && box && box.width >= width && box.height >= height && element.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
   };
-  if (/^(just a moment|attention required|verify(ing)? you are human)/i.test(document.title) && document.querySelector("#challenge-form,#challenge-running,#challenge-stage,script[src*='challenge-platform'],[name=cf-turnstile-response]")) return "page";
+  const found = (/** @type {Element | null | undefined} */ element, /** @type {"page" | "box" | "letters" | null} */ kind) => {
+    const before = document.querySelector("[data-kitefall-check]");
+    if (before !== (element ?? null)) { before?.removeAttribute("data-kitefall-check"); element?.setAttribute("data-kitefall-check", ""); }
+    return kind;
+  };
   const answer = /** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll("[name=g-recaptcha-response],[name=h-captcha-response],[name=cf-turnstile-response]"));
-  const isPassed = answer.length > 0 && [...answer].every(({ value }) => value !== "");
   const frames = /** @type {HTMLIFrameElement[]} */ ([...document.querySelectorAll("iframe[src*='/recaptcha/'],iframe[src*='hcaptcha.com'],iframe[src*='challenges.cloudflare.com']")]);
-  const hasBox = frames.some((frame) => !frame.src.includes("size=invisible") && isShown(frame, 200, 50)) || isShown(document.querySelector(".cf-turnstile"), 200, 50);
-  if (hasBox && !isPassed) return "box";
+  // The pictures to pick from open over the box to tick, and are the larger of the two.
+  const shown = frames.filter((frame) => !frame.src.includes("size=invisible") && isShown(frame, 200, 50)).sort((a, b) => b.offsetHeight - a.offsetHeight);
+  const holder = [document.querySelector(".cf-turnstile"), answer[0]?.parentElement].find((element) => isShown(element, 200, 50));
+  if (/^(just a moment|attention required|verify(ing)? you are human)/i.test(document.title) && document.querySelector("#challenge-form,#challenge-running,#challenge-stage,script[src*='challenge-platform'],[name=cf-turnstile-response]")) return found(shown[0] ?? holder, "page");
+  const isPassed = answer.length > 0 && [...answer].every(({ value }) => value !== "");
+  const box = shown[0] ?? (isShown(document.querySelector(".cf-turnstile"), 200, 50) ? holder : null);
+  if (box && !isPassed) return found(box, "box");
   for (const field of /** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll("input:not([type=hidden],[type=submit],[type=button],[type=checkbox],[type=radio])"))) {
     const names = [field.name, field.id, field.placeholder, field.getAttribute("aria-label"), field.labels?.[0]?.innerText].join(" ");
-    if (/captcha|(characters|letters|text|code|digits)\b.{0,20}\b(image|picture|shown|above|below)\b/i.test(names) && field.value.trim().length < FEWEST_LETTERS && isShown(field)) return "letters";
+    if (/captcha|(characters|letters|text|code|digits)\b.{0,20}\b(image|picture|shown|above|below)\b/i.test(names) && field.value.trim().length < FEWEST_LETTERS && isShown(field)) return found(field, "letters");
   }
-  return null;
+  return found(null, null);
 }
 
 /** @param {number} number @returns {ElementFacts | null} */
@@ -68,11 +80,13 @@ export function factsIn(number) {
   const empty = fields.map((item) => /** @type {HTMLInputElement} */ (item)).filter((item) => /^(text|email|tel|textarea)$/.test(item.type) && !item.value.trim() && !item.disabled && item.checkVisibility())
     .map((item) => (item.labels?.[0]?.innerText || item.getAttribute("aria-label") || item.placeholder || item.name || "").replace(/\s+/g, " ").trim().slice(0, 100)).filter(Boolean).slice(0, MAX_EMPTY);
   const written = fields.filter((item) => item.matches("textarea,input:not([type=checkbox],[type=radio],[type=number],[type=range])") && /** @type {HTMLInputElement} */ (item).value.trim()).length;
+  const button = /** @type {HTMLInputElement | null | undefined} */ (form?.querySelector("button:not([type=button],[type=reset]),input[type=submit]"));
+  const submit = (button?.innerText || button?.value || "").replace(/\s+/g, " ").trim().slice(0, 100);
   return {
     tag: role === "button" ? "button" : element.tagName.toLowerCase(),
     type: role === "checkbox" ? "checkbox" : (element.type ?? ""),
     label: (element.labels?.[0]?.innerText || element.getAttribute("aria-label") || element.innerText || (element.type === "submit" ? element.value : "") || element.placeholder || element.name || "").replace(/\s+/g, " ").trim().slice(0, 100),
-    form: form ? { isSearch, fields: fields.length, empty, written } : null,
+    form: form ? { isSearch, fields: fields.length, empty, written, ...(submit && { submit }) } : null,
   };
 }
 
@@ -87,12 +101,20 @@ export async function pointIn(number) {
     host.setAttribute("aria-hidden", "true");
     host.style.cssText = "all:initial;position:fixed;inset:0;z-index:2147483647;pointer-events:none";
     const inside = host.attachShadow({ mode: "open" });
-    inside.innerHTML = `<style>
+    // Built piece by piece and without a style element, because strict pages allow neither markup in text nor styles of others.
+    const look = new CSSStyleSheet();
+    look.replaceSync(`
       i,svg{position:absolute;left:0;top:0;transition:transform .34s cubic-bezier(.3,.8,.3,1),width .34s,height .34s}
       i{border:2px solid #d63f12;border-radius:8px;box-shadow:0 0 0 3px rgb(214 63 18/.22)}
       svg{width:36px;height:36px;filter:drop-shadow(0 3px 4px rgb(16 32 56/.35))}
-      @media (prefers-reduced-motion:reduce){i,svg{transition:none}}
-    </style><i></i><svg viewBox="0 0 24 24"><path d="M2 2l12.5 3.2 6.5 15.8-15.8-6.5z" fill="#d63f12" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/><path d="M2 2l19 19M14.5 5.2l-9.3 9.3" fill="none" stroke="#fff" stroke-opacity=".7"/></svg>`;
+      path{fill:#d63f12;stroke:#fff;stroke-width:1.6;stroke-linejoin:round}
+      path+path{fill:none;stroke-width:1;stroke-opacity:.7}
+      @media (prefers-reduced-motion:reduce){i,svg{transition:none}}`);
+    inside.adoptedStyleSheets = [look];
+    const kite = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    kite.setAttribute("viewBox", "0 0 24 24");
+    for (const line of ["M2 2l12.5 3.2 6.5 15.8-15.8-6.5z", "M2 2l19 19M14.5 5.2l-9.3 9.3"]) { const path = document.createElementNS("http://www.w3.org/2000/svg", "path"); path.setAttribute("d", line); kite.append(path); }
+    inside.append(document.createElement("i"), kite);
     document.documentElement.append(host);
   }
   const box = element.getBoundingClientRect();

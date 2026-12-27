@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type ElementFacts, deletesFiles, describeDelete, isOwnCleanup, isPrivateField, isPublicUrl, fillsCart, needsYes } from "../src/gate.ts";
+import { type ElementFacts, deletesFiles, describeDelete, isOwnCleanup, isPayment, isPrivateField, isPublicUrl, fillsCart, needsYes } from "../src/gate.ts";
 
 const element = (given: Partial<ElementFacts>): ElementFacts => ({ tag: "button", type: "button", label: "", form: null, ...given });
 const form = { isSearch: false, fields: 5 };
@@ -82,4 +82,13 @@ test("filling a cart needs no yes, but paying, or sending something along with i
 test("a cart button is known however long the product's name is", () => {
   for (const label of ["Add to cart", "Add Coffee powder 50 g to cart", "Add to cart, Sony WH-1000XM5 wireless headphones"]) assert.equal(fillsCart(label), true);
   assert.equal(fillsCart("Add a note to the order"), false);
+});
+
+test("a button that takes money is the user's, and one that only leads there is not", () => {
+  const button = (label: string, tag = "button") => ({ tag, type: tag === "a" ? "" : "submit", label, form: { isSearch: false, fields: 1 } }) as ElementFacts;
+  for (const label of ["Pay ₹1,240", "Pay Rs. 1240", "Pay now", "PAY", "Pay securely", "Confirm and pay", "Make payment", "Place order & pay ₹499", "भुगतान करें"]) assert.ok(isPayment(button(label)), label);
+  for (const label of ["Pay bill", "Payment history", "Proceed to payment", "Place order", "Payslip", "Pay later", "Submit"]) assert.ok(!isPayment(button(label)), label);
+  assert.ok(!isPayment(button("Pay now", "a")), "a link only opens a page");
+  assert.ok(isPrivateField({ type: "text", label: "Enter the 6-digit code" }) && isPrivateField({ type: "text", label: "Verification code" }));
+  assert.ok(!isPrivateField({ type: "text", label: "Course code" }));
 });
