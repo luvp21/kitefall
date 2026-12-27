@@ -32,6 +32,8 @@ before(async () => {
     if (request.url === "/rows") { response.writeHead(200, { "Content-Type": "text/html" }).end(`<table><tr><td>19-Dec-2026<td>1,927.00<td><button>Download</button></tr><tr><td>29-Sep-2025<td>2,184.00<td><button>Download</button></tr><tr><td>Help<td><td><button>Ask us</button></tr></table>`); return; }
     if (request.url === "/questions") { response.writeHead(200, { "Content-Type": "text/html" }).end(QUESTIONS); return; }
     if (request.url === "/trains") { response.writeHead(200, { "Content-Type": "text/html" }).end(`<title>Trains</title><form><label>From <input name="from"></label><label>To <input name="to"></label><input type="button" value="GO"></form><form><label>Note <input name="note"></label><button type="button">Clear</button><button type="button">Save</button></form>`); return; }
+    if (request.url === "/never-ends") { response.writeHead(200, { "Content-Type": "text/html" }).write(`<title>Shop</title><h1>Results</h1>${"<p>AA batteries, pack of 10</p>".repeat(60)}`); return; }
+    if (request.url === "/never-starts") { response.writeHead(200, { "Content-Type": "text/html" }).write("<title>Shop</title><h1>One moment</h1>"); return; }
     if (request.url === "/old-buttons") { response.writeHead(200, { "Content-Type": "text/html" }).end(`<title>Account</title><input type="button" value="Delete account"><input type="image" alt="Pay now" src="/never.png" style="width:80px;height:30px"><input type="button" value="Show more">`); return; }
     if (request.url === "/stations") { response.writeHead(200, { "Content-Type": "text/html" }).end(STATIONS); return; }
     if (request.url === "/never.png") return;
@@ -96,6 +98,21 @@ test("a form with one plain button is known by that button, and one with two is 
   assert.equal(trains.form?.submit, "GO");
   assert.equal(needsYes("enter", trains), null, "looking up trains is nothing to ask about");
   assert.equal((await surface.facts(4)).form?.submit, undefined);
+});
+
+test("a shop that never stops sending its page can be used once it is drawn", async () => {
+  const { page } = await chrome.openWindow(9);
+  const stage = () => page.evaluate(stageIn);
+  await page.goto(`http://${host}/never-ends`, { waitUntil: "commit" });
+  await page.waitForFunction(() => document.querySelectorAll("p").length === 60);
+  assert.equal(await stage(), "coming", "it may still be growing");
+  await page.waitForTimeout(1400);
+  assert.equal(await page.evaluate("document.readyState"), "loading");
+  assert.equal(await stage(), "here");
+  await page.goto(`http://${host}/never-starts`, { waitUntil: "commit" });
+  await stage();
+  await page.waitForTimeout(1400);
+  assert.equal(await stage(), "coming", "a page with hardly any words is waited for");
 });
 
 test("an old kind of button is known by the words on it, so a final one is still asked about", async () => {

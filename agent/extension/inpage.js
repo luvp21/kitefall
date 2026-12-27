@@ -278,7 +278,7 @@ export function scrollIn() {
   return canGoOn;
 }
 
-/** @typedef {{ kitefallLeftAt?: number, kitefallDrawnAt?: number, kitefallIsHere?: boolean }} WithStage */
+/** @typedef {{ kitefallLeftAt?: number, kitefallDrawnAt?: number, kitefallIsHere?: boolean, kitefallSize?: number, kitefallSteadyAt?: number, kitefallFilledAt?: number }} WithStage */
 /**
  * Whether the page can be read and used by now. Its last pictures and counters may still be on their way then, which takes a minute on a slow website.
  * "coming" is a page that is still being written, or one that is about to be left for the next.
@@ -298,7 +298,18 @@ export function stageIn() {
   }
   if (Date.now() - page.kitefallLeftAt < LEAVES_WITHIN_MS) return "coming";
   if (page.kitefallIsHere) return "here";
-  if (document.readyState === "loading") return "coming";
+  if (document.readyState === "loading") {
+    // Some shops keep sending bits of a page long after all of it is on the screen. So a page full of words that stopped growing will do.
+    const FULL_OF_LETTERS = 1000;
+    const STEADY_MS = 1200;
+    const LONG_ENOUGH_MS = 5000;
+    const size = document.getElementsByTagName("*").length;
+    if (size !== page.kitefallSize) { page.kitefallSize = size; page.kitefallSteadyAt = Date.now(); }
+    if ((document.body?.innerText.trim().length ?? 0) < FULL_OF_LETTERS) return "coming";
+    page.kitefallFilledAt ??= Date.now();
+    const isSteady = Date.now() - (page.kitefallSteadyAt ?? 0) >= STEADY_MS;
+    return isSteady || Date.now() - page.kitefallFilledAt >= LONG_ENOUGH_MS ? "here" : "coming";
+  }
   page.kitefallDrawnAt ??= Date.now();
   const hasWords = (document.body?.innerText.trim().length ?? 0) > FEW_LETTERS;
   page.kitefallIsHere = Date.now() - page.kitefallDrawnAt >= (hasWords ? SETTLES_MS : DRAWS_MS);
