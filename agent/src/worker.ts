@@ -13,7 +13,9 @@ import { PLAN_TOOL, type Plan, allDone, movedTo, readPlan, withPlanStep } from "
 import { type Closed, heardNow, takeTurns } from "./crew/turns.ts";
 import { SCRIPTS, WRITING, type Writing } from "./document-ai.ts";
 import { markFor } from "./circle.ts";
-import { deletesFiles, describeDelete, fillsCart, isOwnCleanup, isPayment, isPrivateField, isPublicUrl, isSimple, needsYes } from "./gate.ts";
+import { isPlainlyRight } from "./crew/quick-check.ts";
+import { answersAll, onlyLooks } from "./decide.ts";
+import { deletesFiles, describeDelete, fillsCart, isOwnCleanup, isPayment, isPrivateField, isPublicUrl, isSimple, isUnclear, nameIn, needsYes } from "./gate.ts";
 import { readLastDate } from "./last-dates.ts";
 import { readVideo, writeTranscript } from "./lecture.ts";
 import { type Listed, createLinks } from "./links.ts";
@@ -46,7 +48,7 @@ import { type Way, tellWays } from "./ways.ts";
 import { readDetails, videoId } from "./youtube.ts";
 import { NOT_AN_ENGINE, isSearchEngine } from "./search-engines.ts";
 import { isWebFile, keepDownloaded } from "./web-file.ts";
-import { type WaitForFile, patienceFor, takeSaved } from "./saved-file.ts";
+import { type WaitForFile, patienceFor, takeSaved, untilLeft } from "./saved-file.ts";
 
 const MAX_STEPS = 45;
 /** A wait this long is shown among the steps. */
@@ -89,7 +91,7 @@ export type Reporter = {
   ask: (question: Question, settled?: Promise<string>) => Promise<string>;
 };
 export type Result = { isDone: boolean; summary: string; details: string; files: string[]; yourStep?: { text: string; minutes: number; lastDate: string | null; /** What is left, for the label. */ kind?: LeftKind } | null };
-type Context = { folder: string; /** How the user likes things done. */ ways: readonly Way[]; /** Something they wrote themselves. */ writing?: string; /** Hears what they answered, to remember it. Gives back what was kept. */ onAnswer?: (question: string, answer: string) => Promise<readonly Detail[]>; /** Told once, about a job that was done with the user's own files and passed its check. */ onLesson?: (lesson: Lesson) => void; /** The user's own message. */ said: string; /** Stands in for the model in tests. */ think?: typeof nextMove; /** Other jobs from the same message. Somebody else does those. */ others: readonly string[]; /** What earlier jobs pass on, or how far this one had come. */ earlier: string; /** Links the user already has from earlier jobs. */ trusted: string; language: Language; canRunCommands: boolean; isHandedOver: boolean; /** The tab of the job before this one is still open. */ hasTabLeft?: boolean; openSurface: () => Promise<Surface>; allowedLocal: readonly string[]; report: Reporter; signal: AbortSignal; skills: readonly Skill[]; plugins: readonly PluginTool[]; details: Details; readPages: (urls: string[]) => Promise<string>; /** Puts a file from a public website in the work folder and tells where. */ keepWebFile: (url: string, signal: AbortSignal) => Promise<string>; savePages: (pages: Buffer[]) => Promise<void>; /** False if the user is busy, so nothing was opened. */ openTabs: (urls: string[]) => Promise<boolean>; /** The user's home, and where the way back from tidying is kept. */ places: { home: string; store: string }; /** Keeps a file under a free name in the work folder. */ keepFile: Save; /** How far a list was typed before Kitefall was closed. */ rowsBefore: Rows | null };
+type Context = { folder: string; /** How the user likes things done. */ ways: readonly Way[]; /** Something they wrote themselves. */ writing?: string; /** Hears what they answered, to remember it. Gives back what was kept. */ onAnswer?: (question: string, answer: string) => Promise<readonly Detail[]>; /** Told once, about a job that was done with the user's own files and passed its check. */ onLesson?: (lesson: Lesson) => void; /** The user's own message. */ said: string; /** Stands in for the model in tests. */ think?: typeof nextMove; /** Other jobs from the same message. Somebody else does those. */ others: readonly string[]; /** What earlier jobs pass on, or how far this one had come. */ earlier: string; /** Links the user already has from earlier jobs. */ trusted: string; language: Language; canRunCommands: boolean; isHandedOver: boolean; /** The tab of the job before this one is still open. */ hasTabLeft?: boolean; /** A quick model that settles what the rules can't, and only ever saves time or a question. */ judge?: { onlyLooks: typeof onlyLooks; answersAll: typeof answersAll }; openSurface: () => Promise<Surface>; allowedLocal: readonly string[]; report: Reporter; signal: AbortSignal; skills: readonly Skill[]; plugins: readonly PluginTool[]; details: Details; readPages: (urls: string[]) => Promise<string>; /** Puts a file from a public website in the work folder and tells where. */ keepWebFile: (url: string, signal: AbortSignal) => Promise<string>; savePages: (pages: Buffer[]) => Promise<void>; /** False if the user is busy, so nothing was opened. */ openTabs: (urls: string[]) => Promise<boolean>; /** The user's home, and where the way back from tidying is kept. */ places: { home: string; store: string }; /** Keeps a file under a free name in the work folder. */ keepFile: Save; /** How far a list was typed before Kitefall was closed. */ rowsBefore: Rows | null };
 
 const words = (value: unknown) => (typeof value === "string" ? value : "");
 const told = (value: unknown) => withoutDashes(words(value));
@@ -107,7 +109,7 @@ function readYourStep({ your_step: text, your_minutes: minutes, your_last_date: 
   return { text: told(text), minutes: Math.min(MAX_STEP_MINUTES, Math.max(1, Math.round(Number(minutes)) || 1)), lastDate: readLastDate(lastDate), kind: readKind(kind) ?? "other" };
 }
 
-export async function doTask(task: string, { folder, ways, writing = "", onAnswer, onLesson, said, others, think, earlier, trusted, language, canRunCommands, isHandedOver, hasTabLeft = false, openSurface, allowedLocal, report, signal, skills, plugins, details, readPages, keepWebFile, savePages, openTabs, places, keepFile, rowsBefore }: Context): Promise<Result> {
+export async function doTask(task: string, { folder, ways, writing = "", onAnswer, onLesson, said, others, think, earlier, trusted, language, canRunCommands, isHandedOver, hasTabLeft = false, judge = { onlyLooks, answersAll }, openSurface, allowedLocal, report, signal, skills, plugins, details, readPages, keepWebFile, savePages, openTabs, places, keepFile, rowsBefore }: Context): Promise<Result> {
   // With the sandbox blocked, offering these would only waste steps on certain failures.
   const ownTools = TOOLS.filter(({ function: { name } }) => (canRunCommands || !NEEDS_SANDBOX.includes(name)) && (!isHandedOver || !NEEDS_OWN_WINDOW.includes(name)));
   // A page the user handed over is worked on alone.
@@ -129,6 +131,8 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
   };
   const library: Library = { links, allowedLocal, signal, readPages: readSafely, isCarrying, searched: new Map(), misses: new Map() };
   let log: readonly string[] = [];
+  /** Everything it was given and has read. */
+  let seen = `${task}\n${earlier}`;
   const startedAt = Date.now();
   let waitedMs = 0;
   /** Waiting for the user is not time the work took. */
@@ -174,6 +178,8 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
   let ownFiles: ReadonlySet<string> = new Set();
   /** Files a website gave, just as they came. */
   let fromWeb: ReadonlySet<string> = new Set();
+  /** What was read, as it was then, and how. */
+  let alreadyRead: ReadonlyMap<string, string> = new Map();
   let surface: Surface | null = null;
   /** Empty fields it was told about, so it can still leave one empty on purpose. */
   let remindedOf: ReadonlySet<string> = new Set();
@@ -222,7 +228,9 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
     if (miss) return miss;
     const name = short(facts.label || "this button", 50);
     if (isPayment(action === "enter" ? { tag: "button", type: "submit", label: facts.form?.submit ?? "" } : facts)) return "Not pressed, because only the user pays. Fill in everything else first. Then call hand_over with this button, and finish once they have paid or skipped it.";
-    const reason = needsYes(action, facts);
+    // Rows of a list are saved one by one, so nothing about them is a mere look.
+    const isLook = list.size() === 0 && isUnclear(action, facts) && await judge.onlyLooks({ button: nameIn(action, facts), about: facts.form?.about ?? "", asks: facts.form?.asks ?? [] });
+    const reason = isLook ? null : needsYes(action, facts);
     const missing = reason && list.size() === 0 ? leftOut(facts.form?.empty ?? [], details.list()).filter(({ field }) => !remindedOf.has(field)) : [];
     if (missing.length > 0) {
       remindedOf = new Set([...remindedOf, ...missing.map(({ field }) => field)]);
@@ -237,7 +245,7 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
     step("press", action === "click" ? `Pressing “${name}”` : "Pressing Enter");
     hasFilledCart ||= fillsCart(facts.label);
     const file = action === "click" && patienceFor(facts.label) !== null ? await page.expectFile?.() : undefined;
-    if (await page.press(action, number, Boolean(reason) || isSimple(action, facts))) { if (reason) sent = [...sent, name]; return `Done.${await fileOf(page, facts.label, file)}`; }
+    if (await page.press(action, number, Boolean(reason) || isLook || isSimple(action, facts))) { if (reason) sent = [...sent, name]; return `Done.${await fileOf(page, facts.label, file)}`; }
     if (!(await isApproved(withCount(`Send this form with “${name}”`)))) return notDone();
     await page.press(action, number, true);
     sent = [...sent, name];
@@ -247,7 +255,9 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
   /** What a press saved, in words. */
   async function fileOf(page: Surface, label: string, wait: WaitForFile | undefined): Promise<string> {
     if (!wait) return "";
-    const { path, told: words } = await takeSaved(label, wait, { keep: (name, data) => keepDownloaded(folder, name, data), step: (what) => step("file", short(what, 70)), signal });
+    const before = putsOn;
+    const addressOf = async (now: Surface) => (await now.read().catch(() => before)).split("\n", 1)[0];
+    const { path, told: words } = await takeSaved(label, wait, { keep: (name, data) => keepDownloaded(folder, name, data), step: (what) => step("file", short(what, 70)), signal, hasLeft: (over) => untilLeft(() => addressOf(page), before, over) });
     if (path) { fromWeb = new Set([...fromWeb, path]); await page.stay?.().catch(() => { /* An older extension only waits a little longer. */ }); }
     return words;
   }
@@ -446,6 +456,10 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
       // Pieces it cut out of a photo itself. The user's own files are named in what they said or in the job.
       const isOwnPicture = IS_PICTURE.test(words(path)) && ![said, task].some((text) => text.includes(nameOf(words(path))));
       if (isOwnPicture && (ownReads += 1) > MOST_OWN_READS) return READ_ENOUGH;
+      const changedAt = await stat(join(folder, words(path).replace(/^\/work\//, ""))).then(({ mtimeMs }) => mtimeMs, () => Date.now());
+      const how = JSON.stringify([words(path), changedAt, words(script), writing, isEveryPage === true]);
+      const before = alreadyRead.get(how);
+      if (before) return `You read this a moment ago, and it hasn't changed. ${before}`;
       const name = short(nameOf(words(path)), 50);
       step("file", `Reading ${name}`);
       await showPage(words(path));
@@ -453,7 +467,9 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
         signal, script: SCRIPTS[words(script)] ?? SCRIPTS.English, writing: WRITING.find((kind) => kind === writing) ?? ("printed" satisfies Writing), isEveryPage: isEveryPage === true,
         onSending,
       });
-      return `Saved as ${file}. ${sent > 0 ? "Read from a picture, so unclear words may be guesses." : "This is the file's own text, so nothing had to be guessed."}\n${read}`;
+      const told = `Saved as ${file}. ${sent > 0 ? "Read from a picture, so unclear words may be guesses." : "This is the file's own text, so nothing had to be guessed."}\n${read}`;
+      alreadyRead = new Map([...alreadyRead, [how, told]]);
+      return told;
     },
     async read_form({ path, language: script, turn }) {
       step("file", `Reading the form ${short(nameOf(words(path)), 50)}`);
@@ -555,7 +571,12 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
     },
   };
 
-  async function perform({ name, args: { plan_step: planStep, ...args } }: Move): Promise<string> {
+  async function perform(move: Move): Promise<string> {
+    const outcome = await doMove(move);
+    seen = `${seen}\n${outcome}`;
+    return outcome;
+  }
+  async function doMove({ name, args: { plan_step: planStep, ...args } }: Move): Promise<string> {
     if (plan) {
       const moved = movedTo(plan, planStep);
       if (moved !== plan) { plan = moved; report.crew({ plan }); }
@@ -613,8 +634,8 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
 
   /** A file from an earlier job was checked then, and one that a website gave is not our work. Handing it over doesn't change it. */
   const hasNewFile = async (files: readonly string[]) => (await Promise.all(files.filter((file) => !fromWeb.has(file)).map((file) => stat(join(folder, file)).then(({ mtimeMs }) => mtimeMs >= startedAt, () => true)))).some(Boolean);
-  /** A typed list was checked row by row, and moved files were counted. Only work somebody else can look at is worth the wait: files, or a job big enough to need a plan. What was only sent, or put in a cart, can't be seen from outside. */
-  const isWorthChecking = ({ isDone }: Result, hasNew: boolean) => isDone && !isHandedOver && !list.isTyped() && !tidy.isDone() && canRunCommands && checks < MAX_CHECKS && (hasNew || (plan !== null && sent.length === 0 && !hasFilledCart));
+  /** A typed list was checked row by row, and moved files were counted. A file straight from a website shows by itself that it was found. Only work somebody else can look at is worth the wait: files, or a job big enough to need a plan. What was only sent, or put in a cart, can't be seen from outside. */
+  const isWorthChecking = ({ isDone }: Result, hasNew: boolean) => isDone && !isHandedOver && !list.isTyped() && !tidy.isDone() && canRunCommands && checks < MAX_CHECKS && (hasNew || (plan !== null && sent.length === 0 && !hasFilledCart && fromWeb.size === 0));
   /** Reads the page again and compares it with what was typed. A second agent can't do that, as it would open the form anew and find it empty. */
   async function readPageBack(): Promise<{ isRead: boolean; fixes: string | null }> {
     if (!surface || puts.length === 0 || sent.length > 0) return { isRead: false, fixes: null };
@@ -675,7 +696,10 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
       if (blanks.length > 0) { isToldOfBlanks = true; step("crew", "Filling in what was left open"); return { again: tellBlanks([...new Set(blanks)], details.list().map(writtenFact)) }; }
       const back = result.isDone ? await readPageBack() : { isRead: false, fixes: null };
       if (back.fixes) return { again: back.fixes };
-      const fixes = isWorthChecking(result, await hasNewFile(result.files)) && (!back.isRead || result.files.length > 0) ? await check(result) : null;
+      const hasNew = await hasNewFile(result.files);
+      const isDue = isWorthChecking(result, hasNew) && (!back.isRead || result.files.length > 0);
+      const isFine = isDue && !hasNew && checks === 0 && await isPlainlyRight({ request: request(), summary: result.summary, details: result.details, seen }, judge.answersAll);
+      const fixes = isDue && !isFine ? await check(result) : null;
       if (fixes) return { again: fixes };
       // Whatever the user said in the last moments still counts.
       const late = hear();

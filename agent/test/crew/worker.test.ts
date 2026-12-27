@@ -21,7 +21,7 @@ let folder = "";
 before(async () => { folder = await mkdtemp(join(tmpdir(), "kitefall-work-")); await writeFile(join(folder, "keep.txt"), "mine"); });
 after(() => rm(folder, { recursive: true, force: true }));
 
-function start(moves: Parameters<typeof script>[0], more: Partial<Reporter> = {}, job = "Write the total\nWrite 40 into total.txt", ways: readonly Way[] = [], earlier = "", { surface, hasTabLeft = false, saved = [], onAnswer, said = "write the total, and book the train" }: { surface?: Surface; hasTabLeft?: boolean; said?: string; saved?: Detail[]; onAnswer?: (question: string, answer: string) => Promise<Detail[]> } = {}, home = folder) {
+function start(moves: Parameters<typeof script>[0], more: Partial<Reporter> = {}, job = "Write the total\nWrite 40 into total.txt", ways: readonly Way[] = [], earlier = "", { surface, judge, hasTabLeft = false, saved = [], onAnswer, said = "write the total, and book the train" }: { surface?: Surface; judge?: Parameters<typeof doTask>[1]["judge"]; hasTabLeft?: boolean; said?: string; saved?: Detail[]; onAnswer?: (question: string, answer: string) => Promise<Detail[]> } = {}, home = folder) {
   const lessons: Lesson[] = [];
   const opened: string[] = [];
   const model = script(moves);
@@ -33,7 +33,7 @@ function start(moves: Parameters<typeof script>[0], more: Partial<Reporter> = {}
     crew: ({ check }) => { if (check) checks.push(check); }, ask: async ({ text }) => { asked.push(text); return "no"; }, ...more,
   };
   const result = doTask(job, {
-    folder, ways, onAnswer, onLesson: (lesson) => { lessons.push(lesson); }, said, others: ["Book the train"], earlier, trusted: "", language: "English", canRunCommands: true, isHandedOver: false, hasTabLeft,
+    folder, ways, onAnswer, onLesson: (lesson) => { lessons.push(lesson); }, said, others: ["Book the train"], earlier, trusted: "", language: "English", canRunCommands: true, isHandedOver: false, hasTabLeft, ...(judge ? { judge } : {}),
     openSurface: async () => { if (!surface) throw new Error("no browser here"); return surface; }, allowedLocal: [], report, signal: new AbortController().signal, skills: [], plugins: [],
     places: { home, store: join(home, ".store") }, keepFile: async (path) => path, rowsBefore: null, details: { list: () => saved.filter(({ value }) => value), skipped: () => saved.filter(({ value }) => !value), all: () => saved, set: async (list) => [...list], add: async (item) => [item] }, readPages: async () => "", keepWebFile: async (url) => `Downloaded/${url.split("/").at(-1)}`, savePages: async () => {}, openTabs: async (urls) => { opened.push(...urls); return true; }, think: model.think,
   });
@@ -161,7 +161,7 @@ test("the checker hears what was sent, so it can't ask for it twice", { skip }, 
 
 test("a job that only sent something is not judged by files from other jobs", { skip }, async () => {
   const { surface } = orderForm();
-  const plan = { name: "plan", args: { steps: [{ text: "Fill it in", state: "doing" }, { text: "Send it", state: "todo" }, { text: "Tell them", state: "todo" }], done_when: ["It was sent"] } };
+  const plan = { name: "plan", args: { steps: ["Fill it in", "Send it", "Tell them"], done_when: ["It was sent"] } };
   const { checks, result } = start([plan, submit, done], { ask: async () => "yes" }, "Order a pizza", [], "", { surface });
   assert.equal((await result).isDone, true);
   assert.equal(checks.length, 0);
@@ -249,7 +249,7 @@ function cityForm(keeps: () => boolean) {
   };
   return surface;
 }
-const planned = { name: "plan", args: { steps: [{ text: "Open it", state: "doing" }, { text: "Fill it in", state: "todo" }, { text: "Leave it unsent", state: "todo" }], done_when: ["The city is there"] } };
+const planned = { name: "plan", args: { steps: ["Open it", "Fill it in", "Leave it unsent"], done_when: ["The city is there"] } };
 const typeCity = { name: "type_text", args: { element: 1, text: "Guwahati" } };
 
 test("a form left unsent is read back from its page, and nobody opens it anew", { skip }, async () => {
@@ -407,4 +407,41 @@ test("a job that goes on where another stopped can look at the page first", { sk
   assert.match(model.asked[0].messages.at(-1)?.content ?? "", /still open, on the page it ended on/);
   assert.match(model.asked.at(-1)?.messages.at(-1)?.content ?? "", /Total outstanding 0\.00/);
   assert.equal(office.opened(), 0);
+});
+
+test("a receipt is not checked by a second agent either when the job had a plan", { skip }, async () => {
+  const office = taxOffice("Download");
+  const plan = { name: "plan", args: { steps: ["Look it up", "Get the receipt", "Hand it over"], done_when: ["The receipt is there"] } };
+  const { checks, result } = start([plan, openDues, pressOne, { name: "finish", args: { is_done: true, summary: "Here is the receipt", files: ["Downloaded/77001.pdf"] } }], {}, "Check my tax and download the receipt", [], "", { surface: office.surface });
+  assert.equal((await result).isDone, true);
+  assert.equal(checks.length, 0);
+});
+
+/** A form whose button says nothing about what it does. */
+function unclearForm(asks: string[]) {
+  const office = taxOffice("Proceed");
+  return { ...office, surface: { ...office.surface, facts: async () => ({ tag: "button", type: "submit", label: "Proceed", form: { isSearch: false, fields: asks.length, empty: [], written: 1, about: "Challan status", asks } }) } satisfies Surface };
+}
+const judges = (looks: boolean, whole = false) => { const seen: string[] = []; return { seen, judge: { onlyLooks: async ({ button }: { button: string }) => { seen.push(button); return looks; }, answersAll: async (request: string) => { seen.push(request); return whole; } } }; };
+
+test("an unclear button is pressed without a question only if the model is sure that it just shows something", { skip }, async () => {
+  for (const [looks, asks, questions, judged] of [[true, ["Vehicle number (text)"], 0, 1], [false, ["Vehicle number (text)"], 1, 1], [true, ["Your name (text)"], 1, 0]] as const) {
+    const [office, { seen, judge }] = [unclearForm([...asks]), judges(looks)];
+    const { asked, result } = start([openDues, pressOne, done], {}, "Is there a challan?", [], "", { surface: office.surface, judge });
+    await result;
+    assert.deepEqual([asked.length, seen.length], [questions, judged], `${looks} ${asks[0]}`);
+    assert.deepEqual(office.pressed, questions === 0 ? [true] : []);
+  }
+});
+
+test("an answer without a file is spared the slow check only if its figures were read and nothing is missing", { skip }, async () => {
+  const plan = { name: "plan", args: { steps: ["Open it", "Look it up", "Tell them"], done_when: ["It is known"] } };
+  const slowChecks = async (whole: boolean, summary: string) => {
+    const { steps, result } = start([plan, openDues, { name: "finish", args: { is_done: true, summary } }, verdict(true)], {}, "Is my tax pending?", [], "", { surface: taxOffice("Search").surface, judge: judges(true, whole).judge });
+    await result;
+    return steps.filter((step) => /checked/.test(step)).length;
+  };
+  assert.equal(await slowChecks(true, "Nothing is pending: 0.00"), 0);
+  assert.equal(await slowChecks(false, "Nothing is pending: 0.00"), 1);
+  assert.equal(await slowChecks(true, "You owe 4,310"), 1, "a figure that stood nowhere");
 });

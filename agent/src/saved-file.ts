@@ -14,6 +14,7 @@ const SURELY_BEGINS_MS = 20_000;
 const MAY_BEGIN_MS = 1500;
 const ENDS_WITHIN_MS = 60_000;
 const LOOK_MS = 250;
+const PAGE_LOOK_MS = 700;
 const UNFINISHED = /\.(crdownload|part|partial|download|tmp)$/i;
 const MAY_SAVE = /\b(receipt|invoice|pdf|statement|certificate|ticket|bill|csv|excel)\b/i;
 
@@ -45,11 +46,32 @@ export async function expectIn(folder: string): Promise<WaitForFile> {
   };
 }
 
-type Options = { /** Puts it in the work folder and tells where. */ keep: (name: string, data: Buffer) => Promise<string>; step: (what: string) => void; signal?: AbortSignal };
+const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+/** Resolves once another page is there, which looks for itself. */
+export async function untilLeft(addressNow: () => Promise<string>, before: string, signal: AbortSignal): Promise<void> {
+  do { await pause(PAGE_LOOK_MS); signal.throwIfAborted(); } while (await addressNow() === before);
+}
+
+type Options = { /** Resolves if the press led to another page, so what it said was a link and no file. */ hasLeft?: (signal: AbortSignal) => Promise<void>; /** Puts it in the work folder and tells where. */ keep: (name: string, data: Buffer) => Promise<string>; step: (what: string) => void; signal?: AbortSignal };
+/** "Download receipt" can be the name of a page. Then nobody waits for a file any longer, unless one comes with the page. */
+async function waitOrLeave(wait: WaitForFile, patience: number, { hasLeft, signal }: Pick<Options, "hasLeft" | "signal">): Promise<Saved | null | "left"> {
+  if (!hasLeft || patience <= MAY_BEGIN_MS) return wait(patience, signal);
+  const over = new AbortController();
+  const both = AbortSignal.any([over.signal, ...(signal ? [signal] : [])]);
+  const file = wait(patience, both);
+  file.catch(() => { /* Given up below. */ });
+  const page = hasLeft(both).then(() => "left" as const, () => file);
+  try {
+    const first = await Promise.race([file, page]);
+    if (first !== "left") return first;
+  } finally { over.abort(); }
+  return await wait(MAY_BEGIN_MS, signal) ?? "left";
+}
 /** Takes what a press saved into the work folder, and tells the agent in words what came of it. */
-export async function takeSaved(label: string, wait: WaitForFile, { keep, step, signal }: Options): Promise<{ path: string | null; told: string }> {
+export async function takeSaved(label: string, wait: WaitForFile, { keep, step, signal, hasLeft }: Options): Promise<{ path: string | null; told: string }> {
   const patience = patienceFor(label);
-  const saved = patience === null ? null : await wait(patience, signal);
+  const saved = patience === null ? null : await waitOrLeave(wait, patience, { hasLeft, signal });
+  if (saved === "left") return { path: null, told: "" };
   if (!saved) return { path: null, told: patience === SURELY_BEGINS_MS ? " But no file has come. Look at the page: it may show the file, or say what is missing. Press it once more at most." : "" };
   step(`Got ${saved.name}`);
   const path = saved.data && await keep(saved.name, saved.data).catch(() => null);

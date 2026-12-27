@@ -3,7 +3,7 @@ import { mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { expectIn, patienceFor, takeSaved } from "../src/saved-file.ts";
+import { expectIn, patienceFor, takeSaved, untilLeft } from "../src/saved-file.ts";
 
 let folder: string;
 before(async () => { folder = await mkdtemp(join(tmpdir(), "kitefall-saved-")); await writeFile(join(folder, "old.pdf"), "old"); });
@@ -42,4 +42,20 @@ test("tells the agent where the file is, so it neither looks for it nor presses 
   assert.match((await takeSaved("Download", async () => ({ name: "all.zip", data: null }), given)).told, /user's Downloads folder/);
   assert.match((await takeSaved("Download", async () => null, given)).told, /no file has come/);
   assert.equal((await takeSaved("View receipt", async () => null, given)).told, "", "it was a page");
+});
+
+test("a link that is called Download but opens a page holds nothing up", async () => {
+  let address = "URL: https://tax.example/dues";
+  setTimeout(() => { address = "URL: https://tax.example/receipts"; }, 200);
+  const start = Date.now();
+  const hasLeft = (signal: AbortSignal) => untilLeft(async () => address, "URL: https://tax.example/dues", signal);
+  const { path, told } = await takeSaved("Download Property Tax Receipt", await expectIn(folder), { keep: async (name) => name, step: () => {}, hasLeft });
+  assert.deepEqual([path, told], [null, ""]);
+  assert.ok(Date.now() - start < 5000, "and not the twenty seconds of a slow receipt");
+});
+
+test("a file that comes with the new page is still taken", async () => {
+  const wait = await expectIn(folder);
+  const hasLeft = async () => { await writeFile(join(folder, "with-page.pdf"), "x"); };
+  assert.equal((await takeSaved("Download", wait, { keep: async (name) => name, step: () => {}, hasLeft })).path, "with-page.pdf");
 });

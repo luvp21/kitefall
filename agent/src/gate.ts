@@ -27,7 +27,7 @@ const MOVES_ON = /^(next|back|previous|go back)( (page|step))?( ?[›»→>])?$/
 /** Trains from here to there on that day take a few fields. A form with more than this is about the user. */
 const MOST_LOOKED_UP = 8;
 /** With Enter the form does what its own button says, whatever the field is called. */
-const nameIn = (action: "click" | "enter", { label, form }: ElementFacts) => (action === "enter" ? form?.submit ?? "" : label).trim();
+export const nameIn = (action: "click" | "enter", { label, form }: ElementFacts) => (action === "enter" ? form?.submit ?? "" : label).trim();
 
 /** Whether a button gives the user a file, such as "Download receipt". */
 export const savesFile = (label: string) => SAVES_FILE.test(label.trim()) && !FINAL_WORDS.test(label);
@@ -37,6 +37,20 @@ export function isSimple(action: "click" | "enter", facts: ElementFacts): boolea
   const name = nameIn(action, facts);
   if (FINAL_WORDS.test(name) || PROMISES.test(name)) return false;
   return MOVES_ON.test(name) || ((LOOKS_UP.test(name) || savesFile(name)) && (facts.form?.fields ?? 0) <= MOST_LOOKED_UP);
+}
+
+/** What is about the user, or goes to somebody. */
+const PERSONAL = /\b(name|e-?mail|phone|mobile|contact|address|message|comments?|aadhaa?r|dob|birth|father|mother|husband|gender|resume|cv|signature|account|card|upi|ifsc|beneficiary|amount)\b|\((textarea|file|password|email|tel)\)|नाम|मोबाइल|पता|નામ|મોબાઇલ|સરનામ/i;
+/**
+ * A button whose name says neither that it is final nor that it is harmless, such as "Proceed", on a form that asks for nothing
+ * personal. Only then may a model say that it just shows something. Final words, money and anything about the user never get that far.
+ */
+export function isUnclear(action: "click" | "enter", facts: ElementFacts): boolean {
+  const { form, type } = facts;
+  const name = nameIn(action, facts);
+  if (!form?.about || !form.asks || form.asks.length !== form.fields || form.fields === 0 || form.fields > MOST_LOOKED_UP) return false;
+  if (!name || type === "checkbox" || type === "radio" || FINAL_WORDS.test(name) || PROMISES.test(name) || PAYS.test(name)) return false;
+  return !form.asks.some((field) => PERSONAL.test(field) || PRIVATE_FIELD.test(field));
 }
 
 /** Why using this element needs the user's yes, or null if it doesn't. Kept in code, so no web page can talk its way past it. */

@@ -20,6 +20,7 @@ const PAGE_TIMEOUT_MS = 25_000;
 const ANSWER_MS = 32_000;
 const SETTLE_MS = 600;
 const FILE_LOOK_MS = 200;
+const HEARS_FILES_MS = 90_000;
 const READ_TIMEOUT_MS = 12_000;
 const READ_SETTLE_MS = 800;
 const MAX_ARTICLE = 7000;
@@ -110,15 +111,15 @@ async function expectFrom(page: Page): Promise<WaitForFile> {
   const files: Download[] = [];
   const note = (file: Download) => { files.push(file); };
   page.on("download", note);
+  setTimeout(() => page.off("download", note), HEARS_FILES_MS).unref();
   return async (beginsMs, signal) => {
-    try {
-      for (const giveUp = Date.now() + beginsMs; files.length === 0 && Date.now() < giveUp;) { signal?.throwIfAborted(); await page.waitForTimeout(FILE_LOOK_MS); }
-      const [file] = files;
-      if (!file) return null;
-      const path = await file.path();
-      const { size } = await stat(path);
-      return { name: file.suggestedFilename(), data: size > MAX_FILE ? null : await readFile(path) };
-    } finally { page.off("download", note); }
+    for (const giveUp = Date.now() + beginsMs; files.length === 0 && Date.now() < giveUp;) { signal?.throwIfAborted(); await page.waitForTimeout(FILE_LOOK_MS); }
+    signal?.throwIfAborted();
+    const file = files.shift();
+    if (!file) return null;
+    const path = await file.path();
+    const { size } = await stat(path);
+    return { name: file.suggestedFilename(), data: size > MAX_FILE ? null : await readFile(path) };
   };
 }
 

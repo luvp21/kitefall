@@ -90,7 +90,8 @@ Ask "is this pending or paid?" and Kitefall doesn't trust the paper. It opens th
 and tells you what is due today. If the page has a CAPTCHA, that part is yours. Then say "download the receipt": it goes on in the same tab, and
 the file comes to your chat. Searching, downloading, printing and going to the next page need no yes.
 
-- From your phone, a photo without a word waits 15 seconds for the words or the voice note that say what to do with it, so both are one job.
+- From your phone, a photo without a word starts nothing. Kitefall asks what to do with it, asks again after 2 minutes, 10 minutes and an hour, and
+  waits for your words or voice note, also over a restart. Other work you send in the meantime goes on by itself.
 - A paper photographed on its side is turned upright before it is read.
 - Sarvam's Document AI reads print and handwriting in 22 Indian languages and English. A PDF that already has text is read on your
   laptop, and only its scanned pages are sent.
@@ -231,6 +232,9 @@ of the fixed lines stay in English.
   page the helper never opened is marked as not confirmed.
 - **Another agent checks.** Files and planned jobs are opened by a second agent that didn't do them and can't change them. It compares them with your
   own words and sends mistakes back, twice at most. If something is still not right, you are told. Small jobs skip this.
+- **A quick model spares you the waiting.** Sarvam's Prism answers a small question in a fraction of a second. It tells whether your message belongs to a
+  photo that waits, whether an unclear button such as "Proceed" only shows something, and whether a looked-up answer covers all you asked, once every
+  figure in it was found in what was read. It can only save a question or a slow check. Paying, sending and submitting always wait for your own yes.
 - **Jobs hand over to each other.** "Compare laptops, add up my expenses, then write which one I can afford" runs the first two together, and the third
   gets both results. Later the same day, "now turn that into slides" still knows what "that" is.
 - **A question doesn't wait unseen.** If you haven't answered on the board or your phone after a minute, it comes up over whatever you are doing. A

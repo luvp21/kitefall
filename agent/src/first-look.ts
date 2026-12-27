@@ -8,6 +8,9 @@ export type Look = { path: string; text: string; file: string | null };
 const MOST_FILES = 3;
 /** A job must not wait long for this. Without it, the agent reads the file itself. A full page of small print takes 8 to 9 seconds. */
 const WITHIN_MS = 11_000;
+/** A file that comes ahead of its words has more time, as nobody waits for it yet. */
+const AHEAD_WITHIN_MS = 60_000;
+const PEEK_MS = 3000;
 const MOST_LETTERS = 1500;
 const PICTURE = /\.(jpe?g|png|webp|bmp|gif|tiff?)$/i;
 const PDF = /\.pdf$/i;
@@ -34,17 +37,22 @@ export async function firstLook(folder: string, files: readonly string[], look =
   return looks.filter((one): one is Look => one !== null && one.text.trim() !== "" && one.text.trim() !== UNREAD);
 }
 
+/** Gives up waiting, while the reading itself may go on. */
+const within = <T>(reading: Promise<T>, signal: AbortSignal) => Promise.race([reading, new Promise<never>((_, reject) => { signal.addEventListener("abort", () => reject(signal.reason), { once: true }); })]);
+
 /** Begins to read a file as soon as it comes, while the user still says what to do with it. */
 export function createReader(folder: string, look = lookAt) {
   const begun = new Map<string, Promise<Look>>();
   return {
     begin(path: string) {
       if (!isReadable(path)) return;
-      const reading = look(folder, path, AbortSignal.timeout(WITHIN_MS));
+      const reading = look(folder, path, AbortSignal.timeout(AHEAD_WITHIN_MS));
       reading.catch(() => { /* Whoever needs it hears about it. */ });
       begun.set(path, reading);
     },
-    look: (files: readonly string[]) => firstLook(folder, files, (place, path, signal) => { const reading = begun.get(path); begun.delete(path); return reading ?? look(place, path, signal); }),
+    look: (files: readonly string[]) => firstLook(folder, files, (place, path, signal) => { const reading = begun.get(path); begun.delete(path); return reading ? within(reading, signal) : look(place, path, signal); }),
+    /** What is written in them, as far as that is known by now. */
+    peek: async (files: readonly string[]) => (await Promise.all(files.map((path) => within(begun.get(path) ?? Promise.reject(new Error("not begun")), AbortSignal.timeout(PEEK_MS)).then(({ text }) => text, () => "")))).join("\n").trim(),
   };
 }
 

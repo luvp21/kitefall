@@ -1,12 +1,12 @@
 import { randomBytes } from "node:crypto";
 import { basename } from "node:path";
 import { withFiles } from "./attached.ts";
-import { isSomethingElse, meaningOf } from "./decide.ts";
+import { isAboutPhoto, isSomethingElse, meaningOf } from "./decide.ts";
 import { type Language, inWords, languageOf } from "./language.ts";
 import { isReady, readyWords, stepLine } from "./left-to.ts";
 import { type Choices, type Extras, type Incoming, type Line, PAGE } from "./line.ts";
 import { createApp } from "./phone-app/app.ts";
-import { type Message, createPhotoFirst, isBare, photoBefore, together } from "./photo-first.ts";
+import { LEAVE, type Message, SEE, type Waiting, askWhat, createPhotoFirst, isBare, photoChoices, saysLeave, together } from "./photo-first.ts";
 import type { Office } from "./phone-app/office.ts";
 import type { Ring } from "./ring.ts";
 import { writtenQuestion } from "./ring-words.ts";
@@ -111,12 +111,16 @@ type Options = {
   understand?: typeof meaningOf;
   /** Tells a new request from an answer to a question that takes any words. */
   leavesOpen?: typeof isSomethingElse;
-  /** How long a photo without a word waits for the words. */
-  photoWaitsMs?: number;
+  /** Tells whether a message goes with a photo that waits for the words. */
+  isForPhoto?: typeof isAboutPhoto;
+  /** What is written in a file, as far as it was read by now. */
+  textOf?: (files: readonly string[]) => Promise<string>;
+  /** Where photos that wait for the words are remembered, and when to ask about them again. */
+  waiting?: Waiting; photoAgainMs?: readonly number[];
 };
 
 /** Takes jobs from the user's phone, and sends back results, pictures and questions. */
-export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past, shot, listen, give, attach, openFile, answerRing, arrived, understand = meaningOf, leavesOpen = isSomethingElse, photoWaitsMs }: Options) {
+export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past, shot, listen, give, attach, openFile, answerRing, arrived, understand = meaningOf, leavesOpen = isSomethingElse, isForPhoto = isAboutPhoto, textOf = async () => "", waiting, photoAgainMs }: Options) {
   let told: ReadonlySet<string> = new Set(past.map(({ id }) => id));
   let asked: Asked | null = null;
   /** Older questions that a newer one took the place of. Their buttons still work, and they are asked again once nothing newer is open. */
@@ -359,30 +363,62 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
     return { text, files, isSpoken: voice !== null };
   }
 
-  /** One message after the other, also when the time of a photo is up in between. */
-  let turn: Promise<void> = Promise.resolve();
-  const inTurn = (run: () => Promise<void>) => { turn = turn.then(run).catch(tellFailed); return turn; };
+    /** The name of the question under the photo that waits, so its buttons can't answer a newer one. */
+  let photoAbout = "";
+  let photoAskedAt = 0;
+  function askPhoto(isAgain: boolean) {
+    photoAbout = newName();
+    photoAskedAt = Date.now();
+    return say(askWhat(photos.files(), isAgain, words), { choices: photoChoices(photoAbout, words) });
+  }
   const photos = createPhotoFirst({
-    read, waitMs: photoWaitsMs,
-    onAlone: (photo, message) => void inTurn(async () => { try { if (message) await handle(photo, message); } finally { await settle(photo); } }),
+    store: waiting, againMs: photoAgainMs,
+    askAgain: () => { if (isAsking() || isHoldingAll?.()) return false; void askPhoto(true); return true; },
   });
   /** Whether a photo could be what was asked for. */
   const isWanted = () => Boolean((asked?.question.kind === "question" && !asked.isPassed && isOpen(asked)) || app?.waitsSince());
-  /** A photo waits for the words that say what to do with it. The next message has them, or else it is on its own. */
+  /** Whether these words answer a question that came after the one about the photo. */
+  async function isForNewerQuestion(text: string): Promise<boolean> {
+    if (app?.waitsSince() || (rang && rang.at > photoAskedAt)) return true;
+    if (!asked?.at || asked.at < photoAskedAt || asked.isPassed || !isOpen(asked)) return false;
+    const { question } = asked;
+    return question.kind === "question" ? !(await leavesOpen(question.text, text)) : text.length <= LONGEST_ANSWER && await understand(question.text, text, question.kind === "takeover") !== null;
+  }
+  const goesWithPhoto = async (text: string) => photos.isHolding() && isForPhoto(text, await textOf(photos.files()));
+  async function leavePhoto() { photos.release(); await say(words("Okay, leaving it.", "Theek hai, rehne dete hain.")); }
+
   async function take(incoming: Incoming) {
-    if (isBare(incoming) && !isWanted()) {
-      await photos.hold(incoming);
-      await say(words("Got it. Tell me what to do with it, or I’ll see for myself.", "Mil gaya. Batao iska kya karna hai, warna main khud dekh leta hoon."));
+    try {
+      // A photo without a word waits for the words, however long that takes.
+      if (isBare(incoming) && !isWanted()) {
+        const message = await read(incoming);
+        if (message) { photos.hold(message.files); await askPhoto(false); }
+      } else if (photos.isHolding() && !incoming.hasFiles && !incoming.command) await takeWithPhoto(incoming);
+      else await handle(incoming);
+    } finally { await settle(incoming); }
+  }
+  /** The next words or button, while a photo waits. */
+  async function takeWithPhoto(incoming: Incoming) {
+    if (incoming.about) {
+      if (incoming.about !== photoAbout) await handle(incoming);
+      else if (incoming.text === LEAVE) await leavePhoto();
+      else if (incoming.text === SEE) {
+        const files = photos.release();
+        const { isShown, ...taken } = await takeWork(withFiles("", files), false, files, incoming.sentAt);
+        if (!isShown) await tellTaken(taken);
+      }
       return;
     }
-    let done = [incoming];
-    try {
-      if (CANCEL.has(plain(incoming.text))) { const photo = photos.drop(); if (photo) done = [photo, incoming]; }
-      const joined = isWork(incoming) ? await photos.joining(incoming) : null;
-      if (joined) done = [joined.photo, incoming];
-      const message = joined && together(joined.message, await read(incoming));
-      if (message || !joined) await handle(incoming, message ?? undefined);
-    } finally { for (const one of done) await settle(one); }
+    const said = await read(incoming);
+    if (!said) return;
+    const plainText = plain(said.text);
+    const isGoing = tasks().list().some((task) => task.note.from === "phone" && !isOver(task));
+    if (CANCEL.has(plainText) && isGoing) photos.release();
+    else if (CANCEL.has(plainText) || (!isAsking() && (saysLeave(plainText) || readAnswer(said.text) === "no"))) { await leavePhoto(); return; }
+    const isPlain = CANCEL.has(plainText) || STATUS.has(plainText) || readAnswer(said.text) !== null;
+    const isForIt = !isPlain && !(await isForNewerQuestion(said.text)) && await goesWithPhoto(said.text);
+    await handle(incoming, isForIt ? together(photos.release(), said) : said);
+    if (STATUS.has(plainText)) await askPhoto(true);
   }
 
   const isAsking = () => Boolean((asked && isOpen(asked)) || rang || app?.waitsSince());
@@ -398,39 +434,38 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
   async function handleWaited(all: readonly Incoming[]) {
     const open = asked;
     const work = all.filter(isWork);
+    const isOnlyPhotos = work.every(isBare);
     if (work.length > 0) {
       for (const { text } of work) if (text) noteLanguage(text);
-      await say(work.length === 1
+      await say(isOnlyPhotos ? words("The laptop is back.", "Laptop khul gaya.") : work.length === 1
         ? words("The laptop is back, and I have your message. Starting now.", "Laptop khul gaya, tumhara message mil gaya. Abhi shuru karta hoon.")
         : words(`The laptop is back. You sent ${work.length} messages while it was off. Starting now.`, `Laptop khul gaya. Band tha tab tumne ${work.length} message bheje the. Abhi shuru karta hoon.`));
     }
     const sorted = work.length > 0 ? arrived?.(work) : undefined;
     let taken = NOTHING_TAKEN;
     for (const incoming of all) {
-      const place = work.indexOf(incoming);
-      // A photo without a word goes with what was sent right after it.
-      if (place >= 0 && photoBefore(work, place + 1)) continue;
-      const photo = place >= 0 ? photoBefore(work, place) : null;
-      if (place >= 0) {
+      if (work.includes(incoming)) {
         let found: { text: string; ids: readonly string[] } = { text: incoming.text, ids: [] };
         try {
-          const isCancelled = CANCEL.has(plain(incoming.text));
-          const message = together(photo && !isCancelled ? await read(photo) : null, await read(incoming));
-          if (message && CANCEL.has(plain(message.text))) await stopAll();
-          else if (message) {
+          const said = await read(incoming);
+          // A photo without a word waits for what was sent after it.
+          if (said && isBare(incoming)) photos.hold(said.files);
+          else if (said && CANCEL.has(plain(said.text))) { photos.release(); await stopAll(); }
+          else if (said) {
+            const message = !incoming.hasFiles && await goesWithPhoto(said.text) ? together(photos.release(), said) : said;
             const { started, parts, kept, unclear } = await takeWork(message.text, message.isSpoken, message.files, incoming.sentAt, message.own ?? incoming.own);
             taken = { started: [...taken.started, ...started], parts: [...taken.parts, ...parts], kept: [...taken.kept, ...kept], unclear: [...taken.unclear, ...unclear] };
             found = { text: message.text, ids: [...started, ...[...kept, ...unclear].map(({ id }) => id)] };
           }
         } catch (cause) { await tellFailed(cause); }
-        for (const one of photo ? [photo, incoming] : [incoming]) sorted?.(work.indexOf(one), found.text, found.ids);
+        sorted?.(work.indexOf(incoming), found.text, found.ids);
       }
-      if (photo) await settle(photo);
       await settle(incoming);
     }
     waited = taken.started;
     await tellTaken(taken);
     if (work.length > 0) await passOver(open);
+    if (work.some(isBare) && photos.isHolding()) await askPhoto(true);
     tellIfOver(tasks().list());
   }
   /** Once everything that waited is over, one line says how it went. */
@@ -460,7 +495,7 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
         const late = news.filter(isLate);
         if (late.length > 0) await handleWaited(late);
         for (const incoming of news.filter((item) => !late.includes(item))) {
-          await inTurn(() => take(incoming));
+          await take(incoming).catch(tellFailed);
         }
         isDown = false;
       } catch (cause: any) {
@@ -508,8 +543,8 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
     },
     /** Sends a spoken summary, for people who sent a voice note. */
     sendVoice: (recording: Buffer) => say("", { file: { data: recording, type: "audio/mpeg" } }),
-    start() { void pollForever(); if (line.followsEveryMs) void followForever(line.followsEveryMs); },
-    stop: () => { isStopped = true; photos.drop(); line.stop(); },
+    start() { void photos.start(); void pollForever(); if (line.followsEveryMs) void followForever(line.followsEveryMs); },
+    stop: () => { isStopped = true; photos.stop(); line.stop(); },
   };
 }
 export type Phone = ReturnType<typeof createPhone>;

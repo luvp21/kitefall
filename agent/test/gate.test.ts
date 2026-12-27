@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type ElementFacts, deletesFiles, describeDelete, isOwnCleanup, isPayment, isPrivateField, isPublicUrl, isSimple, fillsCart, needsYes } from "../src/gate.ts";
+import { type ElementFacts, deletesFiles, describeDelete, isOwnCleanup, isPayment, isPrivateField, isPublicUrl, isSimple, isUnclear, fillsCart, needsYes } from "../src/gate.ts";
 
 const element = (given: Partial<ElementFacts>): ElementFacts => ({ tag: "button", type: "button", label: "", form: null, ...given });
 const form = { isSearch: false, fields: 5 };
@@ -112,4 +112,15 @@ test("a button that takes money is the user's, and one that only leads there is 
   assert.ok(!isPayment(button("Pay now", "a")), "a link only opens a page");
   assert.ok(isPrivateField({ type: "text", label: "Enter the 6-digit code" }) && isPrivateField({ type: "text", label: "Verification code" }));
   assert.ok(!isPrivateField({ type: "text", label: "Course code" }));
+});
+
+test("a model may only be asked about a button that no rule settles, on a form with nothing personal in it", () => {
+  const press = (label: string, asks = ["Seat number (text)"], about = "Results 2026") => element({ type: "submit", label, form: { isSearch: false, fields: asks.length, about, asks } });
+  for (const label of ["Proceed", "Continue", "OK", "PNR status", "આગળ વધો"]) assert.ok(isUnclear("click", press(label)), label);
+  for (const label of ["Submit", "Pay now", "Confirm", "Book", "I agree", "Send", "Delete", "जमा करें", ""]) assert.ok(!isUnclear("click", press(label)), `“${label}” is always asked about`);
+  for (const field of ["Your name (text)", "Mobile number (tel)", "Contact (email)", "Your reply (textarea)", "Paper (file)", "Amount (text)", "To account (text)", "Password (password)", "नाम (text)"]) assert.ok(!isUnclear("click", press("Continue", ["Course (text)", field])), field);
+  assert.ok(!isUnclear("click", press("Continue", Array.from({ length: 12 }, () => "Course (text)"))), "a long form is about the user");
+  assert.ok(!isUnclear("click", press("Continue", ["Course (text)"], "")), "nothing is known about the page");
+  assert.ok(!isUnclear("click", element({ type: "submit", label: "Continue", form: { isSearch: false, fields: 1 } })), "an older extension doesn't tell what the fields are");
+  assert.ok(needsYes("click", press("Proceed")), "without the model it still asks");
 });

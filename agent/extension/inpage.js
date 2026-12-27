@@ -2,7 +2,7 @@
 // Each function is sent to the page on its own, so none of them can use anything defined outside itself.
 // Chrome drops errors thrown inside a page, so actions return what went wrong instead, or nothing if it worked.
 
-/** @typedef {{ tag: string, type: string, label: string, form: { isSearch: boolean, fields: number, empty?: string[], written?: number, submit?: string } | null }} ElementFacts */
+/** @typedef {{ tag: string, type: string, label: string, form: { isSearch: boolean, fields: number, empty?: string[], written?: number, submit?: string, about?: string, asks?: string[] } | null }} ElementFacts */
 
 /** Describes the page in words and numbers every element the agent can use. What is in a private field is left out, as the user may have just typed it there. @param {string} privateWords */
 export function readPageIn(privateWords) {
@@ -84,11 +84,14 @@ export function factsIn(number) {
   const written = fields.filter((item) => item.matches("textarea,input:not([type=checkbox],[type=radio],[type=number],[type=range])") && /** @type {HTMLInputElement} */ (item).value.trim()).length;
   const button = /** @type {HTMLInputElement | null | undefined} */ (form?.querySelector("button:not([type=button],[type=reset]),input[type=submit]"));
   const submit = (button?.innerText || button?.value || "").replace(/\s+/g, " ").trim().slice(0, 100);
+  const nameOf = (/** @type {Element} */ item) => { const field = /** @type {HTMLInputElement} */ (item); return `${field.labels?.[0]?.innerText || field.getAttribute("aria-label") || field.placeholder || field.name || "no name"} (${field.type})`.replace(/\s+/g, " ").trim().slice(0, 80); };
+  const heading = form && [...document.querySelectorAll("h1,h2,h3,legend")].filter((item) => item.checkVisibility() && Boolean(item.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING)).at(-1);
+  const about = [document.title, heading && /** @type {HTMLElement} */ (heading).innerText].filter(Boolean).join(", ").replace(/\s+/g, " ").slice(0, 200);
   return {
     tag: role === "button" ? "button" : element.tagName.toLowerCase(),
     type: role === "checkbox" ? "checkbox" : (element.type ?? ""),
     label: (element.labels?.[0]?.innerText || element.getAttribute("aria-label") || element.innerText || (element.type === "submit" ? element.value : "") || element.placeholder || element.name || "").replace(/\s+/g, " ").trim().slice(0, 100),
-    form: form ? { isSearch, fields: fields.length, empty, written, ...(submit && { submit }) } : null,
+    form: form ? { isSearch, fields: fields.length, empty, written, ...(submit && { submit }), about, asks: fields.slice(0, MAX_EMPTY).map(nameOf) } : null,
   };
 }
 

@@ -24,6 +24,7 @@ import { listen } from "./listen.ts";
 import { BUILT_IN_SKILLS, HOME as home, OWN_SKILLS } from "./paths.ts";
 import { type Language, inWords, languageOf } from "./language.ts";
 import { asAnswer, isOnlyAnswer, isWordless, keepAttached, onlyFiles, shareFiles } from "./attached.ts";
+import { openWaiting } from "./photo-first.ts";
 import { createPhone } from "./phone.ts";
 import type { Office } from "./phone-app/office.ts";
 import { canSandbox, readText, writeFile } from "./sandbox.ts";
@@ -310,7 +311,7 @@ function showArrived(messages: Parameters<typeof arrival.open>[0]) {
 const phone = phoneLine && createPhone({
   isHolding: () => tandem.isHolding(), isHoldingAll: () => tandemFrom === "phone" && tandem.isHolding(), office: () => office, line: phoneLine, tasks: () => tasks, past: history.past, shot: freshPicture, listen,
   give: (text, isSpoken, files, sentAt, own) => give(text, isSpoken, "phone", files, sentAt, own), attach: async (name, data) => { const path = await keepAttached(folder, name, data); reader.begin(path); return path; },
-  openFile: readMade, answerRing: answerFromPhone, arrived: showArrived,
+  openFile: readMade, answerRing: answerFromPhone, arrived: showArrived, textOf: reader.peek, waiting: openWaiting(join(home, "waiting-photos.json")),
 });
 
 /** Jobs from the laptop are answered on its speakers. Voice notes from the phone are answered with one. */
