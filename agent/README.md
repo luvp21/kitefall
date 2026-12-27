@@ -389,6 +389,7 @@ Files go in `~/Kitefall`. To use another folder, set `KITEFALL_FOLDER`. Run `npm
 - **Sarvam 105B** puts results into words, understands your answers to reminders, and cuts a job into tiny moves.
 - **Document AI** reads photos, scans and handwriting.
 - **Bulbul** says them out loud, on the laptop or as a voice reply on your phone, with its own voice for each language.
+- **Prism** settles small questions at once: a yes in your own words, words that belong to a photo, a button that only shows something.
 - **Token Factory** (`deepseekv4.1-flash-1214`) splits a message into jobs, does them one tool call at a time, and runs the helpers and the checker.
 
 ## Open source it is built on
