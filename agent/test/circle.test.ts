@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { type Chrome, type Window, openChrome } from "../src/browser.ts";
-import { markFor, markToApprove, markToAsk } from "../src/circle.ts";
+import { THEIRS, markFor, markToApprove, markToAsk } from "../src/circle.ts";
 import { CHROME } from "../src/system.ts";
 
 const SIGN_IN = `<form><label>Customer ID <input name="user"></label><label>Password <input name="pw" type="password"></label><button>Sign in</button></form>
@@ -246,7 +246,7 @@ async function tabTo({ page }: Window, times: number) {
 test("yes or no is asked right next to the button, and the page can't answer it", async () => {
   for (const [tabs, said] of [[1, "yes"], [2, "no"]] as const) {
     const window = await open("/ages");
-    const mark = markToApprove({ number: 1, what: "Submit the form with “Save”", detail: "Age: 58", language: "English" });
+    const mark = markToApprove({ number: 1, what: "Submit the form with “Save”", detail: "Age: 58", from: window.page.url(), language: "English" });
     assert.equal(mark.words.other, "Submit the form with “Save”?\nAge: 58");
     // The clock stands still, so a slow computer changes nothing.
     await window.page.evaluate(() => { const now = Date.now(); Object.assign(globalThis, { clock: Date.now }); Date.now = () => now; });
@@ -276,4 +276,23 @@ test("a choice is one press, and something else can still be typed", async () =>
   await window.page.keyboard.press("Enter");
   assert.equal(await window.surface.ask!(mark), "neither");
   await window.surface.circle(null);
+});
+
+test("the user can also press the circled button, or leave the page, and nobody is asked any more", async () => {
+  const pressed = await open("/plain");
+  const mark = markToApprove({ number: 1, what: "Press “Go on”", from: pressed.page.url(), language: "English" });
+  assert.equal(await pressed.surface.ask!(mark), null);
+  await pressed.page.evaluate(() => document.querySelector<HTMLElement>("[data-kitefall='1']")?.click());
+  assert.equal(await pressed.surface.ask!(mark), null, "a page can press its own buttons, and that is no answer");
+  await pressed.page.evaluate(() => addEventListener("click", (event) => event.preventDefault()));
+  await pressed.page.locator("[data-kitefall='1']").click();
+  assert.equal(await pressed.surface.ask!(mark), THEIRS);
+  await pressed.surface.circle(null);
+  const left = await open("/plain");
+  assert.equal(await left.surface.ask!(mark), null);
+  await left.page.goto(new URL("/ages", left.page.url()).href);
+  await left.surface.ask!(mark);
+  await left.page.waitForTimeout(1200);
+  assert.equal(await left.surface.ask!(mark), THEIRS);
+  await left.surface.circle(null);
 });

@@ -15,7 +15,7 @@ import { PLAN_TOOL, type Plan, allDone, movedTo, readPlan, withPlanStep } from "
 import { type Closed, heardNow, takeTurns } from "./crew/turns.ts";
 import { SCRIPTS, WRITING, type Writing } from "./document-ai.ts";
 import { askHere } from "./ask-here.ts";
-import { markAfter, markFor, markToApprove, markToAsk } from "./circle.ts";
+import { THEIRS, markAfter, markFor, markToApprove, markToAsk } from "./circle.ts";
 import { isPlainlyRight } from "./crew/quick-check.ts";
 import { answersAll, commandDeservesMore, deservesMore, leadsOn, onlyLooks } from "./decide.ts";
 import { createPatience } from "./crew/patience.ts";
@@ -107,6 +107,7 @@ const choicesOf = (value: unknown) => (Array.isArray(value) ? value.map(words).m
 const told = (value: unknown) => withoutDashes(words(value));
 const short = (value: string, length = 70) => (value.length > length ? `${value.slice(0, length - 1)}…` : value);
 const REFUSED = "The user said NO. It was not done. Do not try it another way. Finish, or carry on with the rest.";
+const PRESSED_BY_THEM = "Not pressed by you: while they were asked, the user pressed it themselves, or went on to another page. That counts as their yes. Look at the page now, and go on from there. Don't do the same step again if it went through.";
 const SET_ASIDE = "Not done. Instead of a yes or a no, the user said something new, which you hear next. Do that first. If this step is still right after it, try it again and they are asked again.";
 
 /** Pieces it cut out of a photo to look at them again. */
@@ -209,17 +210,17 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
   let isToldOfLost = false;
   const getSurface = async () => (surface ??= await openSurface());
   /** The user answered the last question with a change instead of a yes or a no. */
-  let isSetAside = false;
+  let [isSetAside, isTheirs] = [false, false];
   /** With the `number` of a button the question comes up right next to it as well. */
   const isApproved = async (what: string, detail?: string, canSkip = false, number: number | null = null) => {
-    const here = number !== null && surface?.ask ? askHere(surface, markToApprove({ number, what, detail, language })) : null;
+    const here = number !== null && surface?.ask ? askHere(surface, markToApprove({ number, what, detail, from: putsOn.replace("URL: ", ""), language })) : null;
     const answer = await ask({ kind: "approve", text: what, ...(detail ? { detail } : {}), ...(canSkip ? { canSkip } : {}) }, here?.said).finally(here?.leave);
-    isSetAside = answer === CHANGED;
-    if (answer !== "yes" && !isSetAside) refused = [...refused, what];
+    [isSetAside, isTheirs] = [answer === CHANGED, answer === THEIRS];
+    if (answer !== "yes" && !isSetAside && !isTheirs) refused = [...refused, what];
     return answer === "yes";
   };
   const wasSetAside = () => { const was = isSetAside; isSetAside = false; return was; };
-  const notDone = () => (wasSetAside() ? SET_ASIDE : REFUSED);
+  const notDone = () => (wasSetAside() ? SET_ASIDE : isTheirs ? PRESSED_BY_THEM : REFUSED);
   const travel = createTravel({ said: said || task, allowedLocal, ask: async (what) => await isApproved(what) || (isSetAside ? null : false) });
   /** The last page in the user's Chrome that the job may be on. */
   let lastTheirs = "";

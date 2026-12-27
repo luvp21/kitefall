@@ -39,3 +39,8 @@ test("a question shows both travellers, but never a private field or what was th
   assert.equal(showPuts(page, puts), "Name: Asha Verma, Age: 24, Female, Name: Ravi Verma, Age: 58");
   assert.equal(showPuts("nothing here", puts), "");
 });
+
+test("a name that the page cut short is still shown", () => {
+  assert.equal(showPuts(`[1] input Full name (has: "Asha Verma Kulka")`, [{ label: "Full name", value: "Asha Verma Kulkarni" }]), "Full name: Asha Verma Kulka");
+  assert.equal(showPuts(`[1] input Full name (has: "Ash")`, [{ label: "Full name", value: "Asha Verma Kulkarni" }]), "", "too short to be sure");
+});

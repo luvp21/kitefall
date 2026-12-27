@@ -46,9 +46,11 @@ export const markToAsk = ({ number, question, choices = [], language }: { number
   return { ...mark, words: { ...mark.words, other: inLines(question) }, ...(choices.length > 0 && { picks: choices.map((choice) => ({ label: choice, says: choice })) }), hint: choices.length > 0 ? inWords(language, "Or type something else", "Ya kuch aur likho") : inWords(language, "Type your answer", "Apna jawab likho"), done: inWords(language, "Send", "Bhejo") };
 };
 
-/** A yes or no about one button, right next to it. */
-export const markToApprove = ({ number, what, detail = "", language }: { number: number; what: string; detail?: string; language: Language }): Mark => {
+/** The answer if they press the button themselves, or go on to another page, instead of saying yes or no. */
+export const THEIRS = "They went on themselves";
+/** A yes or no about one button, right next to it. `from` is the address of the page it is asked on. */
+export const markToApprove = ({ number, what, detail = "", from, language }: { number: number; what: string; detail?: string; from: string; language: Language }): Mark => {
   const mark = markFor({ number, what: "", language });
   const picks = [{ label: inWords(language, "Yes", "Haan"), says: "yes" }, { label: inWords(language, "No", "Nahi"), says: "no" }];
-  return { ...mark, words: { ...mark.words, other: inLines(`${what}?\n${detail}`) }, picks };
+  return { ...mark, words: { ...mark.words, other: inLines(`${what}?\n${detail}`) }, picks, theirs: { says: THEIRS, from } };
 };

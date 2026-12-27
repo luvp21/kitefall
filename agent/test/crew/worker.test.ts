@@ -8,7 +8,7 @@ import type { Verdict } from "../../src/decide.ts";
 import { canSandbox } from "../../src/sandbox.ts";
 import type { Lesson } from "../../src/know-how.ts";
 import type { Detail } from "../../src/details.ts";
-import type { Mark } from "../../src/circle.ts";
+import { type Mark, THEIRS } from "../../src/circle.ts";
 import type { Skill } from "../../src/skills.ts";
 import type { Surface } from "../../src/surface.ts";
 import type { Way } from "../../src/ways.ts";
@@ -533,4 +533,14 @@ test("a yes can be given on the page itself, and the start of a booking they ask
     await booking.result;
     assert.equal(asked.length, questions, `${leads}`);
   }
+});
+
+test("a button they pressed themselves is not pressed again, and that is no refusal", { skip }, async () => {
+  const { surface, pressed } = orderForm();
+  const { result, model } = start([submit, done], { ask: async (_, settled) => await settled ?? "no" }, "Order a pizza", [], "", { surface: { ...surface, ask: async () => THEIRS } });
+  await result;
+  assert.deepEqual(pressed, []);
+  const heard = JSON.stringify(model.asked);
+  assert.match(heard, /pressed it themselves/);
+  assert.doesNotMatch(heard, /The user said NO/);
 });

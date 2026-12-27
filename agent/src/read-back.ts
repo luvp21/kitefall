@@ -8,6 +8,9 @@ const FIELD = /^\[\d+\] \S+ (.*?) ?\((has|chosen): "(.*?)"(?:, options: .*?)?\)(
 const plain = (text: string) => text.replace(/\s+/g, " ").trim().slice(0, MAX_SHOWN).toLowerCase();
 /** Pages put their own spaces and dashes in phone numbers and dates. That is still what was typed. */
 const loose = (text: string) => plain(text).replace(/[\s\p{P}]/gu, "") || plain(text);
+const FEWEST_LEFT = 5;
+/** Some fields only keep the first letters of a long name. */
+const isStart = (now: string, typed: string) => loose(now).length >= FEWEST_LEFT && loose(typed).startsWith(loose(now));
 
 /** What a field was given last is what it should hold. */
 export const withPut = (puts: readonly Put[], put: Put): readonly Put[] => [...puts.filter(({ label }) => label !== put.label), put];
@@ -18,7 +21,7 @@ const LONGEST_NAME = 30;
 const LONGEST_LIST = 300;
 /** What the user says yes to: everything the agent typed or chose that is still there, in the order of the page. A dropdown without a name is "called" all of its options, so only what was chosen is said. */
 export function showPuts(page: string, puts: readonly Put[]): string {
-  const own = fieldsIn(page).filter(({ label, now }) => now.trim() && puts.some((put) => plain(put.label) === label && loose(put.value) === loose(now)));
+  const own = fieldsIn(page).filter(({ label, now }) => now.trim() && puts.some((put) => plain(put.label) === label && (loose(put.value) === loose(now) || isStart(now, put.value))));
   const words = own.map(({ name, now }) => (name.length > LONGEST_NAME ? now : `${name.replace(/[\s*:]+$/, "")}: ${now}`)).join(", ");
   return words.length > LONGEST_LIST ? `${words.slice(0, LONGEST_LIST).replace(/,[^,]*$/, "")}, …` : words;
 }

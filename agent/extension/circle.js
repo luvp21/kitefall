@@ -4,7 +4,7 @@
 
 /** @typedef {"name" | "password" | "code" | "card" | "private" | "check" | "letters" | "press" | "other"} SpotKind */
 /** @typedef {{ kind: SpotKind, elements: Element[] }} Spot */
-/** With `hint` the tag has a field for the user's answer in it, with `picks` a button for each answer, and `words.other` is the question. @typedef {{ number: number | null, words: Record<SpotKind, string>, done: string, hint?: string, picks?: { label: string, says: string }[] }} Mark */
+/** With `theirs` it is an answer too if they press the circled button themselves, or leave the page it was asked `from`. With `hint` the tag has a field for the user's answer in it, with `picks` a button for each answer, and `words.other` is the question. @typedef {{ number: number | null, words: Record<SpotKind, string>, done: string, hint?: string, theirs?: { says: string, from: string }, picks?: { label: string, says: string }[] }} Mark */
 /** `said` is the answer the user has sent. @typedef {"open" | "clear" | "done" | { said: string }} Circled */
 /** @typedef {{ kitefallSpot?: (number: number | null) => Spot | null, kitefallCircle?: { kind: string, look: (mark: Mark) => Circled, stop: () => void } }} WithCircle */
 
@@ -101,6 +101,8 @@ export async function circleIn(mark) {
   const LOOK_MS = 250;
   const DRAWN_MS = 750;
   const TOO_SOON_MS = 500;
+  /** Pages take a button away and put it back as they draw themselves again. */
+  const GONE_MS = 1000;
   /** A little longer than Kitefall takes to go on by itself after a CAPTCHA. */
   const ALONE_MS = 4000;
   /** Kitefall looks at the circle all the time. If it hasn't for this long, it was closed, and nobody would hear the button. */
@@ -172,6 +174,8 @@ export async function circleIn(mark) {
   /** What the page's own field held before, as they may just as well type it there. @type {string | null} */
   let heldBefore = null;
   let clearSince = 0;
+  let wasThere = false;
+  let goneSince = 0;
   let cameAt = 0;
   let calledAt = Date.now();
   // Pages close their own pop-ups when something outside is pressed. Focus stays in the field as well.
@@ -264,6 +268,9 @@ export async function circleIn(mark) {
     done.textContent = now.done;
     tag.style.transform = `translate(${Math.round(asks ? (innerWidth - tag.offsetWidth) / 2 : innerWidth - tag.offsetWidth - EDGE * 2)}px, ${innerHeight - tag.offsetHeight - EDGE * (asks ? 4 : 2)}px)`;
   };
+  /** They have gone on by themselves, so there is nothing left to ask. */
+  const sayTheirs = () => { if (said !== null || !now.theirs) return; said = now.theirs.says; host.remove(); };
+  const pressedByThem = (/** @type {MouseEvent} */ event) => { if (event.isTrusted && spot && event.composedPath().includes(spot.elements[0])) sayTheirs(); };
   /** @returns {Circled} */
   const lookForAnswer = () => {
     const field = /** @type {HTMLInputElement | null} */ (now.number === null ? null : document.querySelector(`[data-kitefall="${now.number}"]`));
@@ -272,6 +279,11 @@ export async function circleIn(mark) {
       heldBefore ??= held;
       if (held && held !== heldBefore && document.activeElement !== field && said === null) { said = held; host.remove(); }
     }
+    const isThere = Boolean(field?.checkVisibility());
+    wasThere ||= isThere;
+    const isGone = now.theirs && !isThere && (wasThere || location.href !== now.theirs.from);
+    goneSince = isGone ? goneSince || Date.now() : 0;
+    if (isGone && Date.now() - goneSince >= GONE_MS) sayTheirs();
     if (said !== null) return { said };
     const isFirst = !host.isConnected;
     answer.placeholder = now.hint ?? "";
@@ -296,11 +308,12 @@ export async function circleIn(mark) {
   document.querySelector("kitefall-cursor")?.remove();
   addEventListener("scroll", place, { capture: true, passive: true });
   addEventListener("resize", place);
+  if (asks) addEventListener("click", pressedByThem, true);
   const timer = setInterval(() => { if (Date.now() - calledAt > FORGOTTEN_MS) page.kitefallCircle?.stop(); else lookAgain(); }, LOOK_MS);
   page.kitefallCircle = {
     kind,
     look: (newest) => { now = newest; calledAt = Date.now(); return lookAgain(); },
-    stop: () => { clearInterval(timer); removeEventListener("scroll", place, { capture: true }); removeEventListener("resize", place); host.remove(); delete page.kitefallCircle; },
+    stop: () => { clearInterval(timer); removeEventListener("scroll", place, { capture: true }); removeEventListener("resize", place); removeEventListener("click", pressedByThem, true); host.remove(); delete page.kitefallCircle; },
   };
   const state = lookAgain();
   // A picture for the phone is taken right after this.
