@@ -454,3 +454,14 @@ test("between buttons with the same name it is made to choose the file on purpos
   assert.equal(office.pressed.length, 1);
   assert.ok(model.asked.some(({ messages }) => /Not pressed yet, as 2 buttons.*\n\[1\] 19-Dec-2026.*\n\[2\] 29-Sep-2025/.test(messages.at(-1)?.content ?? "")));
 });
+
+test("receipts of an earlier time that lie around are not all sent, only the one that was asked for", { skip }, async () => {
+  const { mkdir, writeFile } = await import("node:fs/promises");
+  await mkdir(join(folder, "Downloaded"), { recursive: true });
+  await Promise.all([["Downloaded/r-2026.pdf", "new"], ["Downloaded/r-2025.pdf", "old"], ["Copy 2026.pdf", "new"], ["Copy 2025.pdf", "old"]].map(([name, text]) => writeFile(join(folder, name), text)));
+  const finish = (files: string[]) => ({ name: "finish", args: { is_done: true, summary: "Your 2025-26 bill is paid", files } });
+  const { model, checks, result } = start([finish(["Downloaded/r-2026.pdf", "Copy 2026.pdf", "Copy 2025.pdf"]), finish(["Copy 2025.pdf"])], {}, "Download the receipt for my 2025-26 bill");
+  assert.deepEqual((await result).files, ["Copy 2025.pdf"]);
+  assert.match(model.asked.at(-1)?.messages.at(-1)?.content ?? "", /names 2 files, “Downloaded\/r-2026\.pdf”, “Copy 2025\.pdf”/);
+  assert.equal(checks.length, 0);
+});

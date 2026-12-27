@@ -6,6 +6,7 @@ export const MAX_FILES = 5;
 const MAX_NAME = 80;
 const MAX_COPIES = 99;
 const TAKEN = 17;
+const SAME = 18;
 /** Pictures, documents and tables. Nothing that could be run. */
 const KINDS = ["jpg", "jpeg", "png", "webp", "tif", "tiff", "bmp", "gif", "pdf", "docx", "xlsx", "pptx", "odt", "ods", "odp", "csv", "txt", "md"];
 /** Exactly what `keepAttached` gives back, so nobody can point a job at another place. */
@@ -20,7 +21,7 @@ export function readName(name: string): { stem: string; kind: string } | null {
   return { stem: stem || "File", kind };
 }
 
-/** Puts a file in the work folder, without ever replacing another one. Returns where it is. `place` is always one of our own names. */
+/** Puts a file in the work folder, without ever replacing another one. The same file sent again stays where it is. Returns where it is. `place` is always one of our own names. */
 export async function keepAttached(folder: string, name: string, data: Buffer, place = FOLDER): Promise<string> {
   const known = readName(name);
   if (!known) throw new Error("Kitefall can take photos, PDFs, Office files and text");
@@ -28,8 +29,8 @@ export async function keepAttached(folder: string, name: string, data: Buffer, p
   for (let copy = 1; copy <= MAX_COPIES; copy++) {
     const path = `${place}/${known.stem}${copy > 1 ? ` ${copy}` : ""}.${known.kind}`;
     // Written from inside the sandbox, so a link planted in the folder can't lead outside it.
-    const { code } = await run(folder, `mkdir -p ${place} && { [ -e "$1" ] && exit ${TAKEN}; set -C; cat > "$1"; }`, { input: data, args: [path] });
-    if (code === 0) return path;
+    const { code } = await run(folder, `mkdir -p ${place} && { if [ -e "$1" ]; then cmp -s - "$1" && exit ${SAME}; exit ${TAKEN}; fi; set -C; cat > "$1"; }`, { input: data, args: [path] });
+    if (code === 0 || code === SAME) return path;
     if (code !== TAKEN) throw new Error("The file could not be saved. Files need the sandbox, see the README");
   }
   throw new Error("There are too many files with that name already");

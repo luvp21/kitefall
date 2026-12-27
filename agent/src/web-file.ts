@@ -4,8 +4,10 @@ import { isPublicUrl } from "./gate.ts";
 import { run } from "./sandbox.ts";
 
 /** Where a file from a website goes, inside the work folder. */
-const PLACE = "Downloaded";
-export const keepDownloaded = (folder: string, name: string, data: Buffer) => keepAttached(folder, name, data, PLACE);
+export const DOWNLOADED = "Downloaded";
+/** Chrome adds a number when the user's own folder has the file already. Without it, the same file is known again here. */
+const CHROME_COUNT = / ?\(\d+\)(?=\.[^.]+$)/;
+export const keepDownloaded = (folder: string, name: string, data: Buffer) => keepAttached(folder, name.replace(CHROME_COUNT, ""), data, DOWNLOADED);
 const MAX_HOPS = 5;
 const TIME_MS = 30_000;
 const MAX_PAGES = 60;

@@ -7,6 +7,8 @@ const SANDBOX = "+14155238886";
 /** The sandbox sends one message every three seconds. */
 const SEND_GAP_MS = 3100;
 const MAX_BODY = 1500;
+/** Twilio lists a message some seconds before its photo or voice note is there. */
+const MEDIA_COMES_MS = 45_000;
 
 const message = z.object({
   sid: z.string(), body: z.string().nullable(), from: z.string(), direction: z.string(), num_media: z.string().nullable(),
@@ -47,6 +49,8 @@ export function openLine({ sid, token, own, from = SANDBOX }: Account, store?: R
   let handled: readonly string[] | null = null;
   /** Brought in this run, so it isn't brought again while it is being dealt with. */
   let given: ReadonlySet<string> = new Set();
+  /** When a message whose photo isn't there yet was first seen. */
+  let seenAt: ReadonlyMap<string, number> = new Map();
   let turn: Promise<void> = Promise.resolve();
 
   async function ask(path: string, options: RequestInit = {}): Promise<Response> {
@@ -80,8 +84,15 @@ export function openLine({ sid, token, own, from = SANDBOX }: Account, store?: R
     handled = [...(handled ?? []).filter((item) => !sids.includes(item)), ...sids].slice(-MOST_REMEMBERED);
     await store?.save(handled);
   }
-  async function bring(item: z.infer<typeof message>): Promise<Incoming> {
-    const media = Number(item.num_media) > 0 ? await mediaOf(item.sid) : [];
+  /** Null while its photo or voice note is still on the way. */
+  async function bring(item: z.infer<typeof message>): Promise<Incoming | null> {
+    const count = Number(item.num_media);
+    const media = count > 0 ? await mediaOf(item.sid) : [];
+    if (media.length < count) {
+      const since = seenAt.get(item.sid) ?? Date.now();
+      seenAt = new Map([...seenAt, [item.sid, since]]);
+      if (Date.now() - since < MEDIA_COMES_MS) return null;
+    }
     return {
       text: item.body?.trim() ?? "", sentAt: Date.parse(item.date_sent ?? item.date_created), hasFiles: media.some(({ content_type: type }) => !type.startsWith("audio/")),
       voice: () => voiceOf(item.sid, media), files: () => filesOf(item.sid, media), settled: () => remember([item.sid]),
@@ -97,9 +108,12 @@ export function openLine({ sid, token, own, from = SANDBOX }: Account, store?: R
       // Whatever was sent before Kitefall was set up is old news, and must not start work now.
       if (!handled) { await remember(messages.map((item) => item.sid)); return []; }
       const known = handled;
-      const fresh = messages.filter((item) => isTheirs(item) && !known.includes(item.sid) && !given.has(item.sid)).reverse();
-      const news = await Promise.all(fresh.filter(({ body }) => !JOINS.test(body?.trim() ?? "")).map(bring));
-      given = new Set([...given, ...fresh.map((item) => item.sid)]);
+      const fresh = messages.filter((item) => isTheirs(item) && !known.includes(item.sid) && !given.has(item.sid) && !JOINS.test(item.body?.trim() ?? "")).reverse();
+      const brought = await Promise.all(fresh.map(bring));
+      // The words that belong to a photo must not come before it, so everything after it waits too.
+      const waiting = brought.indexOf(null);
+      const news = brought.slice(0, waiting < 0 ? brought.length : waiting).filter((item) => item !== null);
+      given = new Set([...given, ...fresh.slice(0, news.length).map((item) => item.sid)]);
       return news;
     },
     send(text, mediaUrl) {

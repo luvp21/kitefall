@@ -15,7 +15,7 @@ after(() => rm(folder, { recursive: true, force: true }));
 
 const OWN = "+919000000001";
 const account = { sid: "AC1", token: "secret", own: OWN };
-type Sent = { sid: string; body: string; from?: string; media?: string[]; direction?: string };
+type Sent = { sid: string; body: string; from?: string; media?: string[]; direction?: string; /** Twilio lists the message before its photo is there. */ isEarly?: boolean };
 /** Stands in for Twilio, with the newest message first as there. */
 function pretendTwilio(inbox: Sent[]) {
   const posts: Record<string, string>[] = [];
@@ -24,7 +24,7 @@ function pretendTwilio(inbox: Sent[]) {
     if (method === "POST") { posts.push(Object.fromEntries(body as URLSearchParams)); return Response.json({ sid: "SM" }); }
     const media = /Messages\/(\w+)\/Media(?:\.json|\/(\d+))$/.exec(path);
     if (media?.[2]) return new Response(`bytes of ${media[1]}`);
-    if (media) return Response.json({ media_list: (inbox.find(({ sid }) => sid === media[1])?.media ?? []).map((type, index) => ({ sid: `${index}`, content_type: type })) });
+    if (media) return Response.json({ media_list: (inbox.find(({ sid, isEarly }) => sid === media[1] && !isEarly)?.media ?? []).map((type, index) => ({ sid: `${index}`, content_type: type })) });
     return Response.json({ messages: inbox.map(({ sid, body, from = `whatsapp:${OWN}`, media: types = [], direction = "inbound" }) => ({ sid, body, from, direction, num_media: `${types.length}`, date_sent: new Date().toUTCString(), date_created: new Date().toUTCString() })).reverse() });
   }) as typeof fetch;
   return posts;
@@ -65,6 +65,19 @@ test("a photo is a file, and a voice note is not", async () => {
   assert.deepEqual([photo.hasFiles, await photo.voice()], [true, null]);
   assert.deepEqual((await photo.files()).map(({ name, data }) => [name, `${data}`]), [["Photo from my phone.jpg", "bytes of a"]]);
   assert.deepEqual([voice.hasFiles, (await voice.voice())?.type, await voice.files()], [false, "audio/ogg", []]);
+});
+
+test("a photo that Twilio doesn't have yet is waited for, and the words after it wait too", async () => {
+  const inbox: Sent[] = [];
+  pretendTwilio(inbox);
+  const line = openLine(account);
+  await line.poll();
+  inbox.push({ sid: "a", body: "before" }, { sid: "b", body: "", media: ["image/jpeg"], isEarly: true }, { sid: "c", body: "is this paid?" });
+  assert.deepEqual((await line.poll()).map(({ text }) => text), ["before"]);
+  assert.deepEqual(await line.poll(), []);
+  inbox[1].isEarly = false;
+  assert.deepEqual((await line.poll()).map(({ text, hasFiles }) => [text, hasFiles]), [["", true], ["is this paid?", false]]);
+  assert.deepEqual(await line.poll(), []);
 });
 
 test("a long result keeps its picture and all of its text, and a PDF goes through a link", async () => {

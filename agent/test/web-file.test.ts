@@ -53,7 +53,7 @@ test("the text of a PDF on the web can be read, also where it has moved to", { s
 
 test("a file is kept under the name the website gives it", { skip }, async () => {
   assert.equal(await files.keep(`${base}/get?id=7`), "Downloaded/Question paper 2025.pdf");
-  assert.equal(await files.keep(`${base}/get?id=7`), "Downloaded/Question paper 2025 2.pdf");
+  assert.equal(await files.keep(`${base}/get?id=7`), "Downloaded/Question paper 2025.pdf", "the same file again is not kept twice");
   assert.match(spawnSync("file", [join(folder, "Downloaded/Question paper 2025.pdf")], { encoding: "utf8" }).stdout, /PDF/);
   assert.equal((await readFile(join(folder, "Downloaded/Question paper 2025.pdf"))).subarray(0, 5).toString(), "%PDF-");
 });

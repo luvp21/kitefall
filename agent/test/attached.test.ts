@@ -18,6 +18,7 @@ test("a second file with the same name never replaces the first", { skip }, asyn
   const bytes = Buffer.from([0xff, 0xd8, 0x00, 0x0a, 0xfe]);
   assert.equal(await keepAttached(folder, "bill.JPG", bytes), "Attached/bill.jpg");
   assert.equal(await keepAttached(folder, "bill.jpg", Buffer.from("two")), "Attached/bill 2.jpg");
+  assert.equal(await keepAttached(folder, "bill.jpg", Buffer.from("two")), "Attached/bill 2.jpg", "the same file sent again is not kept twice");
   assert.deepEqual(await readFile(join(folder, "Attached/bill.jpg")), bytes);
 });
 

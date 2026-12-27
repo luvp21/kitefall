@@ -47,6 +47,7 @@ import { type LeftKind, readKind } from "./left-to.ts";
 import { type Way, tellWays } from "./ways.ts";
 import { readDetails, videoId } from "./youtube.ts";
 import { NOT_AN_ENGINE, isSearchEngine } from "./search-engines.ts";
+import { sortHanded, tellPick } from "./handed-files.ts";
 import { isWebFile, keepDownloaded } from "./web-file.ts";
 import { type WaitForFile, patienceFor, takeSaved, untilLeft } from "./saved-file.ts";
 
@@ -641,9 +642,9 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
   const ownList = () => lastList.map(({ title, url }) => `${title}: ${url}`);
 
   /** A file from an earlier job was checked then, and one that a website gave is not our work. Handing it over doesn't change it. */
-  const hasNewFile = async (files: readonly string[]) => (await Promise.all(files.filter((file) => !fromWeb.has(file)).map((file) => stat(join(folder, file)).then(({ mtimeMs }) => mtimeMs >= startedAt, () => true)))).some(Boolean);
+  const hasNewFile = async (files: readonly string[], fetched: readonly string[]) => (await Promise.all(files.filter((file) => !fromWeb.has(file) && !fetched.includes(file)).map((file) => stat(join(folder, file)).then(({ mtimeMs }) => mtimeMs >= startedAt, () => true)))).some(Boolean);
   /** A typed list was checked row by row, and moved files were counted. A file straight from a website shows by itself that it was found. Only work somebody else can look at is worth the wait: files, or a job big enough to need a plan. What was only sent, or put in a cart, can't be seen from outside. */
-  const isWorthChecking = ({ isDone }: Result, hasNew: boolean) => isDone && !isHandedOver && !list.isTyped() && !tidy.isDone() && canRunCommands && checks < MAX_CHECKS && (hasNew || (plan !== null && sent.length === 0 && !hasFilledCart && fromWeb.size === 0));
+  const isWorthChecking = ({ isDone }: Result, hasNew: boolean, hasFetched: boolean) => isDone && !isHandedOver && !list.isTyped() && !tidy.isDone() && canRunCommands && checks < MAX_CHECKS && (hasNew || (plan !== null && sent.length === 0 && !hasFilledCart && fromWeb.size === 0 && !hasFetched));
   /** Reads the page again and compares it with what was typed. A second agent can't do that, as it would open the form anew and find it empty. */
   async function readPageBack(): Promise<{ isRead: boolean; fixes: string | null }> {
     if (!surface || puts.length === 0 || sent.length > 0) return { isRead: false, fixes: null };
@@ -693,9 +694,18 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
 
   let isToldOfStep = false;
   let isToldOfBlanks = false;
+  let isToldToPick = false;
   async function close({ args }: Move, isLast: boolean): Promise<Closed<Result>> {
-    const result = readResult(args);
+    const named = readResult(args);
+    const { files, fetched } = await sortHanded(folder, named.files);
+    const result = { ...named, files };
     if (!isLast) {
+      if (result.isDone && !isToldToPick && files.length > 1 && fetched.length > 0) {
+        isToldToPick = true;
+        // The picture on the phone has to be of the file that is left.
+        isShown = false;
+        return { again: tellPick(files) };
+      }
       if (result.isDone && !result.yourStep && readKind(args.still_to_do) && !isToldOfStep) {
         isToldOfStep = true;
         return { again: `Not finished yet: still_to_do is ${words(args.still_to_do)}, but your_step is empty. Finish again and say in your_step what the user has to do. If nothing is left for them, use nothing.` };
@@ -704,8 +714,8 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
       if (blanks.length > 0) { isToldOfBlanks = true; step("crew", "Filling in what was left open"); return { again: tellBlanks([...new Set(blanks)], details.list().map(writtenFact)) }; }
       const back = result.isDone ? await readPageBack() : { isRead: false, fixes: null };
       if (back.fixes) return { again: back.fixes };
-      const hasNew = await hasNewFile(result.files);
-      const isDue = isWorthChecking(result, hasNew) && (!back.isRead || result.files.length > 0);
+      const hasNew = await hasNewFile(result.files, fetched);
+      const isDue = isWorthChecking(result, hasNew, fetched.length > 0) && (!back.isRead || result.files.length > 0);
       const isFine = isDue && !hasNew && checks === 0 && await isPlainlyRight({ request: request(), summary: result.summary, details: result.details, seen }, judge.answersAll);
       const fixes = isDue && !isFine ? await check(result) : null;
       if (fixes) return { again: fixes };
