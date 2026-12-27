@@ -111,6 +111,21 @@ test("suggestions under a field can be pressed, also when the page doesn't say t
   assert.doesNotMatch(after, /suggested|choice Trains run/, "text further down the page is no suggestion");
 });
 
+test("on a page that glides when it scrolls, the kite is already at the right place", async () => {
+  const { surface, page } = await chrome.openWindow(7);
+  await page.goto(`http://${host}/form`);
+  await page.evaluate(() => { document.documentElement.style.scrollBehavior = "smooth"; document.body.innerHTML = `<div style="height:2000px">Up here</div><button type="button" id="far">Chapter 1</button><div style="height:2000px"></div>`; });
+  await surface.scroll();
+  assert.ok(await page.evaluate(() => scrollY > innerHeight * 0.8), "what is read next must already be on the screen");
+  const read = await surface.read();
+  await surface.press("click", Number(/\[(\d+)\] button Chapter 1/.exec(read)?.[1]), false);
+  const apart = await page.evaluate(() => {
+    const frame = document.querySelector("kitefall-cursor")?.shadowRoot?.querySelector("i");
+    return Math.abs((frame?.getBoundingClientRect().top ?? 9999) - (document.querySelector("#far")?.getBoundingClientRect().top ?? 0));
+  });
+  assert.ok(apart < 12, `the kite is ${apart}px away from the button`);
+});
+
 test("types only into text fields, never into a checkbox", async () => {
   const { page, surface } = await chrome.openWindow(3);
   await surface.open(`http://${host}/`);

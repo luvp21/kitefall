@@ -165,7 +165,7 @@ export function factsIn(number) {
 export async function pointIn(number) {
   const element = document.querySelector(`[data-kitefall="${Number(number)}"]`);
   if (!element) return "There is no element with that number now";
-  element.scrollIntoView({ block: "center" });
+  element.scrollIntoView({ block: "center", behavior: "instant" });
   let host = /** @type {HTMLElement | null} */ (document.querySelector("kitefall-cursor"));
   if (!host) {
     host = document.createElement("kitefall-cursor");
@@ -272,7 +272,7 @@ export function wasHeldIn() {
 /** @returns {boolean} False if the end was reached before. */
 export function scrollIn() {
   const canGoOn = scrollY + innerHeight < document.documentElement.scrollHeight - 2;
-  scrollBy({ top: innerHeight * 0.85 });
+  scrollBy({ top: innerHeight * 0.85, behavior: "instant" });
   return canGoOn;
 }
 
