@@ -185,7 +185,7 @@ export async function openTelegram(through: string | Central, ownerFile: string,
     return {
       // "/status" from the menu is the same as the word.
       text: wordsOf(album).replace(/^\/(?=\p{L})/u, ""), ...(written.length < album.length ? { own: wordsOf(written) } : {}),
-      sentAt: album[0].date * SECOND, settled: () => settle(received), ...(command ? { command } : {}),
+      sentAt: album[0].date * SECOND, settled: () => settle(received), ...(command ? { command } : {}), ...(files.length > 0 ? { hasFiles: true } : {}),
       voice: async () => (recording ? { audio: await load(recording, MAX_VOICE_BYTES), type: plainType(recording.mime_type ?? "audio/ogg") } : null),
       files: () => Promise.all(files.map(async ({ name, file }) => ({ name, data: await load(file, MAX_FILE_BYTES) }))),
     };

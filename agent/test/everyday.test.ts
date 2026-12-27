@@ -145,3 +145,21 @@ test("a website that was passed over with a change is asked about again", async 
   assert.equal(await travel.mayBeOn("https://www.flipkart.com/"), false);
   assert.equal(await travel.mayBeOn("https://www.flipkart.com/"), true);
 });
+
+test("a job goes on in the tab of the one before it, or gets a new one if that was closed", async () => {
+  const names: string[] = [];
+  const bridge = createBridge((_, order) => everyday.tell(order), { panelWaitMs: 0, replyTimeoutMs: 500 });
+  const everyday = createEveryday({ bridge: () => bridge, launch: async () => {}, holdMs: 20, gapMs: 200, patienceMs: 0, opensWithinMs: 0 });
+  const open = [42];
+  let isOn = true;
+  void (async () => {
+    while (isOn) for (const { id, name, tabId } of await everyday.poll()) {
+      names.push(name);
+      bridge.reply(name === "new" ? { id, value: 43 } : open.includes(tabId) ? { id, value: "URL: https://a.example/paid" } : { id, problem: "That tab was closed" });
+    }
+  })();
+  assert.equal((await everyday.openTab(false, undefined, 42)).tabId, 42);
+  assert.deepEqual(names, ["read"], "nothing was opened");
+  assert.equal((await everyday.openTab(false, undefined, 7)).tabId, 43);
+  isOn = false;
+});

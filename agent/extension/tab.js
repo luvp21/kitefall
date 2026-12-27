@@ -2,23 +2,30 @@
 import { circleIn, seekSpotIn } from "./circle.js";
 import { PRIVATE_WORDS } from "./private.js";
 import { findIn, stateIn, stopWatchingIn, watchIn } from "./watch.js";
-import { chooseIn, clearCursorIn, factsIn, fillIn, holdFormsIn, pointIn, pressIn, readPageIn, robotCheckIn, scrollIn, wasHeldIn } from "./inpage.js";
+import { chooseIn, clearCursorIn, factsIn, fillIn, holdFormsIn, pointIn, pressIn, readPageIn, robotCheckIn, scrollIn, stageIn, stayIn, wasHeldIn } from "./inpage.js";
 
 const SETTLE_MS = 700;
 const TAP_MS = 150;
-const LOAD_LIMIT_MS = 10_000;
+const LOAD_LIMIT_MS = 20_000;
+const LOOK_MS = 150;
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 /** What each element was called when the user was asked about it. */
 const checked = new Map();
 
+const stageOf = (tabId) => chrome.scripting.executeScript({ target: { tabId }, func: stageIn, injectImmediately: true }).then(([{ result }]) => result, () => "coming");
+/** Waits until the page can be used. Chrome calls it complete only after its very last picture, and on a slow website every step would wait for that. */
 async function loaded(tabId) {
-  const giveUp = Date.now() + LOAD_LIMIT_MS;
-  while ((await chrome.tabs.get(tabId)).status !== "complete" && Date.now() < giveUp) await wait(150);
+  for (const giveUp = Date.now() + LOAD_LIMIT_MS; Date.now() < giveUp; await wait(LOOK_MS)) {
+    const { status, pendingUrl } = await chrome.tabs.get(tabId);
+    // Asked every time, as the page only notices that it is being left once it was asked.
+    const stage = await stageOf(tabId);
+    if (status === "complete" || (!pendingUrl && stage === "here")) return;
+  }
 }
 
 /** `site` is the only website of a handed-over tab. It is null in a window Kitefall opened itself, which may go anywhere. */
 export async function obey({ tabId, site, name, args }) {
-  await loaded(tabId);
+  if (name !== "stay") await loaded(tabId);
   const { url = "", windowId } = await chrome.tabs.get(tabId);
   const isWebsite = URL.canParse(url) && /^https?:$/.test(new URL(url).protocol);
   if (site !== null && !(isWebsite && new URL(url).origin === site)) throw new Error(`The tab is no longer on ${site}, the only site that was handed over`);
@@ -41,6 +48,8 @@ export async function obey({ tabId, site, name, args }) {
     },
     fill: (...given) => onElement(fillIn, given),
     choose: (...given) => onElement(chooseIn, given),
+    /** A file came instead of a new page. */
+    stay: () => inPage(stayIn),
     async press(number, action, isAllowed) {
       const failed = await inPage(pointIn, [number]);
       if (failed) return { wasSent: false, failed };

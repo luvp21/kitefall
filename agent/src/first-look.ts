@@ -26,11 +26,26 @@ async function lookAt(folder: string, path: string, signal: AbortSignal): Promis
   return { path, text, file: null };
 }
 
+const isReadable = (path: string) => PICTURE.test(path) || PDF.test(path);
 /** Pictures and PDFs are read before their job gets a name, or a bill would be called a form. A file that can't be read is left to the job itself. */
 export async function firstLook(folder: string, files: readonly string[], look = lookAt): Promise<Look[]> {
-  const readable = files.filter((path) => PICTURE.test(path) || PDF.test(path)).slice(0, MOST_FILES);
+  const readable = files.filter(isReadable).slice(0, MOST_FILES);
   const looks = await Promise.all(readable.map((path) => look(folder, path, AbortSignal.timeout(WITHIN_MS)).catch((cause) => { console.warn(`${path} could not be read ahead:`, cause.message); return null; })));
   return looks.filter((one): one is Look => one !== null && one.text.trim() !== "" && one.text.trim() !== UNREAD);
+}
+
+/** Begins to read a file as soon as it comes, while the user still says what to do with it. */
+export function createReader(folder: string, look = lookAt) {
+  const begun = new Map<string, Promise<Look>>();
+  return {
+    begin(path: string) {
+      if (!isReadable(path)) return;
+      const reading = look(folder, path, AbortSignal.timeout(WITHIN_MS));
+      reading.catch(() => { /* Whoever needs it hears about it. */ });
+      begun.set(path, reading);
+    },
+    look: (files: readonly string[]) => firstLook(folder, files, (place, path, signal) => { const reading = begun.get(path); begun.delete(path); return reading ?? look(place, path, signal); }),
+  };
 }
 
 /** For whoever names the jobs. */

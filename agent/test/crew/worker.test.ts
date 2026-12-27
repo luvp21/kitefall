@@ -21,7 +21,7 @@ let folder = "";
 before(async () => { folder = await mkdtemp(join(tmpdir(), "kitefall-work-")); await writeFile(join(folder, "keep.txt"), "mine"); });
 after(() => rm(folder, { recursive: true, force: true }));
 
-function start(moves: Parameters<typeof script>[0], more: Partial<Reporter> = {}, job = "Write the total\nWrite 40 into total.txt", ways: readonly Way[] = [], earlier = "", { surface, saved = [], onAnswer, said = "write the total, and book the train" }: { surface?: Surface; said?: string; saved?: Detail[]; onAnswer?: (question: string, answer: string) => Promise<Detail[]> } = {}, home = folder) {
+function start(moves: Parameters<typeof script>[0], more: Partial<Reporter> = {}, job = "Write the total\nWrite 40 into total.txt", ways: readonly Way[] = [], earlier = "", { surface, hasTabLeft = false, saved = [], onAnswer, said = "write the total, and book the train" }: { surface?: Surface; hasTabLeft?: boolean; said?: string; saved?: Detail[]; onAnswer?: (question: string, answer: string) => Promise<Detail[]> } = {}, home = folder) {
   const lessons: Lesson[] = [];
   const opened: string[] = [];
   const model = script(moves);
@@ -33,7 +33,7 @@ function start(moves: Parameters<typeof script>[0], more: Partial<Reporter> = {}
     crew: ({ check }) => { if (check) checks.push(check); }, ask: async ({ text }) => { asked.push(text); return "no"; }, ...more,
   };
   const result = doTask(job, {
-    folder, ways, onAnswer, onLesson: (lesson) => { lessons.push(lesson); }, said, others: ["Book the train"], earlier, trusted: "", language: "English", canRunCommands: true, isHandedOver: false,
+    folder, ways, onAnswer, onLesson: (lesson) => { lessons.push(lesson); }, said, others: ["Book the train"], earlier, trusted: "", language: "English", canRunCommands: true, isHandedOver: false, hasTabLeft,
     openSurface: async () => { if (!surface) throw new Error("no browser here"); return surface; }, allowedLocal: [], report, signal: new AbortController().signal, skills: [], plugins: [],
     places: { home, store: join(home, ".store") }, keepFile: async (path) => path, rowsBefore: null, details: { list: () => saved.filter(({ value }) => value), skipped: () => saved.filter(({ value }) => !value), all: () => saved, set: async (list) => [...list], add: async (item) => [item] }, readPages: async () => "", keepWebFile: async (url) => `Downloaded/${url.split("/").at(-1)}`, savePages: async () => {}, openTabs: async (urls) => { opened.push(...urls); return true; }, think: model.think,
   });
@@ -134,7 +134,7 @@ function orderForm(empty: string[] = []) {
   const pressed: boolean[] = [];
   const surface: Surface = {
     read: async () => "[1] button Submit order", robotCheck: async () => null, facts: async () => ({ tag: "button", type: "submit", label: "Submit order", form: { isSearch: false, fields: 3, empty } }),
-    press: async (_, __, isAllowed) => { pressed.push(isAllowed); return true; }, fill: async () => {}, choose: async () => {}, open: async () => {}, scroll: async () => {}, handOver: async () => {}, circle: async () => "clear", release: async () => {},
+    press: async (_, __, isAllowed) => { pressed.push(isAllowed); return true; }, fill: async () => {}, choose: async () => {}, open: async () => {}, scroll: async () => true, handOver: async () => {}, circle: async () => "clear", release: async () => {},
   };
   return { surface, pressed };
 }
@@ -245,7 +245,7 @@ function cityForm(keeps: () => boolean) {
   let city = "";
   const surface: Surface = {
     read: async () => `URL: http://course.example/\n[1] input City (has: "${city}")`, robotCheck: async () => null, facts: async () => ({ tag: "input", type: "text", label: "City", form: { isSearch: false, fields: 1, empty: [] } }),
-    press: async () => true, fill: async (_, text) => { if (keeps()) city = text; }, choose: async () => {}, open: async () => {}, scroll: async () => {}, handOver: async () => {}, circle: async () => "clear", release: async () => {},
+    press: async () => true, fill: async (_, text) => { if (keeps()) city = text; }, choose: async () => {}, open: async () => {}, scroll: async () => true, handOver: async () => {}, circle: async () => "clear", release: async () => {},
   };
   return surface;
 }
@@ -364,4 +364,47 @@ test("a folder outside the work folder opens after a yes, and stays shut after a
   assert.deepEqual(shut.asked, ["Read files in College"]);
   assert.doesNotMatch(shut.model.last(), /Ravi 40/);
   await rm(home, { recursive: true });
+});
+
+/** A tax office with a search, a receipt to download, and nothing below. */
+function taxOffice(label: string) {
+  const pressed: boolean[] = [];
+  let opened = 0;
+  const surface: Surface = {
+    read: async () => `URL: http://tax.example/dues\n[1] button ${label}\nTotal outstanding 0.00`, robotCheck: async () => null, facts: async () => ({ tag: "button", type: "submit", label, form: { isSearch: false, fields: 1, empty: [], written: 1 } }),
+    press: async (_, __, isAllowed) => { pressed.push(isAllowed); return isAllowed; }, expectFile: async () => async () => ({ name: "77001.pdf", data: Buffer.from("%PDF-1.4") }),
+    fill: async () => {}, choose: async () => {}, open: async () => { opened += 1; }, scroll: async () => false, handOver: async () => {}, circle: async () => "clear", release: async () => {},
+  };
+  return { surface, pressed, opened: () => opened };
+}
+const pressOne = { name: "click", args: { element: 1 } };
+const openDues = { name: "open_url", args: { url: "https://tax.example/dues" } };
+
+test("looking up dues asks nobody, and the same page is not opened and searched all over again", { skip }, async () => {
+  const office = taxOffice("Search Dues");
+  const { asked, model, result } = start([openDues, pressOne, { name: "scroll_down", args: {} }, openDues, done], {}, "Is my tax pending?", [], "", { surface: office.surface });
+  await result;
+  assert.deepEqual([asked, office.pressed], [[], [true]], "the page may send its form right away");
+  assert.equal(office.opened(), 1);
+  const told = model.asked.at(-1)?.messages.map(({ content }) => content).join("\n") ?? "";
+  assert.match(told, /You have seen the whole page/);
+  assert.match(told, /Not opened, because you are on this page already/);
+});
+
+test("a receipt that a press saved is in the work folder, and goes to the user without a question or a check", { skip }, async () => {
+  const office = taxOffice("Download");
+  const { asked, steps, checks, model, result } = start([openDues, pressOne, { name: "finish", args: { is_done: true, summary: "Here is the receipt", files: ["Downloaded/77001.pdf"] } }], {}, "Download my latest tax receipt", [], "", { surface: office.surface });
+  assert.deepEqual((await result).files, ["Downloaded/77001.pdf"]);
+  assert.deepEqual([asked, office.pressed, checks.length], [[], [true], 0]);
+  assert.ok(steps.some((step) => /Got 77001\.pdf/.test(String(step))), JSON.stringify(steps));
+  assert.match(model.asked.at(-1)?.messages.at(-1)?.content ?? "", /in the work folder as “Downloaded\/77001\.pdf”/);
+});
+
+test("a job that goes on where another stopped can look at the page first", { skip }, async () => {
+  const office = taxOffice("Download");
+  const { model, result } = start([{ name: "look_at_page", args: {} }, done], {}, "Download the receipt", [], "", { surface: office.surface, hasTabLeft: true });
+  await result;
+  assert.match(model.asked[0].messages.at(-1)?.content ?? "", /still open, on the page it ended on/);
+  assert.match(model.asked.at(-1)?.messages.at(-1)?.content ?? "", /Total outstanding 0\.00/);
+  assert.equal(office.opened(), 0);
 });

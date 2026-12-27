@@ -36,8 +36,11 @@ export async function keepAttached(folder: string, name: string, data: Buffer, p
 }
 
 const WHERE = "Attached, in the work folder:";
+const NOTHING_SAID = "Read this, tell me what it says and do what it needs.";
 /** The user's message together with what they attached to it. */
-export const withFiles = (text: string, files: readonly string[]) => (files.length === 0 ? text : `${text || "Read this, tell me what it says and do what it needs."}\n${WHERE} ${files.join(", ")}`);
+export const withFiles = (text: string, files: readonly string[]) => (files.length === 0 ? text : `${text || NOTHING_SAID}\n${WHERE} ${files.join(", ")}`);
+/** Whether a job came from files without a word. */
+export const isWordless = (said: string) => said.startsWith(`${NOTHING_SAID}\n${WHERE}`);
 /** Files without a word are one job, so there is nothing to split. Null if the user did say something. */
 export function onlyFiles(text: string, files: readonly string[]): { title: string; details: string } | null {
   if (files.length === 0 || text !== withFiles("", files)) return null;

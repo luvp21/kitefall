@@ -6,6 +6,7 @@ import { type Language, inWords, languageOf } from "./language.ts";
 import { isReady, readyWords, stepLine } from "./left-to.ts";
 import { type Choices, type Extras, type Incoming, type Line, PAGE } from "./line.ts";
 import { createApp } from "./phone-app/app.ts";
+import { type Message, createPhotoFirst, isBare, photoBefore, together } from "./photo-first.ts";
 import type { Office } from "./phone-app/office.ts";
 import type { Ring } from "./ring.ts";
 import { writtenQuestion } from "./ring-words.ts";
@@ -110,10 +111,12 @@ type Options = {
   understand?: typeof meaningOf;
   /** Tells a new request from an answer to a question that takes any words. */
   leavesOpen?: typeof isSomethingElse;
+  /** How long a photo without a word waits for the words. */
+  photoWaitsMs?: number;
 };
 
 /** Takes jobs from the user's phone, and sends back results, pictures and questions. */
-export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past, shot, listen, give, attach, openFile, answerRing, arrived, understand = meaningOf, leavesOpen = isSomethingElse }: Options) {
+export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past, shot, listen, give, attach, openFile, answerRing, arrived, understand = meaningOf, leavesOpen = isSomethingElse, photoWaitsMs }: Options) {
   let told: ReadonlySet<string> = new Set(past.map(({ id }) => id));
   let asked: Asked | null = null;
   /** Older questions that a newer one took the place of. Their buttons still work, and they are asked again once nothing newer is open. */
@@ -268,12 +271,12 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
     await say(words("That question is closed, so this button did nothing.", "Woh sawaal band ho chuka hai, toh is button se kuch nahi hua."));
   }
 
-  async function handle(incoming: Incoming) {
+  async function handle(incoming: Incoming, ready?: Message) {
     if (incoming.about) { await takePress(incoming); return; }
     if (incoming.command && await app?.command(incoming.command, incoming.text.replace(/^\w+\s*/, "").trim())) return;
-    const message = await read(incoming);
+    const message = ready ?? await read(incoming);
     if (!message) return;
-    const { text, files, isSpoken } = message;
+    const { text, files, isSpoken, own = incoming.own } = message;
     const waitsSince = app?.waitsSince() ?? 0;
     const isForPage = waitsSince > (rang?.at ?? 0);
     if (app && waitsSince && isForPage && !incoming.command) { await app.take(text, files); return; }
@@ -292,7 +295,7 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
     if (await takeTick(text)) return;
     if (files.length === 0 && await takeLooseAnswer(text, incoming.sentAt)) return;
     if (readAnswer(text)) { await say(words("There is no open question right now.", "Abhi koi sawaal khula nahi hai.")); return; }
-    const { isShown, ...taken } = await takeWork(text, isSpoken, files, incoming.sentAt, incoming.own);
+    const { isShown, ...taken } = await takeWork(text, isSpoken, files, incoming.sentAt, own);
     if (!isShown) await tellTaken(taken);
     await passOver(open);
   }
@@ -303,7 +306,7 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
   async function takeWork(text: string, isSpoken: boolean, files: readonly string[], sentAt: number, own = text): Promise<Taken & { isShown?: boolean }> {
     const known = new Set(tasks().list().map(({ id }) => id));
     const { now, later, rang: late = [], passedOn = [], noted = [], facts = [], unseen = [], kept = [], unclear = [], isChatter = false, isLift = false } = await give(text, isSpoken, files, sentAt, own);
-    const heard = isSpoken ? [`🎙️ “${text}”`] : [];
+    const heard = isSpoken ? [`🎙️ “${own}”`] : [];
     // The first move comes as a page.
     if (isLift) { if (heard.length > 0) await say(heard[0]); await app?.show("lift"); return { ...NOTHING_TAKEN, isShown: true }; }
     const started = tasks().list().filter(({ id, note }) => !known.has(id) && note.from === "phone").map(({ id }) => id);
@@ -339,7 +342,7 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
   }
 
   /** Voice notes and files become words, with the files kept in the work folder. Null if something was wrong, which was said. */
-  async function read(incoming: Incoming): Promise<{ text: string; files: string[]; isSpoken: boolean } | null> {
+  async function read(incoming: Incoming): Promise<Message | null> {
     const voice = await incoming.voice();
     const files: string[] = [];
     // One after the other, so two photos in one message don't fight over a name.
@@ -356,12 +359,38 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
     return { text, files, isSpoken: voice !== null };
   }
 
+  /** One message after the other, also when the time of a photo is up in between. */
+  let turn: Promise<void> = Promise.resolve();
+  const inTurn = (run: () => Promise<void>) => { turn = turn.then(run).catch(tellFailed); return turn; };
+  const photos = createPhotoFirst({
+    read, waitMs: photoWaitsMs,
+    onAlone: (photo, message) => void inTurn(async () => { try { if (message) await handle(photo, message); } finally { await settle(photo); } }),
+  });
+  /** Whether a photo could be what was asked for. */
+  const isWanted = () => Boolean((asked?.question.kind === "question" && !asked.isPassed && isOpen(asked)) || app?.waitsSince());
+  /** A photo waits for the words that say what to do with it. The next message has them, or else it is on its own. */
+  async function take(incoming: Incoming) {
+    if (isBare(incoming) && !isWanted()) {
+      await photos.hold(incoming);
+      await say(words("Got it. Tell me what to do with it, or I’ll see for myself.", "Mil gaya. Batao iska kya karna hai, warna main khud dekh leta hoon."));
+      return;
+    }
+    let done = [incoming];
+    try {
+      if (CANCEL.has(plain(incoming.text))) { const photo = photos.drop(); if (photo) done = [photo, incoming]; }
+      const joined = isWork(incoming) ? await photos.joining(incoming) : null;
+      if (joined) done = [joined.photo, incoming];
+      const message = joined && together(joined.message, await read(incoming));
+      if (message || !joined) await handle(incoming, message ?? undefined);
+    } finally { for (const one of done) await settle(one); }
+  }
+
+  const isAsking = () => Boolean((asked && isOpen(asked)) || rang || app?.waitsSince());
   const isWork = ({ text, command }: Incoming) => !command && !STATUS.has(plain(text)) && !readAnswer(text);
   /** After a short sleep, a reply still belongs to the question that is open. So only work that answers nothing has waited then. */
   function isLate(incoming: Incoming): boolean {
     if (hasWaited(incoming)) return true;
-    const isAsking = Boolean((asked && isOpen(asked)) || rang || app?.waitsSince());
-    const isReply = isAsking || CANCEL.has(plain(incoming.text)) || TICKED.test(plain(incoming.text));
+    const isReply = isAsking() || CANCEL.has(plain(incoming.text)) || TICKED.test(plain(incoming.text));
     return !isReply && isWork(incoming) && hasWaited(incoming, Date.now(), line.awakeSince?.());
   }
 
@@ -378,19 +407,25 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
     const sorted = work.length > 0 ? arrived?.(work) : undefined;
     let taken = NOTHING_TAKEN;
     for (const incoming of all) {
-      if (work.includes(incoming)) {
+      const place = work.indexOf(incoming);
+      // A photo without a word goes with what was sent right after it.
+      if (place >= 0 && photoBefore(work, place + 1)) continue;
+      const photo = place >= 0 ? photoBefore(work, place) : null;
+      if (place >= 0) {
         let found: { text: string; ids: readonly string[] } = { text: incoming.text, ids: [] };
         try {
-          const message = await read(incoming);
+          const isCancelled = CANCEL.has(plain(incoming.text));
+          const message = together(photo && !isCancelled ? await read(photo) : null, await read(incoming));
           if (message && CANCEL.has(plain(message.text))) await stopAll();
           else if (message) {
-            const { started, parts, kept, unclear } = await takeWork(message.text, message.isSpoken, message.files, incoming.sentAt, incoming.own);
+            const { started, parts, kept, unclear } = await takeWork(message.text, message.isSpoken, message.files, incoming.sentAt, message.own ?? incoming.own);
             taken = { started: [...taken.started, ...started], parts: [...taken.parts, ...parts], kept: [...taken.kept, ...kept], unclear: [...taken.unclear, ...unclear] };
             found = { text: message.text, ids: [...started, ...[...kept, ...unclear].map(({ id }) => id)] };
           }
         } catch (cause) { await tellFailed(cause); }
-        sorted?.(work.indexOf(incoming), found.text, found.ids);
+        for (const one of photo ? [photo, incoming] : [incoming]) sorted?.(work.indexOf(one), found.text, found.ids);
       }
+      if (photo) await settle(photo);
       await settle(incoming);
     }
     waited = taken.started;
@@ -425,8 +460,7 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
         const late = news.filter(isLate);
         if (late.length > 0) await handleWaited(late);
         for (const incoming of news.filter((item) => !late.includes(item))) {
-          await handle(incoming).catch(tellFailed);
-          await settle(incoming);
+          await inTurn(() => take(incoming));
         }
         isDown = false;
       } catch (cause: any) {
@@ -475,7 +509,7 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
     /** Sends a spoken summary, for people who sent a voice note. */
     sendVoice: (recording: Buffer) => say("", { file: { data: recording, type: "audio/mpeg" } }),
     start() { void pollForever(); if (line.followsEveryMs) void followForever(line.followsEveryMs); },
-    stop: () => { isStopped = true; line.stop(); },
+    stop: () => { isStopped = true; photos.drop(); line.stop(); },
   };
 }
 export type Phone = ReturnType<typeof createPhone>;

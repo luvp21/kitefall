@@ -9,6 +9,9 @@ import { isMac } from "./system.ts";
 const text = { type: "string" };
 const named = { type: "string", description: "The words of the element you mean, copied from its line on the current page" };
 const number = { type: "integer", description: "The number at the start of that same line" };
+/** Only for a job that goes on where another one stopped. */
+export const LOOK_TOOL = defineTool("look_at_page", "See the page that is open in your tab now, without changing anything", {});
+export const TAB_LEFT = "\n\nThe tab that earlier job worked in is still open, on the page it ended on, and it is your tab now. If this job needs that website, call look_at_page before anything else and go on from there. Opening the website and typing everything in again would only do the same work twice.";
 export const TOOLS = [
   ...LOOKUP_TOOLS.filter(({ function: { name } }) => name !== "find_videos"),
   defineTool("open_url", "Open a public website in this task's Chrome window.", { url: text }),

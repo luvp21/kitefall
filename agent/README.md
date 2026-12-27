@@ -87,8 +87,10 @@ or a PDF. Say what should happen with it, or send it without a word: a photo of 
 one step left for you.
 
 Ask "is this pending or paid?" and Kitefall doesn't trust the paper. It opens the website printed on the bill, looks up your number there
-and tells you what is due today, what was paid last and when. Looking something up needs no yes. If the page has a CAPTCHA, that part is yours.
+and tells you what is due today. If the page has a CAPTCHA, that part is yours. Then say "download the receipt": it goes on in the same tab, and
+the file comes to your chat. Searching, downloading, printing and going to the next page need no yes.
 
+- From your phone, a photo without a word waits 15 seconds for the words or the voice note that say what to do with it, so both are one job.
 - A paper photographed on its side is turned upright before it is read.
 - Sarvam's Document AI reads print and handwriting in 22 Indian languages and English. A PDF that already has text is read on your
   laptop, and only its scanned pages are sent.

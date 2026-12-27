@@ -1,6 +1,6 @@
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { OFFERED } from "./crew/pages-read.ts";
-import { type BrowserContext, type Page, chromium } from "playwright-core";
+import { type BrowserContext, type Download, type Page, chromium } from "playwright-core";
 import { circleIn, seekSpotIn } from "../extension/circle.js";
 import { PRIVATE_WORDS } from "../extension/private.js";
 import { chooseIn, clearCursorIn, factsIn, pointIn, readPageIn, robotCheckIn, scrollIn } from "../extension/inpage.js";
@@ -8,8 +8,10 @@ import { listWindow } from "./batch/own-window.ts";
 import { isPublicUrl } from "./gate.ts";
 import { inTime } from "./in-time.ts";
 import { CHROME_FLAGS, UNSEEN_CHROME_FLAGS } from "./system.ts";
+import type { WaitForFile } from "./saved-file.ts";
 import { type Surface, noProblem, someFacts } from "./surface.ts";
 import { isFileType, isWebFile } from "./web-file.ts";
+import { MAX_FILE } from "./attached.ts";
 
 const APPROVAL_LASTS_MS = 8000;
 const ACTION_TIMEOUT_MS = 6000;
@@ -17,6 +19,7 @@ const PAGE_TIMEOUT_MS = 25_000;
 /** Longer than any of the limits inside. A page whose own code never stops would otherwise hold a job forever. */
 const ANSWER_MS = 32_000;
 const SETTLE_MS = 600;
+const FILE_LOOK_MS = 200;
 const READ_TIMEOUT_MS = 12_000;
 const READ_SETTLE_MS = 800;
 const MAX_ARTICLE = 7000;
@@ -102,6 +105,23 @@ async function moveWindow(context: BrowserContext, page: Page, bounds: ReturnTyp
   await session.detach();
 }
 
+/** Chrome tells of a file here, so nobody has to look for it in a folder. */
+async function expectFrom(page: Page): Promise<WaitForFile> {
+  const files: Download[] = [];
+  const note = (file: Download) => { files.push(file); };
+  page.on("download", note);
+  return async (beginsMs, signal) => {
+    try {
+      for (const giveUp = Date.now() + beginsMs; files.length === 0 && Date.now() < giveUp;) { signal?.throwIfAborted(); await page.waitForTimeout(FILE_LOOK_MS); }
+      const [file] = files;
+      if (!file) return null;
+      const path = await file.path();
+      const { size } = await stat(path);
+      return { name: file.suggestedFilename(), data: size > MAX_FILE ? null : await readFile(path) };
+    } finally { page.off("download", note); }
+  };
+}
+
 function controlPage(page: Page, guard: Guard): Surface {
   const find = (number: number) => page.locator(`[data-kitefall="${Number(number)}"]`);
   return {
@@ -128,6 +148,7 @@ function controlPage(page: Page, guard: Guard): Surface {
       await page.waitForTimeout(SETTLE_MS);
       return !guard.blocked;
     },
+    expectFile: () => expectFrom(page),
     async open(url) { await page.goto(url, { timeout: PAGE_TIMEOUT_MS, waitUntil: "domcontentloaded" }); },
     scroll: () => page.evaluate(scrollIn),
     async handOver(isUsing) {

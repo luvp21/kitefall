@@ -16,14 +16,14 @@ import { openTelegram } from "./telegram.ts";
 import { openWhatsApp } from "./whatsapp.ts";
 import { createEveryday } from "./everyday.ts";
 import { createBridge } from "./handed-tab.ts";
-import { type Look, carryLooks, firstLook, tellLooks } from "./first-look.ts";
+import { type Look, carryLooks, createReader, tellLooks } from "./first-look.ts";
 import { keepGoing } from "./focus.ts";
 import { openHistory } from "./history.ts";
 import { planLastDates } from "./last-dates.ts";
 import { listen } from "./listen.ts";
 import { BUILT_IN_SKILLS, HOME as home, OWN_SKILLS } from "./paths.ts";
 import { type Language, inWords, languageOf } from "./language.ts";
-import { asAnswer, isOnlyAnswer, keepAttached, onlyFiles, shareFiles } from "./attached.ts";
+import { asAnswer, isOnlyAnswer, isWordless, keepAttached, onlyFiles, shareFiles } from "./attached.ts";
 import { createPhone } from "./phone.ts";
 import type { Office } from "./phone-app/office.ts";
 import { canSandbox, readText, writeFile } from "./sandbox.ts";
@@ -144,11 +144,12 @@ async function openOurTabs(id: string, urls: readonly string[]): Promise<void> {
 const openInOrder = (id: string, urls: readonly string[]) => openOurTabs(id, urls.length > 1 ? [`http://127.0.0.1:${port}/list?id=${id}`, ...urls] : urls);
 
 /** In the Chrome the user is signed in to, if they allowed that, and otherwise in Kitefall's own. */
-async function openWindowFor({ id, slot }: Task, report: Reporter, signal: AbortSignal) {
+async function openWindowFor(task: Task, report: Reporter, signal: AbortSignal) {
+  const { id, slot } = task;
   const isInTheirs = settings.get().isInMyChrome;
   if (isInTheirs && await everyday.reach(signal)) {
     if (everyday.isOld()) report.step("web", "Your Chrome still runs an older Kitefall, so this opens a window. Press Alt+B there once and it updates itself");
-    const { tabId, surface, picture } = await everyday.openTab(await idleMs() < BUSY_MS, signal);
+    const { tabId, surface, picture } = await everyday.openTab(await idleMs() < BUSY_MS, signal, tabLeftFor(task));
     windows.set(id, picture);
     theirTabs.set(id, tabId);
     return surface;
@@ -162,6 +163,12 @@ async function openWindowFor({ id, slot }: Task, report: Reporter, signal: Abort
 
 /** The jobs this one builds on. */
 const earlierOf = (task: Task) => leadingTo(task, tasks.list());
+/** The tab in the user's Chrome that the job before this one worked in, unless another job is in it now. */
+function tabLeftFor(task: Task): number | null {
+  const left = earlierOf(task).flatMap(({ id }) => theirTabs.get(id) ?? []).at(-1);
+  if (left === undefined || !settings.get().isInMyChrome || !everyday.isHere()) return null;
+  return tasks.list().some((other) => other.id !== task.id && !isOver(other) && theirTabs.get(other.id) === left) ? null : left;
+}
 
 const tasks = createTasks(
   // Skills are read for every job, as the last one may have added one.
@@ -175,6 +182,7 @@ const tasks = createTasks(
     readPages, keepWebFile: webFiles.keep, savePages: (pages) => history.savePages(task.id, pages),
     openTabs: async (urls) => { if (tandem.isHolding()) return false; await openInOrder(task.id, urls); return true; },
     places: { home: homedir(), store: join(home, "tidied") }, keepFile: saveNew, rowsBefore: task.rows,
+    hasTabLeft: !task.tab && tabLeftFor(task) !== null,
     openSurface: async () => (task.tab ? bridge.controlTab(task.tab, signal) : openWindowFor(task, report, signal)),
   })).finally(() => keepLastPicture(task.id)),
   (list) => { history.save(list); control.showTasks(list); phone?.review(list); callUser(list); tellIfSettled(list); tellIfCut(list); keepLastDates(list); if (isTickedElsewhere(list)) lift.stop(); },
@@ -201,11 +209,12 @@ function keepLastDates(list: readonly Task[]) {
 const moments = watchMoments({ list: routines.list, idleMs, onMoment: ({ id }) => routines.reach(id) });
 const clockWords = new Intl.DateTimeFormat("en-IN", { weekday: "short", hour: "numeric", minute: "2-digit" });
 
+const reader = createReader(folder);
 /** Starts what can start now, and keeps the rest for its time. Returns the name of each job. */
 async function give(text: string, isSpoken: boolean, from: Source, files: readonly string[] = [], sentAt = Date.now(), own = text): Promise<Given> {
   const stuck = !hasWaited({ sentAt }) && (from === "laptop" || phone?.hasPages) && files.length === 0 ? readStuck(text) : null;
   if (stuck) { startLift(null, stuck.goal, languageOf(text), from); return { now: [], later: [], isLift: true }; }
-  const looks = await firstLook(folder, files);
+  const looks = await reader.look(files);
   const wordless = onlyFiles(text, files);
   // "Could you send a photo of it?" is answered by the photo alone. If two jobs asked for one, its text decides.
   const askedFor = wordless && !hasWaited({ sentAt }) ? tasks.list().filter(({ question }) => question?.kind === "question" && speaksOfFiles(question.text)) : [];
@@ -246,7 +255,7 @@ const recentJobs = () => tasks.list().filter((task) => !isOver(task) || (task.st
 async function sortOut(text: string, from: Source, files: readonly string[] = [], sentAt = Date.now(), looks: readonly Look[] = [], ownWords = text) {
   const recent = recentJobs();
   const [{ language, jobs, isChatter }, heard, about] = await Promise.all([
-    splitTasks(text, recent.map((task): Earlier => ({ title: task.title, isGoingOn: !isOver(task), summary: task.result?.summary ?? "", waitsFor: task.question?.text ?? null })), sentAt, tellLooks(looks)), ownWords ? learning.hear(ownWords, recent.map(({ title }) => title)) : [], ownWords ? learning.hearFacts(ownWords) : NOTHING_TOLD,
+    splitTasks(text, recent.map((task): Earlier => ({ title: task.title, isGoingOn: !isOver(task), summary: task.result?.summary ?? "", waitsFor: task.question?.text ?? null, isWordless: isWordless(task.note.text) })), sentAt, tellLooks(looks)), ownWords ? learning.hear(ownWords, recent.map(({ title }) => title)) : [], ownWords ? learning.hearFacts(ownWords) : NOTHING_TOLD,
   ]);
   const noted = await learning.keepStanding(heard);
   const facts = await learning.keepFacts(about.facts);
@@ -300,7 +309,7 @@ function showArrived(messages: Parameters<typeof arrival.open>[0]) {
 }
 const phone = phoneLine && createPhone({
   isHolding: () => tandem.isHolding(), isHoldingAll: () => tandemFrom === "phone" && tandem.isHolding(), office: () => office, line: phoneLine, tasks: () => tasks, past: history.past, shot: freshPicture, listen,
-  give: (text, isSpoken, files, sentAt, own) => give(text, isSpoken, "phone", files, sentAt, own), attach: (name, data) => keepAttached(folder, name, data),
+  give: (text, isSpoken, files, sentAt, own) => give(text, isSpoken, "phone", files, sentAt, own), attach: async (name, data) => { const path = await keepAttached(folder, name, data); reader.begin(path); return path; },
   openFile: readMade, answerRing: answerFromPhone, arrived: showArrived,
 });
 

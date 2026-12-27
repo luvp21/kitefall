@@ -20,21 +20,36 @@ export const addsToCart = ({ label, form }: ElementFacts) => ADDS_TO_CART.test(l
 /** A button that takes the user's money. One that only leads to the page for it, such as "Pay bill", is not. */
 export const isPayment = ({ tag, type, label }: Pick<ElementFacts, "tag" | "type" | "label">) => (tag === "button" || type === "submit" || type === "button") && PAYS.test(label.trim());
 
-const LOOKS_UP = /^(search|find|look ?up|show|view|check|track)\b.{0,30}$/i;
-const MOST_LOOKED_UP = 2;
-/** "Search dues" after one number, and perhaps the letters of a CAPTCHA. Finding something out sends nothing off and is no different from a search box. */
-const looksUp = ({ label, form }: ElementFacts) => LOOKS_UP.test(label.trim()) && !FINAL_WORDS.test(label) && !PROMISES.test(label) && form !== null && form.fields <= MOST_LOOKED_UP;
+/** "Check in" and "Show interest" are not looking something up: they tell someone about the user. */
+const LOOKS_UP = /^(search|find|look ?up|show(?! (my )?interest)|view|see|check(?![ -]?in\b)|track|filter|sort|refresh|go$|calculate|(get|fetch) (my |the |your )?(bill|dues|details|receipts?|status|report|statement|results?|certificate|list)|खोजें|देखें|શોધો|જુઓ)(?![\p{L}\p{M}]).{0,30}$/iu;
+const SAVES_FILE = /^(download|print|export|save (as|to) (a )?(pdf|excel|csv|file|device)|(get|open) (the )?(pdf|receipt)|डाउनलोड|ડાઉનલોડ)(?![\p{L}\p{M}]).{0,40}$/iu;
+const MOVES_ON = /^(next|back|previous|go back)( (page|step))?( ?[›»→>])?$/i;
+/** Trains from here to there on that day take a few fields. A form with more than this is about the user. */
+const MOST_LOOKED_UP = 8;
+/** With Enter the form does what its own button says, whatever the field is called. */
+const nameIn = (action: "click" | "enter", { label, form }: ElementFacts) => (action === "enter" ? form?.submit ?? "" : label).trim();
+
+/** Whether a button gives the user a file, such as "Download receipt". */
+export const savesFile = (label: string) => SAVES_FILE.test(label.trim()) && !FINAL_WORDS.test(label);
+/** Finding something out, saving a file and going on to the next page send nothing off in the user's name, so nobody is asked about them. */
+export function isSimple(action: "click" | "enter", facts: ElementFacts): boolean {
+  if (facts.form?.isSearch || addsToCart(facts)) return true;
+  const name = nameIn(action, facts);
+  if (FINAL_WORDS.test(name) || PROMISES.test(name)) return false;
+  return MOVES_ON.test(name) || ((LOOKS_UP.test(name) || savesFile(name)) && (facts.form?.fields ?? 0) <= MOST_LOOKED_UP);
+}
 
 /** Why using this element needs the user's yes, or null if it doesn't. Kept in code, so no web page can talk its way past it. */
-export function needsYes(action: "click" | "enter", { tag, type, label, form }: ElementFacts): string | null {
-  if (addsToCart({ tag, type, label, form })) return null;
+export function needsYes(action: "click" | "enter", facts: ElementFacts): string | null {
+  const { tag, type, label, form } = facts;
+  if (addsToCart(facts)) return null;
   const name = label || "this button";
   if (type === "checkbox" || type === "radio") return PROMISES.test(label) ? `Tick “${name}”` : null;
   if (tag === "a") return FINAL_LINK_WORDS.test(label) ? `Open “${name}”` : null;
+  if (isSimple(action, facts)) return null;
   const submits = action === "enter" ? tag !== "textarea" : type === "submit" || type === "image";
-  if (submits && form && !form.isSearch && form.fields > 0 && !looksUp({ tag, type, label, form })) return `Submit the form with “${name}”`;
+  if (submits && form && form.fields > 0) return `Submit the form with “${name}”`;
   if (action === "enter") return null;
-  if (form?.isSearch) return null;
   return (tag === "button" || type === "button" || type === "submit") && FINAL_WORDS.test(label) ? `Press “${name}”` : null;
 }
 

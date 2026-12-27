@@ -1,9 +1,12 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { z } from "zod";
 import type { PageState } from "./batch/ending.ts";
 import type { Target } from "./batch/pattern.ts";
+import { expectIn } from "./saved-file.ts";
 import { type Surface, noProblem, someFacts } from "./surface.ts";
 
 const REPLY_TIMEOUT_MS = 30_000;
@@ -63,7 +66,8 @@ export const surfaceBy = (send: Send): Omit<Surface, "open" | "release"> => ({
     noProblem(failed);
     return wasSent;
   },
-  scroll: async () => { await send("scroll"); },
+  scroll: async () => await send("scroll") !== false,
+  stay: async () => { await send("stay"); },
   handOver: async (isUsing) => { if (isUsing) await send("show"); },
   circle: async (mark) => circled.parse(await send("circle", mark)),
 });
@@ -76,7 +80,7 @@ export const rowPageBy = (send: Send): Omit<RowPage, "open" | "clear"> => ({
 });
 
 /** Lets a task work on a handed-over tab by sending orders to the side panel and waiting for its replies. */
-export function createBridge(tellPanel: (panel: string, order: Order) => boolean, { panelWaitMs = PANEL_WAIT_MS, replyTimeoutMs = REPLY_TIMEOUT_MS } = {}) {
+export function createBridge(tellPanel: (panel: string, order: Order) => boolean, { panelWaitMs = PANEL_WAIT_MS, replyTimeoutMs = REPLY_TIMEOUT_MS, downloads = join(homedir(), "Downloads") } = {}) {
   const waiting = new Map<string, (reply: Reply) => void>();
 
   async function deliver({ panel, tabId, site }: Place, waitMs: number, signal: AbortSignal | undefined, name: string, args: unknown[]): Promise<unknown> {
@@ -117,7 +121,7 @@ export function createBridge(tellPanel: (panel: string, order: Order) => boolean
     /** Once the signal says stop, no further order reaches the tab. */
     controlTab(tab: HandedTab, signal?: AbortSignal): Surface {
       const send = sender(tab, signal);
-      return { ...surfaceBy(send), open: openIn(tab, send), release: async () => { await deliver(tab, 0, undefined, "clear", []); } };
+      return { ...surfaceBy(send), expectFile: () => expectIn(downloads), open: openIn(tab, send), release: async () => { await deliver(tab, 0, undefined, "clear", []); } };
     },
     /** The same tab, for typing a list into it the way the user showed. */
     typeInTab(tab: HandedTab, signal?: AbortSignal): RowPage {

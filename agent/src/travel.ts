@@ -11,6 +11,9 @@ export function ownerOf(url: string): string {
   return parts.slice(SHARED_ENDING.test(parts.slice(-2).join(".")) ? -3 : -2).join(".");
 }
 
+const plainPage = (url: string) => { const { host, pathname, search, hash } = new URL(url); return `${host.replace(/^www\./, "")}${pathname.replace(/\/$/, "")}${search}${hash}`; };
+export const isSamePage = (one: string, other: string) => URL.canParse(one) && URL.canParse(other) && plainPage(one) === plainPage(other);
+
 type Options = { /** The user's own words. */ said: string; allowedLocal: readonly string[]; /** Null if they said something else instead of a yes or a no. */ ask: (what: string) => Promise<boolean | null> };
 
 /**

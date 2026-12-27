@@ -5,6 +5,7 @@ import { run } from "./sandbox.ts";
 
 /** Where a file from a website goes, inside the work folder. */
 const PLACE = "Downloaded";
+export const keepDownloaded = (folder: string, name: string, data: Buffer) => keepAttached(folder, name, data, PLACE);
 const MAX_HOPS = 5;
 const TIME_MS = 30_000;
 const MAX_PAGES = 60;
@@ -112,7 +113,7 @@ export function createWebFiles({ folder, allowedLocal }: Options) {
     /** Puts it in the work folder and tells where. */
     async keep(address: string, signal?: AbortSignal): Promise<string> {
       const { name, data } = await get(address, signal);
-      return keepAttached(folder, name, data, PLACE);
+      return keepDownloaded(folder, name, data);
     },
   };
 }

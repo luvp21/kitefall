@@ -1,6 +1,7 @@
 import type { ListWindow } from "./batch/own-window.ts";
 import type { Circled, Mark } from "./circle.ts";
 import type { ElementFacts } from "./gate.ts";
+import type { WaitForFile } from "./saved-file.ts";
 
 /** What only a person can do on a page: a whole page of it, a box to tick, or letters to type. */
 export type RobotCheck = "page" | "box" | "letters";
@@ -16,7 +17,12 @@ export type Surface = {
   /** Resolves to false if the page tried to send a form and that wasn't allowed. */
   press: (action: "click" | "enter", number: number, isAllowed: boolean) => Promise<boolean>;
   open: (url: string) => Promise<void>;
-  scroll: () => Promise<void>;
+  /** Right before a press that may save a file. */
+  expectFile?: () => Promise<WaitForFile>;
+  /** A file came instead of a new page, so there is nothing more to wait for. */
+  stay?: () => Promise<void>;
+  /** Resolves to false if the end of the page was reached before. */
+  scroll: () => Promise<boolean>;
   /** While the user is using the page themselves, nothing is held back. */
   handOver: (isUsing: boolean) => Promise<void>;
   /** Circles the place on the page where the user is needed, and moves on with them. Null takes it away. */

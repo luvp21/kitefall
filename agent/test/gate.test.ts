@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type ElementFacts, deletesFiles, describeDelete, isOwnCleanup, isPayment, isPrivateField, isPublicUrl, fillsCart, needsYes } from "../src/gate.ts";
+import { type ElementFacts, deletesFiles, describeDelete, isOwnCleanup, isPayment, isPrivateField, isPublicUrl, isSimple, fillsCart, needsYes } from "../src/gate.ts";
 
 const element = (given: Partial<ElementFacts>): ElementFacts => ({ tag: "button", type: "button", label: "", form: null, ...given });
 const form = { isSearch: false, fields: 5 };
@@ -10,7 +10,7 @@ test("asks before anything final", () => {
   for (const label of ["Submit application", "Send", "Pay ₹499", "Buy now", "Delete repository", "Post", "Checkout", "जमा करें"]) {
     assert.ok(needsYes("click", element({ label })), label);
   }
-  assert.ok(needsYes("click", element({ type: "submit", label: "Next", form })), "an innocent label still submits a form");
+  assert.ok(needsYes("click", element({ type: "submit", label: "Okay", form })), "an innocent label still submits a form");
   assert.ok(needsYes("enter", element({ tag: "input", type: "text", label: "Email", form })), "Enter submits forms too");
 });
 
@@ -27,12 +27,25 @@ test("does not interrupt ordinary browsing", () => {
   assert.equal(needsYes("enter", element({ tag: "textarea", type: "textarea", label: "Message", form })), null);
 });
 
-test("looking something up by its number needs no yes, but sending something off does, whatever the button says first", () => {
-  const press = (label: string, fields: number) => needsYes("click", element({ type: "submit", label, form: { isSearch: false, fields } }));
-  for (const label of ["Search Dues", "Show bill", "View status", "Track", "Check dues"]) assert.equal(press(label, 1), null, label);
-  assert.equal(press("Search Dues", 2), null, "a number and the letters of a CAPTCHA");
-  assert.ok(press("Search", 3), "with more fields it is a form like any other");
-  for (const label of ["Check and pay", "View and confirm", "Show my interest and submit", "Next", "Search Dues and agree to the terms"]) assert.ok(press(label, 1), label);
+test("finding out, saving a file and going to the next page need no yes, but sending something off does, whatever the button says first", () => {
+  const press = (label: string, fields = 1) => element({ type: "submit", label, form: { isSearch: false, fields } });
+  for (const label of ["Search Dues", "Search Paid", "Show bill", "View status", "Track", "Check dues", "Go", "Get details", "Download", "Download receipt", "Print", "Export to Excel", "Save as PDF", "Next", "Next page »", "Back", "डाउनलोड", "શોધો"]) {
+    assert.equal(needsYes("click", press(label)), null, label);
+    assert.ok(isSimple("click", press(label)), `the page may send its form for “${label}”`);
+  }
+  assert.equal(needsYes("click", press("Search trains", 6)), null, "from, to, day and class");
+  assert.ok(needsYes("click", press("Search", 12)), "a form this long is about the user");
+  for (const label of ["Check and pay", "View and confirm", "Show my interest", "Check in", "Go live", "Continue", "Submit", "Download and pay ₹50", "Next: I agree", "Search Dues and agree to the terms", "Getaway"]) {
+    assert.ok(needsYes("click", press(label)), label);
+    assert.ok(!isSimple("click", press(label)), label);
+  }
+});
+
+test("Enter in a field does what the form's own button says", () => {
+  const field = (submit: string) => element({ tag: "input", type: "text", label: "Tenement number", form: { isSearch: false, fields: 1, submit } });
+  assert.equal(needsYes("enter", field("Search Dues")), null);
+  assert.ok(needsYes("enter", field("Send")));
+  assert.ok(needsYes("enter", field("")));
 });
 
 test("leaves passwords, cards and IDs to the user", () => {

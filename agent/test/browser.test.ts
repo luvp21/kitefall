@@ -6,7 +6,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { fillIn } from "../extension/inpage.js";
+import { fillIn, stageIn, stayIn } from "../extension/inpage.js";
 import { type Chrome, openChrome, tile } from "../src/browser.ts";
 import { CHROME, isMac } from "../src/system.ts";
 
@@ -18,7 +18,11 @@ let sent = 0;
 const ANSWER_MS = 6000;
 
 before(async () => {
-  server = createServer((request, response) => { if (request.method === "POST") sent += 1; response.writeHead(200, { "Content-Type": "text/html" }).end(request.method === "POST" ? "<h1>Sent</h1>" : request.url === "/endless" ? "<p>Hello</p><script>setTimeout(() => { for (;;); }, 50)</script>" : PAGE); });
+  server = createServer((request, response) => {
+    if (request.url === "/slow") { response.writeHead(200, { "Content-Type": "text/html" }).end(`<h1>Dues</h1><p>${"Nothing is due. ".repeat(20)}</p><img src="/never.png"><form action="/receipt"><button>Download</button></form>`); return; }
+    if (request.url === "/never.png") return;
+    if (request.url?.startsWith("/receipt")) { response.writeHead(200, { "Content-Type": "application/pdf", "Content-Disposition": 'attachment; filename="77001.pdf"' }).end("%PDF-1.4"); return; }
+    if (request.method === "POST") sent += 1; response.writeHead(200, { "Content-Type": "text/html" }).end(request.method === "POST" ? "<h1>Sent</h1>" : request.url === "/endless" ? "<p>Hello</p><script>setTimeout(() => { for (;;); }, 50)</script>" : PAGE); });
   await once(server.listen(0, "127.0.0.1"), "listening");
   host = `127.0.0.1:${(server.address() as AddressInfo).port}`;
   profile = await mkdtemp(join(tmpdir(), "kitefall-chrome-"));
@@ -62,6 +66,31 @@ test("can't reach other programs on this laptop", async () => {
   const { surface } = await chrome.openWindow(2);
   await assert.rejects(surface.open("http://127.0.0.1:4747/"), /ERR_ACCESS_DENIED/);
   await assert.rejects(surface.open("file:///etc/passwd"));
+});
+
+test("a page can be used before its last picture, but not while it is about to be left", async () => {
+  const { page, surface } = await chrome.openWindow(1);
+  await surface.open(`http://${host}/slow`);
+  const stage = () => page.evaluate(stageIn);
+  assert.notEqual(await page.evaluate("document.readyState"), "complete", "one picture never comes");
+  assert.equal(await stage(), "coming", "scripts may still draw something");
+  await page.waitForTimeout(400);
+  assert.equal(await stage(), "here");
+  await page.evaluate(() => { dispatchEvent(new Event("beforeunload")); });
+  assert.equal(await stage(), "coming", "the next page is on its way");
+  await page.evaluate(stayIn);
+  assert.equal(await stage(), "here", "a file was saved, and the page stayed");
+});
+
+test("a file that a press saves reaches the job", async () => {
+  const { surface } = await chrome.openWindow(2);
+  await surface.open(`http://${host}/slow`);
+  await surface.read();
+  const wait = await surface.expectFile?.();
+  assert.equal(await surface.press("click", 1, true), true);
+  const saved = await wait?.(4000);
+  assert.equal(saved?.name, "77001.pdf");
+  assert.equal(String(saved?.data), "%PDF-1.4");
 });
 
 test("tiles four windows without overlap", () => {

@@ -1,7 +1,10 @@
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { z } from "zod";
 import { asShown } from "./batch/own-window.ts";
 import type { ShownStep } from "./batch/pattern.ts";
 import { type Bridge, EVERYDAY, type Order, type Send, rowPageBy, surfaceBy } from "./handed-tab.ts";
+import { expectIn } from "./saved-file.ts";
 import type { Surface } from "./surface.ts";
 
 /** Shorter than the 30 seconds after which Chrome puts an extension to sleep. */
@@ -16,13 +19,13 @@ const BOARD_WITHIN_MS = 2000;
 const PICTURE_EVERY_MS = 2500;
 const DATA_URL = "data:image/jpeg;base64,";
 
-type Options = { bridge: () => Pick<Bridge, "sender">; /** Starts the user's Chrome. */ launch: () => Promise<void>; holdMs?: number; gapMs?: number; patienceMs?: number; opensWithinMs?: number };
+type Options = { bridge: () => Pick<Bridge, "sender">; /** Starts the user's Chrome. */ launch: () => Promise<void>; holdMs?: number; gapMs?: number; patienceMs?: number; opensWithinMs?: number; /** Where their Chrome saves files. */ downloads?: string };
 type Noted = { tabId: number; step?: ShownStep; saw?: string };
 /** `tabId` is the tab it began with, which is its name from then on. */
 export type EverydayTab = { tabId: number; surface: Surface; picture: (mayComeForward?: boolean) => Promise<Buffer | null> };
 
 /** Tabs in the Chrome the user already uses and is signed in to. The extension there asks for orders, so nothing has to be open to the outside. */
-export function createEveryday({ bridge, launch, holdMs = HOLD_MS, gapMs = GAP_MS, patienceMs = PATIENCE_MS, opensWithinMs = OPENS_WITHIN_MS }: Options) {
+export function createEveryday({ bridge, launch, holdMs = HOLD_MS, gapMs = GAP_MS, patienceMs = PATIENCE_MS, opensWithinMs = OPENS_WITHIN_MS, downloads = join(homedir(), "Downloads") }: Options) {
   let queue: readonly Order[] = [];
   let wake: (() => void) | null = null;
   let seenAt = -Infinity;
@@ -73,12 +76,13 @@ export function createEveryday({ bridge, launch, holdMs = HOLD_MS, gapMs = GAP_M
       await launch().catch((cause) => console.warn("The user's Chrome could not be started:", cause.message));
       return isHereWithin(opensWithinMs, signal);
     },
-    /** A tab in a window that is open already. It stays behind the others while the user is busy there. */
-    async openTab(isUserBusy: boolean, signal?: AbortSignal): Promise<EverydayTab> {
-      const tabId = z.number().int().parse(await bridge().sender({ panel: EVERYDAY, tabId: 0, site: null }, signal)("new", isUserBusy));
+    /** A tab in a window that is open already. It stays behind the others while the user is busy there. `left` is the tab of an earlier job to go on in, if it is still open. */
+    async openTab(isUserBusy: boolean, signal?: AbortSignal, left: number | null = null): Promise<EverydayTab> {
+      const isStillOpen = left !== null && await bridge().sender({ panel: EVERYDAY, tabId: left, site: null }, signal)("read").then(() => true, () => false);
+      const tabId = isStillOpen ? left : z.number().int().parse(await bridge().sender({ panel: EVERYDAY, tabId: 0, site: null }, signal)("new", isUserBusy));
       const send = bridge().sender({ panel: EVERYDAY, tabId, site: null }, signal);
       const last = bridge().sender({ panel: EVERYDAY, tabId, site: null });
-      return { tabId, surface: { ...surfaceBy(send), isTheirs: true, open: async (url) => { await send("open", url); }, release: async (wasStopped) => { await last(wasStopped ? "close" : "rest"); }, list: listIn(tabId, send, signal) }, picture: pictureBy(last) };
+      return { tabId, surface: { ...surfaceBy(send), isTheirs: true, expectFile: () => expectIn(downloads), open: async (url) => { await send("open", url); }, release: async (wasStopped) => { await last(wasStopped ? "close" : "rest"); }, list: listIn(tabId, send, signal) }, picture: pictureBy(last) };
     },
     /** Brings the board to the front in the Chrome they use. False if that Chrome isn't there or doesn't answer soon. */
     async showBoard(): Promise<boolean> {

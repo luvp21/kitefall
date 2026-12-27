@@ -37,7 +37,9 @@ export function readPageIn(privateWords) {
   const main = /** @type {HTMLElement} */ (document.querySelector("main,[role=main]") ?? document.body);
   const text = main.innerText.replace(/\n\s*\n+/g, "\n");
   const start = scrollY > 0 ? Math.floor((scrollY / document.documentElement.scrollHeight) * text.length) : 0;
-  return `URL: ${location.href}\nTitle: ${document.title}\n\nThings you can use:\n${lines.join("\n")}\n\nText from here on${start ? " (scrolled)" : ""}:\n${text.slice(start, start + MAX_TEXT)}`;
+  // Or a short page looks as if it was cut off, and is opened and searched all over again. A longer one may still grow when it is scrolled.
+  const isAll = text.length - start <= MAX_TEXT && lines.length < MAX_ELEMENTS && document.documentElement.scrollHeight - scrollY <= innerHeight * 3;
+  return `URL: ${location.href}\nTitle: ${document.title}\n\nThings you can use:\n${lines.join("\n")}\n\nText from here on${start ? " (scrolled)" : ""}:\n${text.slice(start, start + MAX_TEXT)}${isAll ? "\n(End of the page. You have seen all of it.)" : ""}`;
 }
 
 /** A check only a person can do that is still open: a whole page of it, a box to tick, or letters to type. Kitefall never tries to solve one, and only marks where it is. @returns {"page" | "box" | "letters" | null} */
@@ -198,6 +200,41 @@ export function wasHeldIn() {
   return wasHeld;
 }
 
+/** @returns {boolean} False if the end was reached before. */
 export function scrollIn() {
+  const canGoOn = scrollY + innerHeight < document.documentElement.scrollHeight - 2;
   scrollBy({ top: innerHeight * 0.85 });
+  return canGoOn;
+}
+
+/** @typedef {{ kitefallLeftAt?: number, kitefallDrawnAt?: number, kitefallIsHere?: boolean }} WithStage */
+/**
+ * Whether the page can be read and used by now. Its last pictures and counters may still be on their way then, which takes a minute on a slow website.
+ * "coming" is a page that is still being written, or one that is about to be left for the next.
+ * @returns {"here" | "coming"}
+ */
+export function stageIn() {
+  /** The longest wait for the page after this one. A file that was saved instead never brings one. */
+  const LEAVES_WITHIN_MS = 15_000;
+  const FEW_LETTERS = 200;
+  const SETTLES_MS = 300;
+  /** Some pages draw themselves only after they have loaded. */
+  const DRAWS_MS = 3500;
+  const page = /** @type {WithStage} */ (globalThis);
+  if (page.kitefallLeftAt === undefined) {
+    page.kitefallLeftAt = 0;
+    addEventListener("beforeunload", () => { page.kitefallLeftAt = Date.now(); });
+  }
+  if (Date.now() - page.kitefallLeftAt < LEAVES_WITHIN_MS) return "coming";
+  if (page.kitefallIsHere) return "here";
+  if (document.readyState === "loading") return "coming";
+  page.kitefallDrawnAt ??= Date.now();
+  const hasWords = (document.body?.innerText.trim().length ?? 0) > FEW_LETTERS;
+  page.kitefallIsHere = Date.now() - page.kitefallDrawnAt >= (hasWords ? SETTLES_MS : DRAWS_MS);
+  return page.kitefallIsHere ? "here" : "coming";
+}
+
+/** What was pressed saved a file, so the page stays after all. */
+export function stayIn() {
+  /** @type {WithStage} */ (globalThis).kitefallLeftAt = 0;
 }
