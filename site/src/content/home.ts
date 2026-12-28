@@ -7,7 +7,7 @@ export const KITES: { name: string; putOff: string; pattern: Pattern; size: numb
   { name: "Dentist", putOff: "2 months", pattern: "moon", size: 72, at: 62, weight: 1.6 },
   { name: "Photo backup", putOff: "10 months", pattern: "half", size: 92, at: 86, weight: 2 },
 ];
-/** Two more like the ones in the films. */
+/** Two more like the one in the film. */
 export const CHORES = [
   { say: "Fill in the internship form", done: "It fills the page with your saved details, and waits for your yes before it’s sent." },
   { say: "Put my monthly things in the Amazon cart", done: "It finds them, fills the cart and stops there. Paying is up to you." },

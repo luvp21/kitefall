@@ -44,22 +44,6 @@ Turn on "Use my signed-in Chrome" in the side panel, and Chrome asks you once. J
 
 Kitefall never tries to solve one. It fills in everything else, then calls you with a pop-up on the laptop, and on the phone for jobs you sent from there. Once you have done it, the job goes on by itself.
 
-## How long it takes
-
-On 26 December 2026 we sent four messages to a test copy while it was off, then started it. The four: read an electricity bill, fill in an
-internship form, type 18 rows of marks into a college site, and make five slides. We did that four times, and counted
-from the moment the messages arrived, about 1.5 seconds after the start.
-
-| | First | Second | Third | Fourth |
-|---|---|---|---|---|
-| All four jobs had started after | 7 s | 8 s | 8 s | 7 s |
-| Everything was over after | 80 s | 70 s | 85 s | 52 s |
-| Done, and left for the user | 2 and 2 | 2 and 2 | 2 and 2 | 2 and 2 |
-
-Each question got its yes after about three seconds. The bill still has to be paid by a person, and the site refused one row because the
-file said 84 marks out of 70. The form and the marks site are practice pages of ours, and the bill is made up.
-
 ## What we don't know
 
-- It is tested on practice pages with a real Chrome and the real extension, and not yet on a real electricity or college website.
 - Waking up was tested by freezing Kitefall while its connection was open, which is what closing the lid does. A real night's sleep, with the Wi-Fi coming back late, is not tested yet.

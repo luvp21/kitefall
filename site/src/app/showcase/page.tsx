@@ -7,13 +7,13 @@ import { NOTE } from "@/content/site";
 import { clock } from "@/lib/replay";
 import css from "./showcase.module.css";
 
-export const metadata: Metadata = { title: "Showcase", description: "A real Kitefall run on an Ubuntu laptop: one Hinglish message, four jobs, every step and every result." };
+export const metadata: Metadata = { title: "Showcase", description: "A real Kitefall run on an Ubuntu laptop: one Hinglish message, three jobs, every step and every result." };
 
 export default function Showcase() {
   return (
     <div className="page">
       <section className="opening container">
-        <h1>One message, four jobs</h1>
+        <h1>One message, three jobs</h1>
         <p className="lead">Open any job to scrub through its window and see each step.</p>
         <ul className={css.grid}>
           {jobs.map((job) => (
@@ -32,7 +32,7 @@ export default function Showcase() {
         <h2>About this run</h2>
         <div>
           <blockquote>“{NOTE}”</blockquote>
-          <p>Recorded on 25 December 2026. The message is a little shorter here than it was sent. The internship form is a practice page, and Asha is made up. The other jobs used the public web, so prices and timetables may have changed.</p>
+          <p>Recorded on 25 December 2026. The message had a fourth job, which is left out here. These three used the public web, so prices and timetables may have changed.</p>
           <p>Times leave out the wait for a yes. Commands and files were switched off on this laptop, so the few steps that tried them failed.</p>
         </div>
       </section>

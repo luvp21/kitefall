@@ -4,7 +4,6 @@ import { Films } from "@/components/Films";
 import { Get } from "@/components/Get";
 import { Line } from "@/components/Line";
 import { Known } from "@/components/Known";
-import { Moment } from "@/components/Moment";
 import { CHORES, QUESTIONS, RULES } from "@/content/home";
 import { SITE } from "@/content/site";
 import home from "../../public/shots/home.webp";
@@ -24,7 +23,6 @@ export default function Home() {
 
       <section className="container">
         <div className={css.split}><h2>Send it like a note to yourself</h2><p className="lead">Remembered something on the way home? Message it to Kitefall on WhatsApp or Telegram. It waits while your laptop is closed, and gets done when you open it.</p></div>
-        <Moment />
       </section>
 
       <section className="container">

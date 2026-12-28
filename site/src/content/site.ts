@@ -10,4 +10,4 @@ export const SITE = {
 } as const;
 export const PAGES = [{ href: "/try", label: "Try it" }, { href: "/showcase", label: "Showcase" }, { href: "/install", label: "Install" }, { href: "/safety", label: "Safety" }] as const;
 /** The message behind the showcase run, a little shorter than it was sent. */
-export const NOTE = "Yaar kab se taal raha hoon. Internship ka form bhar do, naam Asha Verma, 2027 mein graduate, remote. 50 hazaar ke andar laptop compare karo. Passport renew ke documents dekh lo. Aur Mumbai se Goa ki sabse fast train kaunsi hai.";
+export const NOTE = "Yaar kab se taal raha hoon. 50 hazaar ke andar laptop compare karo. Passport renew ke documents dekh lo. Aur Mumbai se Goa ki sabse fast train kaunsi hai.";

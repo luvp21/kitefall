@@ -1,9 +1,13 @@
 import { describe, expect, test } from "vitest";
 import { coverOf, jobs } from "@/content/run";
-import { START, advance, answer, clock, statusOf, viewOf } from "@/lib/replay";
+import { type Job, START, advance, answer, clock, statusOf, viewOf } from "@/lib/replay";
+import asking from "./asking-run.json";
 
-const form = jobs[0];
-const train = jobs[3];
+const form: Job = { ...(asking as unknown as Omit<Job, "asks">), asks: [
+  { at: 17, step: 8, text: "Tick “I confirm the details are correct”?" },
+  { at: 24, step: 11, text: "Submit the form with “Submit application”?" },
+] };
+const train = jobs.find(({ id }) => id === "train")!;
 
 describe("replaying a run", () => {
   test("stops at the first question until someone answers", () => {
@@ -31,7 +35,7 @@ describe("replaying a run", () => {
   test("an answer nobody asked for changes nothing", () => { expect(answer(train, START, "yes")).toBe(START); });
   test("a job without questions runs to its end", () => { expect(statusOf(train, advance(train, START, 500))).toBe("done"); });
   test("every job's data is in order and has its pictures", () => {
-    for (const job of jobs) {
+    for (const job of [...jobs, form]) {
       expect(job.steps.length).toBeGreaterThan(0);
       expect(job.steps.map(({ at }) => at)).toEqual(job.steps.map(({ at }) => at).toSorted((a, b) => a - b));
       expect(job.frames.every(([at]) => at <= job.seconds)).toBe(true);

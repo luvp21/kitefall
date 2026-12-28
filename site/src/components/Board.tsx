@@ -54,7 +54,7 @@ function JobWindow({ job, progress, onAnswer }: { job: Job; progress: Progress; 
   );
 }
 
-/** Kitefall's own board, playing back one saved run. The form really does wait for the visitor. */
+/** Kitefall's own board, playing back one saved run. */
 export function Board() {
   const stage = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);

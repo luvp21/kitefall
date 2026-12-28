@@ -3,10 +3,9 @@
 **You put it off. Kitefall gets it done.** Send it your everyday tasks like a note to yourself. They get done on your own laptop, and it asks before
 anything final.
 
-![Four messages from a phone hang on a line. The laptop opens, they turn into jobs, and fall one by one as they are done.](docs/kitefall.webp)
+![The Try it page. Kitefall found the best night train from Delhi to Lucknow, with its fare and free seats, and left the booking as the one step for the person.](docs/try.webp)
 
-*A real run, sped up. Four messages were sent while Kitefall was off. 52 seconds after it came on, 2 were done and 2 were down to a small
-step. The bill, the marks and both websites were made up for the test.*
+*A real run on the [Try it page](live/README.md): two minutes on the real railway timetable, and the booking is left for you.*
 
 Think of something on the way home and you'd text it to yourself, where it stays. Send it to Kitefall on WhatsApp or Telegram instead. Two words are enough:
 "bijli bill". It waits while the laptop is closed, and starts when you open it.
@@ -54,9 +53,7 @@ Our own tests from 26 December 2026, on one Ubuntu laptop.
 
 | Test | Result |
 |---|---|
-| Four messages sent while it was off, four times | Over after about 80, 70, 85 and 52 seconds. 2 done and 2 down to a small step, each time ([details](docs/while-the-laptop-is-off.md#how-long-it-takes)) |
 | Four letters, after telling it once about a made-up student | No question and no blank in any of them, two runs out of two. Without the memory, all four had blanks |
-| 24 rows typed into a practice site | 22 were in after 48 seconds. The other 2 had mistakes, and came back with the reason |
 | A syllabus from a college website, made into slides | There after 97 seconds, and checked by a second agent after 136 |
 
 On real websites, in the user's own signed-in Chrome, on 27 December 2026:
@@ -68,7 +65,7 @@ On real websites, in the user's own signed-in Chrome, on 27 December 2026:
 | A city's own website: is this bill paid, and where is the receipt? | It read the number off the photo, found the bill and brought back the receipt |
 | Trains between two cities | The website asked a small sum. The user typed the answer at the circle, and the list came by itself |
 
-Real websites can still stop it, above all with a CAPTCHA. A whole train booking, up to the payment, has only worked on a practice site so far,
+Real websites can still stop it, above all with a CAPTCHA. A whole train booking has reached the payment page, but not every time,
 and the Mac version has had far less testing. Check its answers before you rely on them.
 
 ## What it won't do

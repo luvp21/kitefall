@@ -18,12 +18,12 @@ export function Films() {
   const show = (next: number) => { if (next === index) return; setIndex(next); setPart(0); setIsRolling(false); };
   return (
     <figure className={css.films}>
-      <ul>{FILMS.map(({ id: other, say }, at) => (
+      {FILMS.length > 1 && <ul>{FILMS.map(({ id: other, say }, at) => (
         <li key={other}><button type="button" aria-pressed={at === index} onClick={() => show(at)}>“{say}”<i style={{ transform: `scaleX(${at === index ? part : 0})` }} /></button></li>
-      ))}</ul>
+      ))}</ul>}
       <div className={css.stage} ref={area}><div className={css.film}>
         <picture key={`${id}-still`}><source media={UPRIGHT} srcSet={`/films/${id}-tall.webp`} /><img src={`/films/${id}.webp`} alt="" loading="lazy" /></picture>
-        <video key={id} ref={film} data-rolling={isRolling || undefined} muted playsInline preload="none" aria-label={about}
+        <video key={id} ref={film} data-rolling={isRolling || undefined} muted playsInline loop={FILMS.length === 1} preload="none" aria-label={about}
           onPlaying={() => setIsRolling(true)} onTimeUpdate={({ currentTarget: { currentTime, duration } }) => setPart(duration ? currentTime / duration : 0)} onEnded={() => show((index + 1) % FILMS.length)}>
           <source media={UPRIGHT} src={`/films/${id}-tall.mp4`} type="video/mp4" /><source src={`/films/${id}.mp4`} type="video/mp4" />
         </video>

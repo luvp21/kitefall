@@ -163,11 +163,6 @@ that says what became of every row.
 It works with pages that reload and pages that don't, pop-ups, linked dropdowns such as state and city, and search boxes with a
 list below. It can't pick dates in a calendar that only has buttons, type passwords or ID numbers, or repeat a payment. Up to 500 rows at a time.
 
-To try it without touching a real website, run `npm run practice` in this folder. It opens four make-believe sites: a college
-admissions office, an exam office for marks, an internship form that is strict about its uploads, and an electricity bill to pay with made-up card details. The lists are `practice/students.csv` and `practice/marks.csv`, with a few
-rows that are wrong on purpose. Jobs in Kitefall's own Chrome can't open pages on your laptop, so allow these for the trial: start it with
-`KITEFALL_ALLOW_LOCAL=127.0.0.1:4750 npm start`.
-
 ### Clean up a folder
 
 Say *clean up my Downloads*. Kitefall looks at the names, sizes and dates of the loose files and shows you the folders it would sort them into.
