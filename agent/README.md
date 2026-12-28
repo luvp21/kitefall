@@ -101,6 +101,17 @@ the file comes to your chat. Searching, downloading, printing and going to the n
 
 This needs the sandbox and the document tools from above.
 
+### Let it attach your files
+
+Many forms want a photo of 20 KB to 50 KB in exactly 200 x 230 pixels, a signature, and a CV below 500 KB. Send the files as they are, from
+your phone or the board, and say which form they are for. Kitefall reads the limits next to each upload box and attaches a copy that keeps to them.
+
+- A photo is cut to the shape with the head kept. A photographed signature becomes ink on white, without the empty sheet around it. A scan gets
+  lighter, and a Word file or a picture becomes a PDF if the site takes nothing else. Your own files are never changed; the copies are in `Fitted`.
+- What you sent or named goes in without a question. Any other file, and every ID paper, waits for your yes, with the file shown to you.
+- It remembers which file is your photo, signature or CV, so the next form needs none of them again.
+- It can't use pages that only take files dragged from a folder, and it can't read HEIC pictures.
+
 ### Give it the paper form you've been avoiding
 
 Take a photo of the form, even a crooked one on a table, and say "fill this in". Kitefall lays the page flat, finds every empty line,
@@ -153,7 +164,7 @@ It works with pages that reload and pages that don't, pop-ups, linked dropdowns 
 list below. It can't pick dates in a calendar that only has buttons, type passwords or ID numbers, or repeat a payment. Up to 500 rows at a time.
 
 To try it without touching a real website, run `npm run practice` in this folder. It opens four make-believe sites: a college
-admissions office, an exam office for marks, an internship form and an electricity bill to pay with made-up card details. The lists are `practice/students.csv` and `practice/marks.csv`, with a few
+admissions office, an exam office for marks, an internship form that is strict about its uploads, and an electricity bill to pay with made-up card details. The lists are `practice/students.csv` and `practice/marks.csv`, with a few
 rows that are wrong on purpose. Jobs in Kitefall's own Chrome can't open pages on your laptop, so allow these for the trial: start it with
 `KITEFALL_ALLOW_LOCAL=127.0.0.1:4750 npm start`.
 

@@ -11,7 +11,7 @@ const PAINT_MS = 300;
 /** All tabs of Kitefall are kept together, so they can be folded away or closed at once. */
 const GROUP = { title: "Kitefall", color: "grey" };
 /** What changes a page. A tab in which none of this happened holds nothing the user still needs. */
-const CHANGES = new Set(["fill", "choose", "press", "put", "tap"]);
+const CHANGES = new Set(["fill", "choose", "attach", "press", "put", "tap"]);
 const OURS = "ours";
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 const isOn = () => chrome.permissions.contains(ANYWHERE);

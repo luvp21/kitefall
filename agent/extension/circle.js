@@ -51,7 +51,7 @@ export function seekSpotIn(privateWords) {
   const inOrder = (/** @type {Element} */ a, /** @type {Element} */ b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
 
   page.kitefallSpot = (number) => {
-    const named = /** @type {HTMLInputElement | null} */ (number === null ? null : document.querySelector(`[data-kitefall="${number}"]`));
+    const named = /** @type {HTMLInputElement | null} */ (number === null ? null : document.querySelector(`[data-kitefall-for="${number}"]`) ?? document.querySelector(`[data-kitefall="${number}"]`));
     const chosen = named && isShown(named) ? named : null;
     const shown = inputs();
     const single = shown.filter(({ maxLength }) => maxLength === 1);
@@ -273,7 +273,7 @@ export async function circleIn(mark) {
   const pressedByThem = (/** @type {MouseEvent} */ event) => { if (event.isTrusted && spot && event.composedPath().includes(spot.elements[0])) sayTheirs(); };
   /** @returns {Circled} */
   const lookForAnswer = () => {
-    const field = /** @type {HTMLInputElement | null} */ (now.number === null ? null : document.querySelector(`[data-kitefall="${now.number}"]`));
+    const field = /** @type {HTMLInputElement | null} */ (now.number === null ? null : document.querySelector(`[data-kitefall-for="${now.number}"]`) ?? document.querySelector(`[data-kitefall="${now.number}"]`));
     if (isWritten && field?.checkVisibility()) {
       const held = String(field.value ?? "").trim();
       heldBefore ??= held;

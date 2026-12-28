@@ -15,7 +15,7 @@ type Options = { home: string; folder: string; /** The user's own words. */ said
 const isCode = (cause: unknown, code: string) => (cause as NodeJS.ErrnoException).code === code;
 
 /** A finished file as it really is on the disk, or null for anything that isn't a plain file of the work folder. */
-async function findFinished(folder: string, name: string): Promise<string | null> {
+export async function findFinished(folder: string, name: string): Promise<string | null> {
   const [root, path] = [await realpath(folder), await realpath(join(folder, name)).catch(() => null)];
   if (!path?.startsWith(root + sep) || path.slice(root.length).split(sep).some((part) => part.startsWith("."))) return null;
   return (await lstat(path)).isFile() ? path : null;

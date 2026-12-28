@@ -23,7 +23,8 @@ export function createFillIn({ facts, type, choose, tick }: Deps) {
       if (!isWanted) return "Only the choice to tick belongs here, with yes as its value.";
       return field.isTicked ? "Done, it was ticked already." : tick({ element, name });
     }
-    if (field.tag === "button" || field.type === "submit" || field.type === "file") return "This is no field to fill in. Use click for it.";
+    if (field.type === "file") return "This is an upload box. Use attach_file for it.";
+    if (field.tag === "button" || field.type === "submit") return "This is no field to fill in. Use click for it.";
     return type({ element, name, text: value });
   }
 

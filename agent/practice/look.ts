@@ -15,6 +15,9 @@ const STYLE = `
   input:not([type=checkbox]), select, textarea { box-sizing: border-box; width: 100%; height: 40px; padding: 0 12px; border: 1px solid #a9b5ad; border-radius: 6px; font: inherit; background: #fff; }
   textarea { height: 96px; padding: 8px 12px; }
   button { height: 44px; border: 0; border-radius: 6px; background: var(--main); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+  .upload { display: grid; grid-template-columns: 1fr auto; gap: 0 16px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 6px; font-size: 14px; } .upload small { grid-row: 2; }
+  .upload input { display: none; } .pick { grid-row: 1 / 3; grid-column: 2; align-self: center; padding: 6px 12px; border: 1px solid #a9b5ad; border-radius: 6px; cursor: pointer; } .upload output { grid-column: 1 / -1; font-weight: 600; }
+  .given { display: flex; align-items: center; gap: 24px; } .given img { border: 1px solid var(--line); }
   .notice { grid-column: 1 / -1; margin: 0; padding: 12px 16px; border-radius: 6px; background: #dcefe2; } .notice.bad { background: #f8dfdb; }
   table { width: 100%; border-collapse: collapse; font-size: 14px; background: #fff; } th, td { padding: 8px 12px; border: 1px solid var(--line); text-align: left; }`;
 

@@ -7,6 +7,7 @@ import { createListFirst } from "./batch/list-first.ts";
 import { createOwnList } from "./batch/own-list.ts";
 import type { Rows, Save } from "./batch/typing.ts";
 import { setTimeout } from "node:timers/promises";
+import { USE_ATTACH, createAttachFile } from "./attach/attach-file.ts";
 import { type Bench, describeChange, lastLines, readChecks } from "./bench.ts";
 import { type Check, checkWork, tellFixes } from "./crew/checker.ts";
 import { HELPERS_TOOL, type Helper, readBriefs, sendHelpers, tellLead } from "./crew/helpers.ts";
@@ -39,11 +40,12 @@ import { stayWith, tellCheck } from "./person-check.ts";
 import { fieldOf, placeOf } from "./places.ts";
 import { standsFor, tellScrolled } from "./standing.ts";
 import type { Surface } from "./surface.ts";
-import { createTravel, isSamePage } from "./travel.ts";
+import { createOpenings } from "./openings.ts";
+import { createTravel } from "./travel.ts";
 import { createShutSites, tellShut } from "./shut-sites.ts";
 import { type Skill, surelyNeeded } from "./skills.ts";
 import { CHANGED, type StepKind, type Task } from "./tasks.ts";
-import { LOOK_TOOL, NEEDS_OWN_WINDOW, NEEDS_SANDBOX, TAB_LEFT, TOOLS, instructions } from "./tools.ts";
+import { LOOK_TOOL, NEEDS_FILES, NEEDS_OWN_WINDOW, NEEDS_SANDBOX, TAB_LEFT, TOOLS, instructions } from "./tools.ts";
 import { tellHopeless } from "./crew/pages-read.ts";
 import { canSearch } from "./search.ts";
 import { ASK_FIRST, createCompared, isOnlyAQuestion, isOnlyWaiting } from "./ask-first.ts";
@@ -122,7 +124,7 @@ function readYourStep({ your_step: text, your_minutes: minutes, your_last_date: 
 
 export async function doTask(task: string, { folder, ways, writing = "", onAnswer, onLesson, said, others, think, earlier, trusted, language, canRunCommands, isHandedOver, hasTabLeft = false, judge = { leadsOn, onlyLooks, answersAll, deservesMore, commandDeservesMore }, openSurface, allowedLocal, report, signal, skills, plugins, details, readPages, keepWebFile, savePages, openTabs, places, keepFile, rowsBefore }: Context): Promise<Result> {
   // With the sandbox blocked, offering these would only waste steps on certain failures.
-  const ownTools = TOOLS.filter(({ function: { name } }) => (canRunCommands || !NEEDS_SANDBOX.includes(name)) && (!isHandedOver || !NEEDS_OWN_WINDOW.includes(name)));
+  const ownTools = TOOLS.filter(({ function: { name } }) => (canRunCommands || !NEEDS_FILES.includes(name)) && (!isHandedOver || !NEEDS_OWN_WINDOW.includes(name)));
   // A page the user handed over is worked on alone.
   const tools = [PLAN_TOOL, ...(isHandedOver ? [] : [HELPERS_TOOL]), ...withPlanStep([...(hasTabLeft ? [LOOK_TOOL] : []), ...ownTools, ...plugins.map(({ tool }) => tool)])];
   // Their saved details may be typed into forms, which wait for a yes, but never put in an address, a search or a plugin.
@@ -174,7 +176,7 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
   let lastList: readonly Listed[] = [];
   let shownPages: number | null = null;
   let changes: readonly string[] = [];
-  const hear = () => { const now = report.hear(); changes = [...changes, ...now]; return now; };
+  const hear = () => { const now = report.hear(); now.forEach(attaching.hear); changes = [...changes, ...now]; return now; };
   /** What this job has to answer to: its own part of the message, and whatever the user said about it later. */
   const request = () => [
     said || task,
@@ -205,8 +207,7 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
   /** Also those with the same name, such as the names of two travellers. */
   let allPuts: readonly Put[] = [];
   let putsOn = "";
-  /** Pages it was already told not to open once more. */
-  let reopened: ReadonlySet<string> = new Set();
+  const openings = createOpenings();
   let isToldOfLost = false;
   const getSurface = async () => (surface ??= await openSurface());
   /** The user answered the last question with a change instead of a yes or a no. */
@@ -231,6 +232,7 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
   const tidy = createTidy({ ...places, said, report: { step, ask, show: report.show } });
   const folders = createFolders({ home: places.home, folder, ask: async (what) => (await isApproved(what) ? null : notDone()) });
   const saveCopy = createSaveCopy({ home: places.home, folder, said, report: { step, ask } });
+  const attaching = createAttachFile({ folder, signal, getSurface, page: () => putsOn, said: said || task, saved: details.list, step: (what) => step("file", what), ask: (what) => isApproved(what), notDone, show: showPage, remember: details.add });
   const elementNumber = (value: unknown) => { if (typeof value !== "number" || !Number.isInteger(value)) throw new Error("Give the element's number"); return value; };
 
   const choosing = createChoosing({ read: async () => (await getSurface()).read() });
@@ -239,14 +241,16 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
   /** What a yes is for: the train a button belongs to, or everything that was filled in. */
   async function aboutPress(page: Surface, { part, form }: ElementFacts): Promise<string | undefined> {
     if (part) return part;
-    if (!form?.fields || allPuts.length === 0) return undefined;
-    return showPuts(await page.read().catch(() => ""), allPuts) || undefined;
+    const files = attaching.onPage();
+    if (!form?.fields || (allPuts.length === 0 && !files)) return undefined;
+    return [showPuts(await page.read().catch(() => ""), allPuts), files].filter(Boolean).join(", ") || undefined;
   }
 
   async function press(action: "click" | "enter", element: unknown, meant: unknown): Promise<string> {
     const page = await getSurface();
     const number = elementNumber(element);
     const facts = await page.facts(number);
+    if (facts.type === "file") return USE_ATTACH;
     const miss = missed(number, facts.label, meant) && missed(number, `${facts.asks ?? ""} ${facts.label}`, meant);
     const notYet = miss || choosing.before(facts.label, facts.isOff);
     if (notYet) return notYet;
@@ -362,10 +366,8 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
       if (isSearchEngine(words(url))) return NOT_AN_ENGINE;
       if (isWebFile(words(url))) return "That is a file and not a page, so there is nothing to see or press in the window. read_pages tells what it says, and save_from_web keeps it in the work folder.";
       if (!travel.knows(words(url)) && lookups.isHopeless(words(url))) return tellHopeless(words(url));
-      if (surface && isSamePage(putsOn.replace("URL: ", ""), words(url)) && !reopened.has(putsOn)) {
-        reopened = new Set([...reopened, putsOn]);
-        return "Not opened, because you are on this page already and it is below. Opening it again would lose what was typed and found there. Read what it says now. Only if it is really broken, open it once more.";
-      }
+      const again = openings.refuse(words(url), surface ? putsOn.replace("URL: ", "") : "", links.isKnown(words(url)));
+      if (again) return again;
       step("web", `Opening ${siteOf(words(url))}`);
       const site = siteOf(words(url));
       if (shutSites.isShut(site)) return tellShut(site);
@@ -406,6 +408,7 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
       return "Chosen.";
     },
     fill_fields: createFillIn({ facts: async (at) => (await getSurface()).facts(at), type: (args) => actions.type_text(args), choose: (args) => actions.choose(args), tick: ({ element, name }) => press("click", element, name) }),
+    attach_file: attaching.attach,
     open_list: ({ path, skip }) => list.begin(words(path), Math.max(0, Math.trunc(Number(skip)) || 0)),
     type_the_rest: () => list.typeRest(),
     look_in_folder: async (args) => (isGuessing() ? ASK_INSTEAD : tidy.look(args)),
@@ -586,6 +589,7 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
       const here = surface?.ask ? askHere(surface, markToAsk({ number: await fieldOf(surface, element, name), question: words(question), choices: choicesOf(choices), language })) : null;
       const answer = await ask({ kind: "question", text: [words(question), ...choicesOf(choices).map((choice, at) => `${at + 1}. ${choice}`)].join("\n") }, here?.said).finally(here?.leave);
       isSentToFiles ||= speaksOfFiles(answer);
+      attaching.hear(answer);
       known = [...known, `Asked “${words(question)}”, they answered: ${answer}`];
       // Remembering goes on by itself, so the job doesn't wait for it.
       void onAnswer?.(words(question), answer).then((kept) => { if (kept.length > 0) step("file", `Remembered for next time: ${kept.map(({ label }) => label).join(", ")}`); }, (cause: Error) => console.warn("An answer was not remembered:", cause.message));
@@ -633,6 +637,7 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
     const usesPage = !plugin && !["search", "find_videos", "read_pages", "plan", "send_helpers", "open_tabs", "use_skill", "my_details", "ask_user", ...NEEDS_SANDBOX].includes(name);
     let outcome: string;
     try {
+      openings.did(name);
       outcome = plugin ? await usePlugin(plugin, args) : await (actions[name] ?? (async () => "There is no such tool."))(args);
     } catch (cause) {
       signal.throwIfAborted();

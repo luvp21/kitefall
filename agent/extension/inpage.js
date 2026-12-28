@@ -2,7 +2,7 @@
 // Each function is sent to the page on its own, so none of them can use anything defined outside itself.
 // Chrome drops errors thrown inside a page, so actions return what went wrong instead, or nothing if it worked.
 
-/** @typedef {{ tag: string, type: string, label: string, alike?: string[], asks?: string, isTicked?: boolean, isOff?: boolean, suggests?: boolean, part?: string, form: { isSearch: boolean, fields: number, empty?: string[], written?: number, submit?: string, about?: string, asks?: string[] } | null }} ElementFacts */
+/** @typedef {{ tag: string, type: string, label: string, alike?: string[], asks?: string, isTicked?: boolean, isOff?: boolean, suggests?: boolean, part?: string, upload?: { takes: string, says: string, isMany: boolean }, form: { isSearch: boolean, fields: number, empty?: string[], written?: number, submit?: string, about?: string, asks?: string[] } | null }} ElementFacts */
 
 /** Describes the page in words and numbers every element the agent can use. What is in a private field is left out, as the user may have just typed it there. @param {string} privateWords */
 export function readPageIn(privateWords) {
@@ -13,6 +13,7 @@ export function readPageIn(privateWords) {
   const MAX_ELEMENTS = 130;
   const MAX_TEXT = 9000;
   document.querySelectorAll("[data-kitefall]").forEach((element) => { element.removeAttribute("data-kitefall"); element.removeAttribute("data-kitefall-asks"); element.removeAttribute("data-kitefall-box"); });
+  document.querySelectorAll("[data-kitefall-for]").forEach((element) => { element.removeAttribute("data-kitefall-for"); });
   const SCREENS_BACK = 3;
   const MOST_STEPS_UP = 7;
   const inOneLine = (/** @type {string} */ words) => words.replace(/\s+/g, " ").trim();
@@ -33,11 +34,52 @@ export function readPageIn(privateWords) {
     }
     return "";
   };
+  const isVisible = (/** @type {Element | null | undefined} */ element) => { const box = element?.getBoundingClientRect(); return Boolean(element && box && box.width > 0 && box.height > 0 && element.checkVisibility({ opacityProperty: true, visibilityProperty: true })); };
+  /** Words that every upload box has, and that say nothing about what goes in it. */
+  const SAYS_UPLOAD = /^((please|choose|select|browse|upload|add|attach|drag|drop|click|tap|change|replace|remove|no|or|and|to|a|an|the|your|here|from|computer|device|pc|gallery|files?|images?|documents?|chosen|selected|size|max|new|it|this)\b[\s.,…:*+]*)+$/i;
+  const [LONGEST_HINT, HIGHEST_HINT] = [600, 700];
+  /**
+   * An upload box, with what is asked for and what is allowed there. Most websites hide the real one behind a button or an area of their own,
+   * so `place` is what the user sees of it.
+   * @param {HTMLInputElement} field
+   */
+  const uploadOf = (field) => {
+    const linesOf = (/** @type {string} */ words) => words.split(/[\n\t]+/).map(inOneLine).filter(Boolean);
+    const isOther = (/** @type {Element} */ item) => item !== field && item.matches("input:not([type=hidden],[type=submit],[type=button],[type=reset],[type=image]),select,textarea");
+    let group = null;
+    for (let around = field.parentElement, steps = 0; around && steps < MOST_STEPS_UP && !around.matches("body,main"); around = around.parentElement, steps += 1) {
+      if ([...around.querySelectorAll("input,select,textarea")].some(isOther) || around.innerText.length > LONGEST_HINT || around.getBoundingClientRect().height > HIGHEST_HINT) break;
+      if (isVisible(around) && around.innerText.trim()) group = around;
+    }
+    // Without a group of its own, the words right before it are about it.
+    let before = "";
+    for (let item = /** @type {Node | null} */ (field.previousSibling); !group && item && !(item instanceof Element && (isOther(item) || item.querySelector("input,select,textarea"))); item = item.previousSibling) before = `${item instanceof HTMLElement ? item.innerText : item.textContent}\n${before}`;
+    const label = [...(field.labels ?? [])].find((item) => item.innerText.trim());
+    const pressed = field.dataset.kitefallPressed ?? "";
+    const about = (field.getAttribute("aria-describedby") ?? "").split(" ").map((id) => (id && document.getElementById(id)?.innerText) || "").join("\n");
+    const lines = [...linesOf(label?.innerText ?? ""), field.getAttribute("aria-label") ?? "", ...linesOf(group?.innerText ?? ""), ...linesOf(before), pressed].map(inOneLine).filter(Boolean);
+    const place = [field, label, group?.querySelector("button,[role=button],label"), group].find(isVisible);
+    if (!place && !field.dataset.kitefallPressed) return null;
+    const name = lines.find((line) => !SAYS_UPLOAD.test(line)) ?? (field.title || lines[0] || field.name || "file");
+    return { place: /** @type {HTMLElement | undefined} */ (place), name: name.slice(0, 100), says: inOneLine([...new Set([...lines, ...linesOf(about)].map((line) => line.replace(name, "").trim()))].filter(Boolean).join(", ")).slice(0, 300) };
+  };
   /** @type {{ element: HTMLElement, label: string, line: string }[]} */
   const found = [];
   const usable = "a[href],button,input,select,textarea,[role=button],[role=link],[role=combobox],[role=option],[role=checkbox],[role=radio],[role=tab],[role=menuitem],[contenteditable=true]";
   for (const element of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll(usable))) {
     if (found.length >= MAX_ELEMENTS) break;
+    if (element.matches("input[type=file]")) {
+      const upload = /** @type {HTMLInputElement} */ (element);
+      const seen = upload.disabled ? null : uploadOf(upload);
+      const at = seen?.place?.getBoundingClientRect();
+      if (!seen || (at && (at.top >= innerHeight * 3 || at.bottom <= -innerHeight * SCREENS_BACK))) continue;
+      const number = String(found.length + 1);
+      Object.assign(element.dataset, { kitefall: number, kitefallUpload: seen.name, kitefallSays: seen.says });
+      if (seen.place) seen.place.dataset.kitefallFor = number;
+      const holds = [...upload.files ?? []].map((file) => file.name).join(", ");
+      found.push({ element, label: seen.name, line: `[${number}] upload ${seen.name} (has: "${holds}")${upload.accept ? ` (takes: ${upload.accept.slice(0, 200)})` : ""}${upload.multiple ? " (several files)" : ""}${seen.says ? ` (says: ${seen.says})` : ""}` });
+      continue;
+    }
     const box = element.getBoundingClientRect();
     // A field that was scrolled past can still be filled in. A link up there is only in the way.
     const isBehind = box.bottom > -innerHeight * SCREENS_BACK && element.matches("input,select,textarea");
@@ -226,14 +268,16 @@ export function factsIn(number) {
     // A plain box does what a button does, so the same rules hold for it.
     tag: role === "button" || element.matches("[data-kitefall-box]") ? "button" : element.tagName.toLowerCase(),
     type: role === "checkbox" ? "checkbox" : element.matches("[data-kitefall-box]") ? "button" : (element.type ?? ""),
-    label: (element.labels?.[0]?.innerText || element.getAttribute("aria-label") || element.innerText || (/^(submit|button|reset)$/.test(element.type) ? element.value : element.getAttribute("alt")) || element.placeholder || element.name || "").replace(/\s+/g, " ").trim().slice(0, 100),
+    ...(element.type === "file" && { upload: { takes: element.accept.slice(0, 500), says: element.dataset.kitefallSays ?? "", isMany: element.multiple } }),
+    label: (element.dataset.kitefallUpload || element.labels?.[0]?.innerText || element.getAttribute("aria-label") || element.innerText || (/^(submit|button|reset)$/.test(element.type) ? element.value : element.getAttribute("alt")) || element.placeholder || element.name || "").replace(/\s+/g, " ").trim().slice(0, 100),
     form: form ? { isSearch, fields: fields.length, empty, written, ...(submit && { submit }), about, asks: fields.slice(0, MAX_EMPTY).map(nameOf) } : null,
   };
 }
 
 /** Moves a small kite to the element, so anyone watching can follow along. @param {number} number @returns {Promise<string | void>} */
 export async function pointIn(number) {
-  const element = document.querySelector(`[data-kitefall="${Number(number)}"]`);
+  // Of a hidden upload box the user only sees the button for it.
+  const element = document.querySelector(`[data-kitefall-for="${Number(number)}"]`) ?? document.querySelector(`[data-kitefall="${Number(number)}"]`);
   if (!element) return "There is no element with that number now";
   element.scrollIntoView({ block: "center", behavior: "instant" });
   let host = /** @type {HTMLElement | null} */ (document.querySelector("kitefall-cursor"));
@@ -346,6 +390,50 @@ export function chooseIn(number, option) {
   element.value = match.value;
   element.dispatchEvent(new Event("input", { bubbles: true }));
   element.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
+/** Puts a file into an upload box, the way a person does who drops it there. @param {{ number: number, name: string, type: string, data: string, isMore: boolean }} file @returns {{ failed: string | null, holds: string[] }} */
+export function attachIn({ number, name, type, data, isMore }) {
+  const field = document.querySelector(`[data-kitefall="${Number(number)}"]`);
+  if (!(field instanceof HTMLInputElement) || field.type !== "file") return { failed: "There is no upload box with that number now", holds: [] };
+  if (field.disabled) return { failed: "That upload box is switched off now", holds: [] };
+  const bytes = Uint8Array.from(atob(data), (letter) => letter.charCodeAt(0));
+  const given = new DataTransfer();
+  for (const file of isMore && field.multiple ? field.files ?? [] : []) given.items.add(file);
+  given.items.add(new File([bytes], name, { type, lastModified: Date.now() }));
+  field.files = given.files;
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  field.dispatchEvent(new Event("change", { bubbles: true }));
+  return { failed: null, holds: [...field.files ?? []].map((file) => file.name) };
+}
+
+/**
+ * For the next moment, a button that opens the laptop's own window for picking a file opens none, as nobody is there to pick. The upload box
+ * behind it is marked instead, so that a file can be put in it. Some pages only make that box at the press. Runs in the page's own world.
+ * @param {number} number
+ */
+export function catchUploadsIn(number) {
+  const HOLD_MS = 1500;
+  const button = /** @type {HTMLElement | null} */ (document.querySelector(`[data-kitefall="${Number(number)}"]`));
+  const name = (button?.getAttribute("aria-label") || button?.innerText || "").replace(/\s+/g, " ").trim().slice(0, 100);
+  document.querySelectorAll("[data-kitefall-kept]").forEach((left) => { left.remove(); });
+  const keep = (/** @type {HTMLInputElement} */ field) => {
+    if (!field.isConnected) { field.hidden = true; field.setAttribute("data-kitefall-kept", ""); document.body.append(field); }
+    field.setAttribute("data-kitefall-pressed", name);
+  };
+  const isUpload = (/** @type {unknown} */ field) => field instanceof HTMLInputElement && field.type === "file";
+  const hold = (/** @type {Event} */ event) => { if (isUpload(event.target)) { event.preventDefault(); keep(/** @type {HTMLInputElement} */ (event.target)); } };
+  const prototype = HTMLInputElement.prototype;
+  const { click, showPicker } = prototype;
+  const hadClick = Object.hasOwn(prototype, "click");
+  prototype.click = function () { if (isUpload(this) && !this.isConnected) keep(this); else click.call(this); };
+  prototype.showPicker = function () { if (isUpload(this)) keep(this); else showPicker.call(this); };
+  addEventListener("click", hold, true);
+  setTimeout(() => {
+    removeEventListener("click", hold, true);
+    prototype.showPicker = showPicker;
+    if (hadClick) prototype.click = click; else Reflect.deleteProperty(prototype, "click");
+  }, HOLD_MS);
 }
 
 /** Clicks or presses Enter, but only if it is still the element that was checked. @param {number} number @param {"click" | "enter"} action @param {string} expected @returns {string | void} */

@@ -2,7 +2,7 @@
 import { circleIn, seekSpotIn } from "./circle.js";
 import { PRIVATE_WORDS } from "./private.js";
 import { findIn, stateIn, stopWatchingIn, watchIn } from "./watch.js";
-import { busyIn, chooseIn, clearCursorIn, factsIn, fillIn, holdFormsIn, pointIn, pressIn, readPageIn, robotCheckIn, scrollIn, stageIn, stayIn, wasHeldIn } from "./inpage.js";
+import { attachIn, busyIn, catchUploadsIn, chooseIn, clearCursorIn, factsIn, fillIn, holdFormsIn, pointIn, pressIn, readPageIn, robotCheckIn, scrollIn, stageIn, stayIn, wasHeldIn } from "./inpage.js";
 
 const SETTLE_MS = 700;
 /** The longest wait for what a press asked the website for, while the page says that it is still loading. */
@@ -55,6 +55,13 @@ export async function obey({ tabId, site, name, args }) {
   const inPage = async (func, given = [], world = "ISOLATED") => (await chrome.scripting.executeScript({ target: { tabId }, func, args: given, world, injectImmediately: true }))[0].result;
   const onElement = async (func, [number, ...rest]) => (await inPage(pointIn, [number])) ?? inPage(func, [number, ...rest]);
 
+  const busy = () => inPage(busyIn).catch(() => 0);
+  /** Until the page no longer says that it is waiting for its website. */
+  const untilAnswered = async (before) => {
+    await wait(SETTLE_MS);
+    for (const from = Date.now(); Date.now() - from < ANSWERS_WITHIN_MS && await busy() > before;) await wait(LOOK_MS);
+  };
+
   const orders = {
     read: () => inPage(readPageIn, [PRIVATE_WORDS]),
     robot: () => inPage(robotCheckIn),
@@ -74,17 +81,25 @@ export async function obey({ tabId, site, name, args }) {
     },
     fill: (...given) => onElement(fillIn, given),
     choose: (...given) => onElement(chooseIn, given),
+    /** One of the user's files, for an upload box. */
+    async attach(file) {
+      const failed = await inPage(pointIn, [file.number]);
+      if (failed) return { failed, holds: [] };
+      const before = await busy();
+      const put = await inPage(attachIn, [file]);
+      if (!put.failed) await untilAnswered(before);
+      return put;
+    },
     /** A file came instead of a new page. */
     stay: () => inPage(stayIn),
     async press(number, action, isAllowed) {
       const failed = await inPage(pointIn, [number]);
       if (failed) return { wasSent: false, failed };
       if (!isAllowed) await inPage(holdFormsIn, [], "MAIN");
-      const busy = () => inPage(busyIn).catch(() => 0);
       const before = await busy();
+      await inPage(catchUploadsIn, [number], "MAIN");
       const problem = await inPage(pressIn, [number, action, checked.get(`${tabId}:${number}`) ?? ""]);
-      await wait(SETTLE_MS);
-      for (const from = Date.now(); Date.now() - from < ANSWERS_WITHIN_MS && await busy() > before;) await wait(LOOK_MS);
+      await untilAnswered(before);
       // The page may have moved on, and then nothing was held back.
       const wasHeld = !isAllowed && await inPage(wasHeldIn).catch(() => false);
       return { wasSent: !wasHeld, failed: problem };

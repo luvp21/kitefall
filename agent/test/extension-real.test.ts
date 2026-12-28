@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
+import { PDF, UPLOADS, missingLines, numberOf } from "./attach/uploads-page.ts";
 import { type BrowserContext, type Worker, chromium } from "playwright-core";
 
 const CHROME = "/usr/bin/google-chrome";
@@ -18,6 +19,7 @@ const GOODS = `<title>Shop</title><h1>Results</h1>${"<p>AA batteries, pack of 10
 /** Its last picture never comes, so Chrome always says that the page is still loading. */
 const UNFINISHED = `<img src="/never">`;
 const pages: Record<string, string> = {
+  "/uploads": UPLOADS,
   "/ages": `<title>Passenger</title><label>Age <input name="age"></label>`,
   "/goodbye": `${GOODS}${UNFINISHED}<script>setTimeout(() => { location.href = "someapp://open"; }, 1500)</script>`,
   "/form": `${GOODS}${UNFINISHED}<form action="/next"><button>Show the cart</button></form>`,
@@ -102,4 +104,19 @@ test("a question is answered on the page itself, and the page can't look into th
   assert.equal(await obey(tabId, "ask", asked), "58");
   await obey(tabId, "circle", null);
   assert.equal(await page.locator("kitefall-circle").count(), 0);
+});
+
+test("the user's own files go into upload boxes there too, also into one that is only made at the press", { timeout: 30_000 }, async () => {
+  const tabId = await openTab();
+  await obey(tabId, "open", `${address()}uploads`);
+  const page = String(await obey(tabId, "read"));
+  assert.deepEqual(missingLines(page), [], page);
+  assert.deepEqual(await obey(tabId, "attach", { number: 2, name: "me.jpg", type: "image/jpeg", data: Buffer.alloc(3_000_000, 7).toString("base64"), isMore: false }), { failed: null, holds: ["me.jpg"] });
+  const number = numberOf(page, "Add a certificate");
+  await obey(tabId, "facts", number);
+  await obey(tabId, "press", number, "click", false);
+  const now = String(await obey(tabId, "read"));
+  assert.match(now, /Photo is me\.jpg, 3000000 bytes, image\/jpeg/);
+  await obey(tabId, "attach", { ...PDF, number: numberOf(now, "Add a certificate \\(has"), name: "course.pdf" });
+  assert.match(String(await obey(tabId, "read")), /Certificate is course\.pdf/);
 });

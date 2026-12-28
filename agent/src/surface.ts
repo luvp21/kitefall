@@ -5,6 +5,8 @@ import type { WaitForFile } from "./saved-file.ts";
 
 /** What only a person can do on a page: a whole page of it, a box to tick, or letters to type. */
 export type RobotCheck = "page" | "box" | "letters";
+/** `data` is written in base64, as it goes to the page in words. With `isMore` the files that are in the box already stay there. */
+export type Upload = { number: number; name: string; type: string; data: string; isMore: boolean };
 /** A page the agent can work on: one of its own Chrome windows, a window in the user's Chrome, or a tab they handed over. */
 export type Surface = {
   /** The page in words, with a number for everything that can be used. */
@@ -14,6 +16,8 @@ export type Surface = {
   facts: (number: number) => Promise<ElementFacts>;
   fill: (number: number, text: string) => Promise<void>;
   choose: (number: number, option: string) => Promise<void>;
+  /** Puts a file into an upload box. Comes back with the names of the files that are in it then. */
+  attach?: (file: Upload) => Promise<string[]>;
   /** Resolves to false if the page tried to send a form and that wasn't allowed. */
   press: (action: "click" | "enter", number: number, isAllowed: boolean) => Promise<boolean>;
   open: (url: string) => Promise<void>;

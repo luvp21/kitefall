@@ -14,7 +14,7 @@ Think of something on the way home and you'd text it to yourself, where it stays
 | You say | It does |
 |---|---|
 | "Enter these marks on the college site" | Types the first row and asks you. Then it does the rest, and says which rows the site refused, and why |
-| "Fill in the internship form" | Fills it with your saved details, and waits for your yes |
+| "Fill in the internship form", with your photo, signature and CV | Fills it with your saved details, attaches your files in the size the site asks for, and waits for your yes |
 | "Papa's electricity bill, how much and by when?" | Reads the scan, checks the sums, and reminds you before the last date |
 | "Email my HOD, I need leave on Monday" | Writes it with their name, your course and your roll number in it, because you told it once |
 | "I've put off the dentist for two months" | Writes down what to say, and leaves you one small step |

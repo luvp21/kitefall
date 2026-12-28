@@ -3,7 +3,7 @@ import { OFFERED } from "./crew/pages-read.ts";
 import { type BrowserContext, type Download, type Page, chromium } from "playwright-core";
 import { circleIn, seekSpotIn } from "../extension/circle.js";
 import { PRIVATE_WORDS } from "../extension/private.js";
-import { busyIn, chooseIn, clearCursorIn, factsIn, pointIn, readPageIn, robotCheckIn, scrollIn } from "../extension/inpage.js";
+import { attachIn, busyIn, catchUploadsIn, chooseIn, clearCursorIn, factsIn, pointIn, readPageIn, robotCheckIn, scrollIn } from "../extension/inpage.js";
 import { listWindow } from "./batch/own-window.ts";
 import { isPublicUrl } from "./gate.ts";
 import { inTime } from "./in-time.ts";
@@ -66,7 +66,7 @@ async function newHiddenTab(context: BrowserContext): Promise<Page> {
   return opened;
 }
 
-const SLOW_ONES = ["read", "robotCheck", "facts", "fill", "choose", "press", "open", "scroll", "circle", "ask", "release"] as const;
+const SLOW_ONES = ["read", "robotCheck", "facts", "fill", "choose", "attach", "press", "open", "scroll", "circle", "ask", "release"] as const;
 function withLimit(surface: Surface, ms: number): Surface {
   const limited = SLOW_ONES.map((name) => [name, (...given: unknown[]) => inTime((surface[name] as (...all: unknown[]) => Promise<unknown>)(...given), ms)]);
   return { ...surface, ...Object.fromEntries(limited) };
@@ -128,6 +128,12 @@ async function expectFrom(page: Page): Promise<WaitForFile> {
 
 function controlPage(page: Page, guard: Guard): Surface {
   const find = (number: number) => page.locator(`[data-kitefall="${Number(number)}"]`);
+  const busy = () => page.evaluate(busyIn).catch(() => 0);
+  /** Until the page no longer says that it is waiting for its website. */
+  const untilAnswered = async (before: number) => {
+    await page.waitForTimeout(SETTLE_MS);
+    for (const from = Date.now(); Date.now() - from < ANSWERS_WITHIN_MS && await busy() > before;) await page.waitForTimeout(LOOK_MS);
+  };
   return {
     async read() {
       await page.waitForLoadState("domcontentloaded", { timeout: ACTION_TIMEOUT_MS }).catch(() => { /* A slow page is still readable. */ });
@@ -147,16 +153,23 @@ function controlPage(page: Page, guard: Guard): Surface {
       noProblem(await page.evaluate(pointIn, number));
       noProblem(await page.evaluate<string | void>(`(${chooseIn})(${Number(number)}, ${JSON.stringify(option)})`));
     },
+    async attach(file) {
+      noProblem(await page.evaluate(pointIn, file.number));
+      const before = await busy();
+      const { failed, holds } = await page.evaluate(attachIn, file);
+      noProblem(failed);
+      await untilAnswered(before);
+      return holds;
+    },
     async press(action, number, isAllowed) {
       noProblem(await page.evaluate(pointIn, number));
       guard.blocked = false;
       guard.allowedUntil = isAllowed ? Date.now() + APPROVAL_LASTS_MS : 0;
-      const busy = () => page.evaluate(busyIn).catch(() => 0);
       const before = await busy();
+      await page.evaluate(catchUploadsIn, number);
       if (action === "click") await find(number).click({ timeout: ACTION_TIMEOUT_MS });
       else await find(number).press("Enter", { timeout: ACTION_TIMEOUT_MS });
-      await page.waitForTimeout(SETTLE_MS);
-      for (const from = Date.now(); Date.now() - from < ANSWERS_WITHIN_MS && await busy() > before;) await page.waitForTimeout(LOOK_MS);
+      await untilAnswered(before);
       return !guard.blocked;
     },
     expectFile: () => expectFrom(page),

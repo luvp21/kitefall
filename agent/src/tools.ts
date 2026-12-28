@@ -11,7 +11,7 @@ const named = { type: "string", description: "The words of the element you mean,
 const number = { type: "integer", description: "The number at the start of that same line" };
 /** Only for a job that goes on where another one stopped. */
 export const LOOK_TOOL = defineTool("look_at_page", "See the page that is open in your tab now, without changing anything", {});
-export const TAB_LEFT = "\n\nThe tab that earlier job worked in is still open, on the page it ended on, and it is your tab now. If this job needs that website, call look_at_page before anything else and go on from there. Opening the website and typing everything in again would only do the same work twice.";
+export const TAB_LEFT = "\n\nThe tab that earlier job worked in is still open, on the page it ended on, and it is your tab now. If this job needs that website, call look_at_page before anything else and go on from there. Opening the website and typing everything in again would only do the same work twice. Only if it shows that something was sent and you need an empty form there, open its address once more.";
 export const TOOLS = [
   ...LOOKUP_TOOLS.filter(({ function: { name } }) => name !== "find_videos"),
   defineTool("open_url", "Open a public website in this task's Chrome window.", { url: text }),
@@ -23,6 +23,11 @@ export const TOOLS = [
       element: number, name: named, value: { type: "string", description: "The text to type, or the option to choose in a dropdown by its visible label. For a choice such as Yes, give the number of the one to tick and yes as its value." },
     } } },
   }),
+  defineTool("attach_file", "Put a file into an upload box of the page, such as a CV, a photo or a signature. The box is the line that starts with the word upload. Call it once for each box, also if the file is too large or of another type: a copy is made that keeps to the size, the pixels and the type the site asks for, so never change the file yourself first. It sends nothing off. The form still has to be submitted.", {
+    name: named, element: number, path: { type: "string", description: "The file in the work folder, such as Attached/CV.pdf" },
+    limits: { type: "string", description: "What the page says about files for this box anywhere else than on its own line, copied word for word, such as: Photo in JPG, 20 KB to 50 KB, 200 x 230 pixels. Also what it says after it refused a file. Empty if it says nothing more" },
+    is_more: { type: "boolean", description: "Normally false. True to add this file to those in the box already, if it takes several" },
+  }, ["name", "element", "path"]),
   defineTool("press_enter", "Press Enter in a field", { name: named, element: number }),
   defineTool("open_list", "For a whole list with several rows that goes into a website, such as marks, students or products from a sheet or a photo of a register. First open the page and get to the empty form for ONE new entry, using hand_over if the user has to sign in. Then call this. Call it BEFORE you type anything into the form, as only what comes after it can be repeated. It reads the list, so don't read the file yourself. After it you type the first row, save it, and call type_the_rest.", { path: { type: "string", description: "The sheet, document, PDF or photo with the list, in the work folder" }, skip: { type: "integer", description: "How many rows from the top are on the website already. Usually 0" } }, ["path"]),
   defineTool("type_the_rest", "After open_list, once the page has saved the first row you typed: types all the other rows the same way in seconds. The app shows the user what goes where and asks them first.", {}),
@@ -89,9 +94,13 @@ export const TOOLS = [
 export const NEEDS_OWN_WINDOW = ["open_list", "type_the_rest"];
 export const NEEDS_SANDBOX = [...NEEDS_OWN_WINDOW, "run_command", "edit_file", "write_file", "transcribe", "read_document", "read_form", "fill_form", "read_video", "show_file", "open_folder", "save_copy", "save_from_web"];
 
+/** All that can't be done without the work folder. After a file is attached the page is shown, so that one is not in the list above. */
+export const NEEDS_FILES = [...NEEDS_SANDBOX, "attach_file"];
+
 export const instructions = (skills: readonly Skill[], work: string) => `You are Kitefall, an agent working on the user's laptop. Finish the task yourself, one tool call at a time.
 Today is ${new Date().toLocaleDateString("en-IN", { dateStyle: "full" })}.
 - You have a Chrome window for websites and a work folder, ${work}, for files, code and heavy work. Use only what the task needs.
+- If a page doesn't have what the user asked for, such as a choice in a list on its form, ask them right away with ask_user which of the things it does have they want, naming them. Don't look for it under addresses you make up, and don't quietly take another one.
 - When something is ready to submit, send or delete, just do it. The app itself asks the user first, and you will be told their answer. If they say no, don't try another way.
 - You lead this job. For 3 or more steps, call plan first, and give plan_step with every tool after that. A quick job needs no plan.
 - When several separate things must be found out, send_helpers finds them at the same time. Then trust their facts instead of reading the same pages again. One question, or steps that depend on each other, you do yourself. Only you write files, use the Chrome window and talk to the user.
