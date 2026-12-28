@@ -24,4 +24,15 @@ It needs a Kitefall that is installed on the same machine (`./install.sh`).
 - The agent knows it has a visitor (`KITEFALL_VISIT=1`). The tools for folders outside the work folder, for tabs and for signing in don't exist then, whatever a website tells it. What needs an account is handed back as the step that is left.
 - A visit has six tasks from the page, and one address can start five visits at once and one more every ten minutes.
 
-On a public server, run it as a user of its own that can read nothing else. All visits share that user, so the agent's sandbox is what separates its commands from the files of others.
+On a server it runs as a user of its own that can read nothing else and can't reach private network addresses. All visits share that user, so the agent's sandbox is what separates its commands from the files of others.
+
+## On a server
+
+A fresh Ubuntu 24.04 with 2 GB of memory is enough for two visits at a time.
+
+```
+live/deploy/deploy.sh ubuntu@<address>     # builds the website here, then sets everything up there
+live/deploy/set-key.sh ubuntu@<address>    # copies the Sarvam key from .env, without showing it
+```
+
+The website is then on port 3100 and the live version on 4700, both only for the machine itself. To look at it before it is public: `ssh -L 3200:127.0.0.1:3100 ubuntu@<address>`, then open http://localhost:3200/try.

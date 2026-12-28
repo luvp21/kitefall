@@ -43,5 +43,7 @@ export const spokenRules = (language: Language) => ({
 /** Kitefall's own fixed lines. They exist in English and Hinglish, and everyone else reads the English one. */
 export const inWords = (language: Language, english: string, hinglish: string) => (language === "Hinglish" ? hinglish : english);
 
+/** "18 Jan – 9 Apr" and "18 Jan 2027 – 9 Apr 2027" are a stretch of time, so a comma would say something else. */
+const DATE_RANGE = /(\b\d{1,2} [A-Z][a-z]{2,8}(?: \d{4})?)\s*[—–]\s*(?=\d{1,2} [A-Z][a-z]{2})/g;
 /** A comma is easier on the eye and the ear than the long dashes models like. */
-export const withoutDashes = (text: string) => text.replace(/([.!?,:;])\s+[—–]\s+/g, "$1 ").replace(/\s+[—–]\s+/g, ", ").trim();
+export const withoutDashes = (text: string) => text.replace(DATE_RANGE, "$1 to ").replace(/([.!?,:;])\s+[—–]\s+/g, "$1 ").replace(/\s+[—–]\s+/g, ", ").trim();

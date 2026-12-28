@@ -16,6 +16,8 @@ export type Visit = {
   key: string; kitefall: Kitefall; state: () => State;
   /** Calls back with every change, and with null when it is over. Returns a way to stop. */
   watch: (tell: (state: State | null) => void) => () => void;
+  /** Someone just asked for something, so they are still here. */
+  touch: () => void;
   /** False once this visitor has had their share. */
   takeTask: () => boolean; giveBack: () => void;
 };
@@ -47,9 +49,10 @@ export function createVisits({ start, most, now = Date.now }: Options) {
     const state = (): State => ({ jobs, phone, endsAt, tasksLeft });
     const tell = () => { for (const watcher of watchers) watcher(state()); };
     const kitefall = await start({
-      onTasks: (tasks) => { jobs = tasks.map((task) => jobOf(task, jobs.find(({ id }) => id === task.id))); tell(); },
+      // News starts the clock again, so an answer waits for whoever looked away while the job was going on.
+      onTasks: (tasks) => { lastSeen = now(); jobs = tasks.map((task) => jobOf(task, jobs.find(({ id }) => id === task.id))); tell(); },
       onPhone: (news) => { phone = { ...phone, ...news }; tell(); },
-      onGone: () => void end(key),
+      onGone: () => { console.error("A visit ended because its Kitefall stopped by itself"); void end(key); },
     });
     const visit: Kept = {
       key, kitefall, state,
@@ -58,6 +61,7 @@ export function createVisits({ start, most, now = Date.now }: Options) {
         watcher(state());
         return () => { watchers = new Set([...watchers].filter((one) => one !== watcher)); lastSeen = now(); };
       },
+      touch() { lastSeen = now(); },
       takeTask() { if (tasksLeft === 0) return false; tasksLeft -= 1; tell(); return true; },
       giveBack() { tasksLeft += 1; tell(); },
       close() { const last = watchers; watchers = new Set(); for (const watcher of last) watcher(null); },
@@ -76,7 +80,11 @@ export function createVisits({ start, most, now = Date.now }: Options) {
   }
   return {
     begin, end,
-    get: (key: string | undefined): Visit | null => (key ? visits.get(key) ?? null : null),
+    get(key: string | undefined): Visit | null {
+      const visit = key ? visits.get(key) ?? null : null;
+      visit?.touch();
+      return visit;
+    },
     /** Ends what is over, and what nobody is looking at any more. */
     sweep: () => Promise.all([...visits.values()].filter((visit) => visit.state().endsAt <= now() || visit.isLeft()).map(({ key }) => end(key))),
     endAll: () => Promise.all([...visits.keys()].map(end)),

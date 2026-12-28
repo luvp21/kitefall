@@ -5,7 +5,7 @@ export const VISIT_MINUTES = 30;
 /** Each was done by the live version on the real website, checked, and timed. */
 export const EXAMPLES = [
   { say: "Find the best night train from Delhi to Lucknow tomorrow with the 3AC price and free seats, and book it", short: "Find the best night train from Delhi to Lucknow tomorrow, and book it", back: "The train, its fare and free seats. Booking is left for your laptop" },
-  { say: "Find a good beginner video on Excel pivot tables and write me one page of notes from it", short: "Find a beginner video on pivot tables and write me a page of notes", back: "A Word file with a link to each moment in the video" },
+  { say: "Find a free beginner Python course on NPTEL that starts in January, with the last date to enroll", short: "Find a free Python course that starts in January, before I miss the last date", back: "The course, its start and last date. Enrolling is left for your laptop" },
 ] as const;
 
 export const LOGIN_STEPS: { title: string; text: string; figure: FigureName; lines?: string[] }[] = [

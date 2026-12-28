@@ -92,6 +92,22 @@ test("a visit ends after its time, when asked, or when nobody is there", async (
   assert.equal((await post("/task", { text: "Hello" }, onPhone.cookie)).status, 410);
 });
 
+test("whoever looks away during a job still finds the answer", async (t) => {
+  const { visits, started, post, get, pass } = await setUp(t);
+  const [away, asking] = [await post("/visit", {}), await post("/visit", {})];
+  for (const one of started) one.onTasks([task()]);
+  pass(LEFT_AFTER_MS * 2);
+  for (const one of started) one.onTasks([task({ status: "done" })]);
+  pass(LEFT_AFTER_MS - 1);
+  await visits.sweep();
+  assert.equal(visits.size(), 2, "the clock starts when the job ends");
+  assert.equal((await get("/state", asking.cookie)).status, 200);
+  pass(2);
+  await visits.sweep();
+  assert.deepEqual(started.map(({ isStopped }) => isStopped), [true, false], "and again when someone looks");
+  assert.ok(away.cookie);
+});
+
 test("one address can't take every place", async (t) => {
   const { post } = await setUp(t, { most: 9, newcomers: createLimit(2, 60_000) });
   assert.deepEqual([(await post("/visit", {})).status, (await post("/visit", {})).status, (await post("/visit", {})).status], [200, 200, 429]);
