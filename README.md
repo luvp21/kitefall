@@ -83,6 +83,7 @@ What a job reads goes to Sarvam. Messages from your phone pass through Telegram 
 ## Read more
 
 - **[`agent/`](agent/README.md)** does the work on your laptop. [How its helpers and checkers work](docs/crew.md)
+- **[`live/`](live/README.md)** runs the "Try it" page, with a Kitefall of their own for everyone who visits.
 - **[`server/`](server/README.md)** keeps your messages [while the laptop is off](docs/while-the-laptop-is-off.md).
 - **`studio/`** is the board and the Chrome side panel, and **`site/`** the website (`cd site && npm install && npm run dev`).
 - **[Why kites, and not points](docs/why-kites.md)**, with the research behind it.

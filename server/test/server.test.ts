@@ -187,3 +187,15 @@ test("on the disk, messages and keys can't be read, and old ones go away", async
   assert.throws(() => createSeal(SECRET).open(createSeal("t".repeat(40)).close({})), "another secret opens nothing");
   other.close();
 });
+
+test("a visit that is over leaves nothing behind, and its phone hears so once", async (t) => {
+  const { ask, desk, wrote, laptopOf, said, store } = await start(t);
+  const [anu, ravi] = [await laptopOf(ANU), await laptopOf(RAVI)];
+  desk.take([wrote(ANU, { text: "Find a train" })]);
+  const id = store.byPerson(ANU)!.id;
+  assert.equal((await ask("/v1/forget", anu)).status, 200);
+  assert.deepEqual([store.byPerson(ANU), store.count(id)], [null, 0]);
+  assert.match(said(ANU).at(-1)!, /everything it held is erased/);
+  assert.equal((await ask("/v1/forget", anu)).status, 401, "its key opens nothing any more");
+  assert.equal((await ask("/v1/here", ravi)).status, 200, "nobody else notices");
+});

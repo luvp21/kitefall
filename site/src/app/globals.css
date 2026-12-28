@@ -37,9 +37,13 @@ a:hover { text-decoration-color: var(--color-accent); }
 p, figure, dl, dd, ol, ul, blockquote { margin: 0; }
 ol, ul { padding: 0; }
 p { text-wrap: pretty; }
+/* Astryx styles bare headings and paragraphs of the whole page. Outside its own parts, ours count. */
+:where(h1, h2, h3, h4, p) { color: inherit; }
+:where(p) { font: inherit; letter-spacing: inherit; }
 img, svg, canvas { display: block; }
 img { max-width: 100%; height: auto; }
-button, input { font: inherit; color: inherit; }
+/* In a layer, so the controls of Astryx keep their own colours. */
+@layer reset { button, input, textarea { font: inherit; color: inherit; } }
 [hidden] { display: none !important; }
 h1, h2, h3 { margin: 0; font-family: var(--font-type); font-weight: 500; letter-spacing: -0.03em; line-height: 1.06; text-wrap: balance; }
 h1 { font-size: var(--text-page); letter-spacing: -0.04em; }

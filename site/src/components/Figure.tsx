@@ -1,7 +1,7 @@
 "use client";
-import { Exploded, Laptop, Padlock, Plug, Terminal, Vault } from "@lucasmarkes/hairline/react";
+import { Exploded, Laptop, Padlock, Phone, Plug, Terminal, Vault } from "@lucasmarkes/hairline/react";
 
-const FIGURES = { exploded: Exploded, laptop: Laptop, padlock: Padlock, plug: Plug, terminal: Terminal, vault: Vault };
+const FIGURES = { exploded: Exploded, laptop: Laptop, padlock: Padlock, phone: Phone, plug: Plug, terminal: Terminal, vault: Vault };
 export type FigureName = keyof typeof FIGURES;
 
 /** A small line drawing that answers the pointer. */

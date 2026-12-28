@@ -77,6 +77,11 @@ export function openStore(file: string, seal: Seal, now = Date.now) {
       run("DELETE FROM kept WHERE laptop = ?", laptop);
       run("UPDATE laptops SET person = NULL, note = NULL, made = ? WHERE id = ?", now(), laptop);
     }),
+    /** The laptop is gone for good, with everything that waited for it. */
+    forget: (laptop: string) => together(() => {
+      run("DELETE FROM kept WHERE laptop = ?", laptop);
+      run("DELETE FROM laptops WHERE id = ?", laptop);
+    }),
     setNote: (laptop: string, note: number | null) => void run("UPDATE laptops SET note = ? WHERE id = ?", note, laptop),
     setHinglish: (laptop: string, isHinglish: boolean) => void run("UPDATE laptops SET hinglish = ? WHERE id = ?", isHinglish ? 1 : 0, laptop),
 

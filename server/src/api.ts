@@ -21,6 +21,7 @@ const LONGEST_HOLD_S = 30;
 const asked = z.object({ offset: z.number().int().default(0), done: z.number().int().default(0), timeout: z.number().min(0).max(LONGEST_HOLD_S).default(0), isConnected: z.boolean().default(false) });
 const commands = z.array(z.object({ command: z.string().max(32), description: z.string().max(256) })).max(90);
 export const DISCONNECT = { command: "disconnect", description: "Disconnect your laptop and delete what waits" };
+const FORGOTTEN = "Your visit is over, and everything it held is erased. To carry on from here, install Kitefall on your laptop and connect this chat again.";
 const ticket = z.object({ laptop: z.string(), path: z.string(), until: z.number() });
 
 class Refused extends Error {
@@ -147,12 +148,19 @@ export function createApi({ store, seal, telegram, presence, desk, botName, limi
     if (request.method !== "POST") throw new Refused(404, "Nothing here");
     if (path === "/v1/here") { reply(response, 200, { ok: true }); return; }
     if (path === "/v1/link") { reply(response, 200, { bot: botName, person: laptop.person, ...(laptop.person === null ? { code: store.newCode(laptop.id) } : {}) }); return; }
+    if (path === "/v1/forget") { await forget(laptop); reply(response, 200, { ok: true }); return; }
     const method = /^\/bot\/(\w+)$/.exec(path)?.[1];
     if (!method) throw new Refused(404, "Nothing here");
     if (request.headers["content-type"]?.startsWith("multipart/form-data")) { await passUpload(laptop, method, request, response); return; }
     const given = await readJson(request);
     if (method === "getUpdates") { reply(response, 200, { ok: true, result: await getUpdates(laptop, given, response) }); return; }
     await pass(laptop, method, given && typeof given === "object" ? given : {}, response);
+  }
+
+  /** Someone's try-out on the website is over. If they wrote from their phone, they hear that nothing is left. */
+  async function forget({ id, person }: Laptop) {
+    store.forget(id);
+    if (person !== null) await telegram.call("sendMessage", { chat_id: person, text: FORGOTTEN }).catch((cause) => console.warn("Nobody heard that a laptop is gone:", cause.message));
   }
 
   return createServer((request, response) => {

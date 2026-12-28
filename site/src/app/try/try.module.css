@@ -1,0 +1,38 @@
+/* Hallmark · shape: app screen, then two quiet ledgers · genre: modern-minimal · theme: custom, the site's own · signature: the line, in live.module.css · contrast: pass · v2.0.0 */
+.opening { margin-top: 0; padding-block: 96px 24px; }
+.opening h1 { font-size: clamp(2.25rem, 2.6vw + 1.1rem, 3.375rem); }
+.opening p { margin-top: 12px; color: var(--color-ink-2); font-size: var(--text-lead); line-height: 1.4; }
+.head { display: grid; grid-template-columns: 1fr 1fr; align-items: end; gap: var(--space-md) var(--space-2xl); }
+.head h2 { max-width: 15ch; }
+.login ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-xl); margin-top: var(--space-2xl); list-style: none; }
+.login li { display: grid; grid-template-rows: 168px auto auto; align-content: start; gap: 16px; }
+.login li > :first-child { width: 168px; margin-left: -28px; }
+.login h3 { font-size: 1.5rem; line-height: 1.2; }
+.login li p { max-width: 40ch; margin-top: 8px; color: var(--color-ink-2); }
+.login > p:global(.actions) { margin-top: var(--space-xl); }
+.scroll { margin-top: var(--space-2xl); }
+.scroll table { width: 100%; border-collapse: collapse; text-align: left; }
+.scroll caption { padding-bottom: 16px; font: 500 var(--text-title)/1.2 var(--font-type); letter-spacing: -0.02em; text-align: left; }
+.scroll th, .scroll td { width: 33.333%; padding: 16px var(--space-lg) 16px 0; border-top: 1px solid var(--color-rule); font-weight: 400; line-height: 1.45; vertical-align: top; }
+.scroll thead th { padding-block: 0 12px; border-top: 0; color: var(--color-ink-2); font-size: 1rem; }
+.scroll tbody th { font-weight: 500; }
+.scroll tbody tr:last-child > * { border-bottom: 1px solid var(--color-rule); }
+.data td { color: var(--color-ink-2); }
+.data { margin-bottom: var(--section-gap); }
+.promises { display: grid; grid-template-columns: 260px minmax(0, 1fr); align-items: center; gap: var(--space-2xl); margin-top: var(--space-2xl); }
+.promises dt { font: 500 var(--text-title)/1.25 var(--font-type); letter-spacing: -0.02em; }
+.promises dd { max-width: 58ch; margin-top: 8px; color: var(--color-ink-2); }
+.promises dl > div + div { margin-top: 28px; }
+.data > :global(.note) { margin-top: var(--space-xl); }
+@media (max-width: 60rem) { .head, .login ol { grid-template-columns: minmax(0, 1fr); } .promises { grid-template-columns: minmax(0, 1fr); } .promises > :first-child { display: none; } .login li { grid-template-rows: none; } .login li > :first-child { display: none; } }
+/* A row becomes a short list, as three columns are too narrow to read there. */
+@media (max-width: 44rem) {
+  .opening { padding-block: 84px 20px; }
+  .scroll thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .scroll tr, .scroll tbody th, .scroll td { display: block; width: 100%; }
+  .scroll tr { padding-block: 16px; border-top: 1px solid var(--color-rule); }
+  .scroll tbody tr:last-child { border-bottom: 1px solid var(--color-rule); }
+  .scroll tbody th, .scroll td, .scroll tbody tr:last-child > * { padding: 0; border: 0; }
+  .scroll td { margin-top: 8px; }
+  .scroll td::before { content: attr(data-label); display: block; color: var(--color-ink); font-size: 1rem; }
+}

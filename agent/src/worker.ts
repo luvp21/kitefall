@@ -45,6 +45,7 @@ import { createTravel } from "./travel.ts";
 import { createShutSites, tellShut } from "./shut-sites.ts";
 import { type Skill, surelyNeeded } from "./skills.ts";
 import { CHANGED, type StepKind, type Task } from "./tasks.ts";
+import { NOT_HERE, mayUse, visitRules } from "./visit.ts";
 import { LOOK_TOOL, NEEDS_FILES, NEEDS_OWN_WINDOW, NEEDS_SANDBOX, TAB_LEFT, TOOLS, instructions } from "./tools.ts";
 import { tellHopeless } from "./crew/pages-read.ts";
 import { canSearch } from "./search.ts";
@@ -124,7 +125,7 @@ function readYourStep({ your_step: text, your_minutes: minutes, your_last_date: 
 
 export async function doTask(task: string, { folder, ways, writing = "", onAnswer, onLesson, said, others, think, earlier, trusted, language, canRunCommands, isHandedOver, hasTabLeft = false, judge = { leadsOn, onlyLooks, answersAll, deservesMore, commandDeservesMore }, openSurface, allowedLocal, report, signal, skills, plugins, details, readPages, keepWebFile, savePages, openTabs, places, keepFile, rowsBefore }: Context): Promise<Result> {
   // With the sandbox blocked, offering these would only waste steps on certain failures.
-  const ownTools = TOOLS.filter(({ function: { name } }) => (canRunCommands || !NEEDS_FILES.includes(name)) && (!isHandedOver || !NEEDS_OWN_WINDOW.includes(name)));
+  const ownTools = TOOLS.filter(({ function: { name } }) => mayUse(name) && (canRunCommands || !NEEDS_FILES.includes(name)) && (!isHandedOver || !NEEDS_OWN_WINDOW.includes(name)));
   // A page the user handed over is worked on alone.
   const tools = [PLAN_TOOL, ...(isHandedOver ? [] : [HELPERS_TOOL]), ...withPlanStep([...(hasTabLeft ? [LOOK_TOOL] : []), ...ownTools, ...plugins.map(({ tool }) => tool)])];
   // Their saved details may be typed into forms, which wait for a yes, but never put in an address, a search or a plugin.
@@ -638,7 +639,7 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
     let outcome: string;
     try {
       openings.did(name);
-      outcome = plugin ? await usePlugin(plugin, args) : await (actions[name] ?? (async () => "There is no such tool."))(args);
+      outcome = plugin ? await usePlugin(plugin, args) : await (mayUse(name) ? actions[name] ?? (async () => "There is no such tool.") : async () => NOT_HERE)(args);
     } catch (cause) {
       signal.throwIfAborted();
       outcome = `That failed: ${(cause instanceof Error ? cause.message : String(cause)).split("\n")[0]}`;
@@ -785,7 +786,7 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
     const needed = surelyNeeded(skills, task);
     const letters = language === "English" || language === "Hinglish" ? "" : ", in the same letters the user wrote in";
     const result = await takeTurns<Result>({
-      messages: [{ role: "system", content: instructions(skills, workPath(folder)) }, { role: "user", content: `Task: ${task}${earlier}${hasTabLeft ? TAB_LEFT : ""}${tellMemory(details.list(), details.skipped())}${tellWays(ways)}${tellWriting(writing)}${listFirst.hint}\n\nWrite everything the user reads in ${language}${letters}: the plan, summary, details, your_step, reasons and documents. Only a letter or form for someone else follows its own rules.${needed ? `\n\nThis is what your skill ${needed.name} says. You have it now, so follow it:\n${await actions.use_skill({ name: needed.name })}` : ""}${await firstLook()}` }],
+      messages: [{ role: "system", content: instructions(skills, workPath(folder)) + visitRules() }, { role: "user", content: `Task: ${task}${earlier}${hasTabLeft ? TAB_LEFT : ""}${tellMemory(details.list(), details.skipped())}${tellWays(ways)}${tellWriting(writing)}${listFirst.hint}\n\nWrite everything the user reads in ${language}${letters}: the plan, summary, details, your_step, reasons and documents. Only a letter or form for someone else follows its own rules.${needed ? `\n\nThis is what your skill ${needed.name} says. You have it now, so follow it:\n${await actions.use_skill({ name: needed.name })}` : ""}${await firstLook()}` }],
       tools, signal, perform, closing: "finish", close, onDraft, onTokens: report.used, hear, think,
       maxSteps: MAX_STEPS, maxTokens: MAX_TOKENS, firstLook: FIRST_LOOK, mayGoOn: patience.mayGoOn,
     });

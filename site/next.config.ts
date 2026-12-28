@@ -3,6 +3,8 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   turbopack: { root: import.meta.dirname },
+  // The live version is a program of its own. On the page it lives under the same address, so its cookie stays with this website.
+  rewrites: async () => [{ source: "/live/:path*", destination: `${process.env.LIVE_SERVER ?? "http://127.0.0.1:4700"}/:path*` }],
   headers: async () => [{
     source: "/:path*",
     headers: [
