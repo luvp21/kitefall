@@ -48,7 +48,7 @@ test("stops commands that run too long or are cancelled", async () => {
 
 test("a command that is worth it gets more time, and one that isn't is stopped", async () => {
   const looks: StillRunning[] = [];
-  const work = "python3 -c \"import time; end = time.time() + 2.6\nwhile time.time() < end: pass\nprint('ready')\"";
+  const work = "python3 -c \"import time; end = time.time() + 3\nwhile time.time() < end: pass\nprint('ready')\"";
   const done = await run(folder, work, { timeLimitMs: 1200, moreTime: async (now) => { looks.push(now); return true; } });
   assert.deepEqual([done.code, done.output, done.timedOut], [0, "ready\n", false]);
   assert.equal(looks.length, 2);

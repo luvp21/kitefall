@@ -45,7 +45,7 @@ import { createTravel } from "./travel.ts";
 import { createShutSites, tellShut } from "./shut-sites.ts";
 import { type Skill, surelyNeeded } from "./skills.ts";
 import { CHANGED, type StepKind, type Task } from "./tasks.ts";
-import { NOT_HERE, mayUse, visitRules } from "./visit.ts";
+import { NOT_HERE, checksAtMost, mayUse, visitRules } from "./visit.ts";
 import { LOOK_TOOL, NEEDS_FILES, NEEDS_OWN_WINDOW, NEEDS_SANDBOX, TAB_LEFT, TOOLS, instructions } from "./tools.ts";
 import { tellHopeless } from "./crew/pages-read.ts";
 import { canSearch } from "./search.ts";
@@ -127,7 +127,7 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
   // With the sandbox blocked, offering these would only waste steps on certain failures.
   const ownTools = TOOLS.filter(({ function: { name } }) => mayUse(name) && (canRunCommands || !NEEDS_FILES.includes(name)) && (!isHandedOver || !NEEDS_OWN_WINDOW.includes(name)));
   // A page the user handed over is worked on alone.
-  const tools = [PLAN_TOOL, ...(isHandedOver ? [] : [HELPERS_TOOL]), ...withPlanStep([...(hasTabLeft ? [LOOK_TOOL] : []), ...ownTools, ...plugins.map(({ tool }) => tool)])];
+  const tools = [PLAN_TOOL, ...(isHandedOver || !mayUse("send_helpers") ? [] : [HELPERS_TOOL]), ...withPlanStep([...(hasTabLeft ? [LOOK_TOOL] : []), ...ownTools, ...plugins.map(({ tool }) => tool)])];
   // Their saved details may be typed into forms, which wait for a yes, but never put in an address, a search or a plugin.
   const isCarrying = (value: unknown) => carriesDetails(typeof value === "string" ? value : JSON.stringify(value) ?? "", details.list());
   const nameOf = (path: string) => inPlainPlaces(folder, path).replace(/^\/work\//, "");
@@ -689,7 +689,7 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
   /** A file from an earlier job was checked then, and one that a website gave is not our work. Handing it over doesn't change it. */
   const hasNewFile = async (files: readonly string[], fetched: readonly string[]) => (await Promise.all(files.filter((file) => !fromWeb.has(file) && !fetched.includes(file)).map((file) => stat(join(folder, file)).then(({ mtimeMs }) => mtimeMs >= startedAt, () => true)))).some(Boolean);
   /** A typed list was checked row by row, and moved files were counted. A file straight from a website shows by itself that it was found. Only work somebody else can look at is worth the wait: files, or a job big enough to need a plan. What was only sent, or put in a cart, can't be seen from outside. */
-  const isWorthChecking = ({ isDone }: Result, hasNew: boolean, hasFetched: boolean) => isDone && !isHandedOver && !list.isTyped() && !tidy.isDone() && canRunCommands && checks < MAX_CHECKS && (hasNew || (plan !== null && sent.length === 0 && !hasFilledCart && fromWeb.size === 0 && !hasFetched));
+  const isWorthChecking = ({ isDone }: Result, hasNew: boolean, hasFetched: boolean) => isDone && !isHandedOver && !list.isTyped() && !tidy.isDone() && canRunCommands && checks < checksAtMost(MAX_CHECKS) && (hasNew || (plan !== null && sent.length === 0 && !hasFilledCart && fromWeb.size === 0 && !hasFetched));
   /** Reads the page again and compares it with what was typed. A second agent can't do that, as it would open the form anew and find it empty. */
   async function readPageBack(): Promise<{ isRead: boolean; fixes: string | null }> {
     if (!surface || puts.length === 0 || sent.length > 0) return { isRead: false, fixes: null };

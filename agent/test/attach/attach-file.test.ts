@@ -62,6 +62,8 @@ test("an ID paper always waits for a yes and is never remembered", async () => {
 
 test("a file that was changed after the user spoke of it is not the one they meant", async () => {
   const { put, asked } = start({ said: "Send Attached/Swapped.pdf" });
+  // The clock of the file system only moves every few milliseconds.
+  await new Promise((done) => { setTimeout(done, 20); });
   await writeFile(join(folder, "Attached", "Swapped.pdf"), "%PDF-1.4 something else");
   await put("Attached/Swapped.pdf");
   assert.equal(asked.length, 1);

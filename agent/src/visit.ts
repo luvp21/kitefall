@@ -3,7 +3,11 @@ export const isVisit = process.env.KITEFALL_VISIT === "1";
 
 /** What only makes sense on the user's own laptop. Here it would reach into the server, or wait for a sign-in nobody can do. */
 const ONLY_ON_THEIR_LAPTOP: ReadonlySet<string> = new Set(["hand_over", "open_folder", "look_in_folder", "sort_folder", "put_back", "save_copy", "open_tabs"]);
-export const mayUse = (tool: string, isVisiting = isVisit) => !isVisiting || !ONLY_ON_THEIR_LAPTOP.has(tool);
+/** Helpers work where a visitor can't see them, and everyone who visits shares one limit on questions to the model. */
+const NOT_WORTH_THE_WAIT: ReadonlySet<string> = new Set(["send_helpers"]);
+export const mayUse = (tool: string, isVisiting = isVisit) => !isVisiting || !(ONLY_ON_THEIR_LAPTOP.has(tool) || NOT_WORTH_THE_WAIT.has(tool));
+/** What a check finds is put right in any case. Looking at it a second time would cost a visitor most of a minute. */
+export const checksAtMost = (usual: number, isVisiting = isVisit) => (isVisiting ? 1 : usual);
 export const NOT_HERE = "That only works on the user's own laptop, and this is Kitefall's server. Do the rest without it, and put what is left in your_step.";
 
 const RULES = `
@@ -13,7 +17,8 @@ This time you are not on the user's laptop. You are on Kitefall's own server, wh
 - Do everything in the job that works without an account: find, compare, choose, read, write files. Then finish with is_done true. If a part needs their account, put only that part in your_step, with the exact thing you chose and the website, such as: Book train 12345 in 3AC on the railway's website with your own account.
 - You can't reach their folders, their tabs or their signed-in websites. If the whole job needs those, say so in one sentence, prepare what you can, and put the job itself in your_step.
 - They are watching and have little time. One good source is enough, and a quick right answer beats a long one. Ask at most one question, and only if the job can't be done at all without the answer.
-- They see your Chrome window. As your very last step before finish, open the one page your answer rests on with open_url. Do that once, and don't check again what read_pages already told you.
+- They see your Chrome window and nothing else of your work. If you know which website has the answer, open it with open_url as your very first step, so that there is something to watch. Then get the facts with read_pages, from that same address and others. It is much quicker than pressing, so press, type or set filters on the page only when reading didn't give the answer. If one part, such as free seats, can't be found in two tries, finish without it and say so. When you finish, the window has to show the page your answer rests on. If it does already, don't open it again.
+- There is nobody to send. Do the steps yourself, one after the other.
 - Make a file only if they asked for something to keep, such as notes, a letter or a list. A fact, a price or a choice belongs in the summary and details.
 - If a website blocks you or shows a CAPTCHA, try one other website, then finish with what you have.`;
 export const visitRules = (isVisiting = isVisit) => (isVisiting ? RULES : "");
