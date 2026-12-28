@@ -5,6 +5,7 @@ import { LANGUAGES } from "./language.ts";
 import type { Move } from "./lift.ts";
 import { moment } from "./moments.ts";
 import { sources } from "./tasks.ts";
+export { readGivenWhen, readWhen } from "./when.ts";
 
 const routine = z.object({ id: z.uuid(), title: z.string(), details: z.string(), when: z.string(), said: z.string(), from: z.enum(sources), isOnce: z.boolean(),
   /** Something the user does themselves. Kitefall speaks up just before it, instead of doing it. */
@@ -27,32 +28,6 @@ export type Upcoming = Routine & { next: number | null };
 export const EARLY_MS = 2 * 60_000;
 /** Work that repeats and was missed while the laptop was off still starts within this time, once. After that, its next time is near enough. */
 const CATCH_UP_MS = 12 * 60 * 60_000;
-const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
-type Said = { repeat: "now" | "once" | "daily" | "weekdays" | "weekly"; time: string; date: string; weekday: string; inMinutes?: number };
-
-/** Turns a plain time and date into a clock pattern. The model never writes the pattern itself, as it gets those wrong. Null means now. */
-export function readWhen({ repeat, time, date, weekday, inMinutes = 0 }: Said, now = Date.now()): { when: string; isOnce: boolean } | null {
-  if (inMinutes > 0) return { when: new Date(now + inMinutes * 60_000).toISOString(), isOnce: true };
-  const [, hour, minute] = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(time.trim()) ?? [];
-  if (repeat === "now" || hour === undefined) return null;
-  const at = `${Number(minute)} ${Number(hour)} * *`;
-  if (repeat === "daily") return { when: `${at} *`, isOnce: false };
-  if (repeat === "weekdays") return { when: `${at} 1-5`, isOnce: false };
-  if (repeat === "weekly") return WEEKDAYS.includes(weekday) ? { when: `${at} ${WEEKDAYS.indexOf(weekday)}`, isOnce: false } : null;
-  const when = `${date.trim()}T${hour.padStart(2, "0")}:${minute}:00`;
-  return Date.parse(when) > now ? { when, isOnce: true } : null;
-}
-
-const localDate = (date: Date) => [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((part) => String(part).padStart(2, "0")).join("-");
-/** A given time is always waited for, even if the model called it "now" or left the day out: then it is the next time the clock says so. */
-export function readGivenWhen(given: Said, now = Date.now()) {
-  if (!given.time.trim() || (given.repeat !== "now" && !(given.repeat === "once" && !given.date.trim()))) return readWhen(given, now);
-  const date = new Date(now);
-  const [hour, minute] = given.time.split(":").map(Number);
-  if (hour * 60 + minute <= date.getHours() * 60 + date.getMinutes()) date.setDate(date.getDate() + 1);
-  return readWhen({ ...given, repeat: "once", date: localDate(date) }, now);
-}
-
 /** Jobs for later. They are kept on disk, and start by themselves while Kitefall is running. */
 export async function openRoutines(file: string, onDue: (routine: Routine) => void, onRing: (routine: Routine, at: number) => void, onChange: (list: Upcoming[]) => void) {
   const text = await readFile(file, "utf8").catch((cause) => { if (cause.code === "ENOENT") return "[]"; throw cause; });
@@ -130,6 +105,8 @@ export async function openRoutines(file: string, onDue: (routine: Routine) => vo
     },
     /** A reminder was dealt with. Repeating ones come back at their next time. */
     settle(id: string) { if (routines.find((item) => item.id === id)?.isOnce) remove(id); },
+    /** This time of it was dealt with elsewhere. */
+    heard(id: string, at: number) { const item = routines.find((other) => other.id === id); if (item?.isOnce) remove(id); else if (item) cameAt(id, Math.max(at, item.cameAt)); },
     stop: () => { for (const clock of clocks.values()) clock.stop(); },
   };
 }

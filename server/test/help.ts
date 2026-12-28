@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { createApi } from "../src/api.ts";
 import { createDesk } from "../src/desk.ts";
+import type { Helper } from "../src/helper.ts";
 import { createLimit } from "../src/limits.ts";
 import { createPresence } from "../src/presence.ts";
 import { createSeal } from "../src/seal.ts";
@@ -48,13 +49,13 @@ export async function pretendTelegram() {
 }
 
 /** The whole server in this process, with short waits. */
-export async function startServer({ file = ":memory:", now = Date.now, sends = createLimit(1000, 1), guesses = createLimit(1000, 1), newcomers = createLimit(1000, 1), quietMs = 250, graceMs = 80 } = {}) {
+export async function startServer({ file = ":memory:", now = Date.now, sends = createLimit(1000, 1), guesses = createLimit(1000, 1), newcomers = createLimit(1000, 1), quietMs = 250, graceMs = 80, helps = undefined as undefined | ((store: ReturnType<typeof openStore>) => Pick<Helper, "take">) } = {}) {
   const outside = await pretendTelegram();
   const seal = createSeal(SECRET);
   const store = openStore(file, seal, now);
   const telegram = createTelegram(TOKEN, outside.api);
   const presence = createPresence({ quietMs });
-  const desk = createDesk({ store, telegram, presence, strangers: createLimit(1, 60_000), graceMs, gatherMs: 20 });
+  const desk = createDesk({ store, telegram, presence, strangers: createLimit(1, 60_000), graceMs, gatherMs: 20, now, helper: helps?.(store) });
   const api = createApi({ store, seal, telegram, presence, desk, botName: "pretend_bot", limits: { newcomers, guesses, sends }, now });
   const url = await listen(api);
   const ask = async (path: string, key?: string, body: unknown = {}, more: Record<string, string> = {}) => {

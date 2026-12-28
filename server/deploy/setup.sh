@@ -12,6 +12,8 @@ id kitefall > /dev/null 2>&1 || useradd --system --home /opt/kitefall --shell /u
 install -d -m 755 /opt/kitefall /opt/kitefall/releases
 install -d -m 700 /etc/kitefall
 (cd "$release/server" && npm ci --omit=dev --no-audit --no-fund --ignore-scripts)
+# The laptop's code that is shared finds its packages here too.
+ln -sfn ../server/node_modules "$release/agent/node_modules"
 chown -R root:root "$release" && chmod -R go-w "$release"
 
 # The secret opens the messages that wait. It is made once, and must never change.
@@ -29,7 +31,7 @@ Wants=network-online.target
 [Service]
 User=kitefall
 WorkingDirectory=/opt/kitefall/current/server
-Environment=NODE_ENV=production PORT=$port KITEFALL_DATABASE=/var/lib/kitefall/kitefall.db
+Environment=NODE_ENV=production TZ=Asia/Kolkata PORT=$port KITEFALL_DATABASE=/var/lib/kitefall/kitefall.db
 EnvironmentFile=$settings
 ExecStart=$(command -v node) src/main.ts
 Restart=always

@@ -2,7 +2,9 @@ import { type IncomingMessage, type ServerResponse, createServer } from "node:ht
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { z } from "zod";
+import { entries } from "../../agent/src/lists.ts";
 import type { Desk } from "./desk.ts";
+import { MOST_TIMES } from "./helper.ts";
 import type { Limit } from "./limits.ts";
 import type { Presence } from "./presence.ts";
 import { isAllowed, limitTo } from "./rules.ts";
@@ -19,6 +21,9 @@ const FILE_WORKS_MS = 10 * 60_000;
 const LONGEST_HOLD_S = 30;
 
 const asked = z.object({ offset: z.number().int().default(0), done: z.number().int().default(0), timeout: z.number().min(0).max(LONGEST_HOLD_S).default(0), isConnected: z.boolean().default(false) });
+const listsGiven = z.object({ version: z.number().int().min(0), entries });
+const MOST_REMINDERS = 100;
+const remindersGiven = z.object({ items: z.array(z.object({ id: z.uuid(), title: z.string().min(1).max(200), times: z.array(z.number().int()).max(MOST_TIMES) })).max(MOST_REMINDERS) });
 const commands = z.array(z.object({ command: z.string().max(32), description: z.string().max(256) })).max(90);
 export const DISCONNECT = { command: "disconnect", description: "Disconnect your laptop and delete what waits" };
 const FORGOTTEN = "Your visit is over, and everything it held is erased. To carry on from here, install Kitefall on your laptop and connect this chat again.";
@@ -149,12 +154,27 @@ export function createApi({ store, seal, telegram, presence, desk, botName, limi
     if (path === "/v1/here") { reply(response, 200, { ok: true }); return; }
     if (path === "/v1/link") { reply(response, 200, { bot: botName, person: laptop.person, ...(laptop.person === null ? { code: store.newCode(laptop.id) } : {}) }); return; }
     if (path === "/v1/forget") { await forget(laptop); reply(response, 200, { ok: true }); return; }
+    if (path === "/v1/lists") { await shareLists(laptop, await readJson(request), response); return; }
+    if (path === "/v1/reminders") {
+      const { data } = remindersGiven.safeParse(await readJson(request));
+      if (!data) throw new Refused(400, "Bad request");
+      reply(response, 200, { done: store.mirror(laptop.id, data.items) });
+      return;
+    }
     const method = /^\/bot\/(\w+)$/.exec(path)?.[1];
     if (!method) throw new Refused(404, "Nothing here");
     if (request.headers["content-type"]?.startsWith("multipart/form-data")) { await passUpload(laptop, method, request, response); return; }
     const given = await readJson(request);
     if (method === "getUpdates") { reply(response, 200, { ok: true, result: await getUpdates(laptop, given, response) }); return; }
     await pass(laptop, method, given && typeof given === "object" ? given : {}, response);
+  }
+
+  /** Gives the lists, or takes changed ones. If the chat changed them meanwhile, the laptop gets the newer ones and tries again. */
+  async function shareLists(laptop: Laptop, given: unknown, response: ServerResponse) {
+    const { data } = listsGiven.safeParse(given);
+    if (!data && given && typeof given === "object" && Object.keys(given).length > 0) throw new Refused(400, "Bad request");
+    const isSaved = data ? store.saveLists(laptop.id, data.version, data.entries) : true;
+    reply(response, isSaved ? 200 : 409, store.lists(laptop.id));
   }
 
   /** Someone's try-out on the website is over. If they wrote from their phone, they hear that nothing is left. */

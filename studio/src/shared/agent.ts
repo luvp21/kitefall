@@ -26,9 +26,11 @@ export async function sendFile(file: File): Promise<string> {
   return data.file;
 }
 /** What to tell the user after handing something over, or null if the board already shows it. */
-export function noteAfter(text: string, { added, later, passedOn, noted, facts, unseen, kept, unclear, isLift }: Given): string | null {
+export function noteAfter(text: string, { added, later, passedOn, noted, facts, unseen, kept, unclear, isLift, listed }: Given): string | null {
   if (isLift) return null;
-  const notes = [facts.length > 0 && `Remembered: ${facts.join(", ")}`, noted.length > 0 && `From now on: ${noted.join(", ")}`, passedOn.length > 0 && `Passed on to: ${passedOn.join(", ")}`, later.length > 0 && `Saved for later: ${later.join(", ")}`, unseen.length > 0 && `Kitefall can’t notice when you open ${unseen.join(" or ")}. Give it a time or a website instead`, kept.length > 0 && `On your list, as only you can do it: ${kept.join(", ")}`, unclear.length > 0 && `Not sure what to do with “${unclear.join("”, “")}”, so it is on your list. Say a little more and Kitefall starts`].filter(Boolean);
+  // The phone has room for one line for each thing, and this is one line.
+  const list = listed?.replace(/:\n• /g, ": ").replace(/\n• /g, ", ").replace(/([.:])?\n+/g, (_, end: string | undefined) => `${end ?? "."} `);
+  const notes = [list, facts.length > 0 && `Remembered: ${facts.join(", ")}`, noted.length > 0 && `From now on: ${noted.join(", ")}`, passedOn.length > 0 && `Passed on to: ${passedOn.join(", ")}`, later.length > 0 && `Saved for later: ${later.join(", ")}`, unseen.length > 0 && `Kitefall can’t notice when you open ${unseen.join(" or ")}. Give it a time or a website instead`, kept.length > 0 && `On your list, as only you can do it: ${kept.join(", ")}`, unclear.length > 0 && `Not sure what to do with “${unclear.join("”, “")}”, so it is on your list. Say a little more and Kitefall starts`].filter(Boolean);
   if (notes.length > 0) return notes.join(". ");
   return added > 0 ? null : text ? `No job in “${text}”. Say what you want done.` : "Say what you want done with it.";
 }
@@ -36,7 +38,7 @@ export function noteAfter(text: string, { added, later, passedOn, noted, facts, 
 export const fileAddress = (id: string, file: string) => `${BASE}/api/made?id=${encodeURIComponent(id)}&file=${encodeURIComponent(file)}`;
 export const pageAddress = (id: string, number: number, at: number) => `${BASE}/api/page?id=${id}&n=${number}&at=${at}`;
 /** Whether a message was taken in, so the box can be emptied. */
-export const isTaken = ({ added, later, passedOn, kept, unclear, isLift }: Given) => isLift || [later, passedOn, kept, unclear].some(({ length }) => length > 0) || added > 0;
+export const isTaken = ({ added, later, passedOn, kept, unclear, isLift, listed }: Given) => isLift || Boolean(listed) || [later, passedOn, kept, unclear].some(({ length }) => length > 0) || added > 0;
 export async function loadTask(id: string): Promise<Task> {
   const response = await fetch(`${BASE}/api/task?id=${encodeURIComponent(id)}`);
   if (!response.ok) throw new Error("That task isn’t here any more.");

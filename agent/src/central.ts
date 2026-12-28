@@ -15,6 +15,8 @@ export type Central = {
   url: string; headers: () => Promise<Record<string, string>>;
   /** Whose phone this laptop belongs to, or a new code to connect one. */
   link: () => Promise<Link>;
+  /** What is kept on the server for this laptop. 409 means that it was changed there meanwhile. */
+  ask: (path: string, body?: object) => Promise<{ status: number; body: unknown }>;
   /** The server doesn't know this laptop any more, so it gets a new key the next time. */
   forget: () => void;
   /** Ends when a question that is held for a long time should be asked again, as nothing may come back on the old connection. */
@@ -50,9 +52,13 @@ export function openCentral(address: string, file: string, { now = Date.now, loo
     if (hasSlept) { wokeAt = lookedAt; useNewConnections(); renew(); }
     return hasSlept;
   }
-  async function reach(path: string, headers: Record<string, string> = {}): Promise<unknown> {
-    const response = await fetch(url + path, { method: "POST", headers, signal: AbortSignal.timeout(ASK_TIMEOUT_MS) }).catch(() => { throw new Error("There is no connection to the Kitefall server"); });
+  async function send(path: string, headers: Record<string, string>, body?: object): Promise<Response> {
+    const response = await fetch(url + path, { method: "POST", headers: { ...headers, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body && JSON.stringify(body), signal: AbortSignal.timeout(ASK_TIMEOUT_MS) }).catch(() => { throw new Error("There is no connection to the Kitefall server"); });
     if (response.status === 401) forget();
+    return response;
+  }
+  async function reach(path: string, headers: Record<string, string> = {}): Promise<unknown> {
+    const response = await send(path, headers);
     if (!response.ok) throw new Error(`The Kitefall server returned ${response.status}`);
     return response.json();
   }
@@ -80,6 +86,11 @@ export function openCentral(address: string, file: string, { now = Date.now, loo
 
   return {
     url, headers, forget,
+    async ask(path, body) {
+      const response = await send(path, await headers(), body);
+      if (!response.ok && response.status !== 409) throw new Error(`The Kitefall server returned ${response.status}`);
+      return { status: response.status, body: await response.json() };
+    },
     link: async () => link.parse(await reach("/v1/link", await headers())),
     renewed: () => held.signal,
     awakeSince: () => { look(); return wokeAt; },

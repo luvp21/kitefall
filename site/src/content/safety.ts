@@ -10,6 +10,7 @@ export const PROTECTIONS = [
 export const LIMITS = [
   "What Kitefall reads, and what you say, goes to Sarvam to decide the next step.",
   "What you send from your phone passes through Telegram and the Kitefall server, or through WhatsApp and Twilio, and is kept there until your laptop is back.",
+  "Your lists and reminders are kept on the Kitefall server, encrypted, so the bot can answer while your laptop is off.",
   "Some pages send data with a script instead of a form. Those are only caught by the wording on the button.",
   "The check for commands that delete files covers the common ones, inside the one folder they can reach.",
   "It can get facts wrong. Check anything that matters before you act on it.",

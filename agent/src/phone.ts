@@ -1,3 +1,4 @@
+import { tellList } from "./lists.ts";
 import { randomBytes } from "node:crypto";
 import { basename } from "node:path";
 import { withFiles } from "./attached.ts";
@@ -326,7 +327,7 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
   /** Starts what is in a message, and says in words what became of it. */
   async function takeWork(text: string, isSpoken: boolean, files: readonly string[], sentAt: number, own = text): Promise<Taken & { isShown?: boolean }> {
     const known = new Set(tasks().list().map(({ id }) => id));
-    const { now, later, rang: late = [], passedOn = [], noted = [], facts = [], unseen = [], kept = [], unclear = [], isChatter = false, isLift = false } = await give(text, isSpoken, files, sentAt, own);
+    const { now, later, rang: late = [], passedOn = [], noted = [], facts = [], unseen = [], kept = [], unclear = [], isChatter = false, isLift = false, listed } = await give(text, isSpoken, files, sentAt, own);
     const heard = isSpoken ? [`🎙️ “${own}”`] : [];
     // The first move comes as a page.
     if (isLift) { if (heard.length > 0) await say(heard[0]); await app?.show("lift"); return { ...NOTHING_TAKEN, isShown: true }; }
@@ -335,6 +336,7 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
     const isFollowed = app !== null && started.length > 0;
     const titles = isFollowed ? later : [...now, ...later];
     const parts = [
+      listed !== undefined && tellList(listed, words("en", "hi") === "hi"),
       noted.length > 0 && `${words("From now on", "Aage se yaad rahega")}: ${noted.join(", ")}`,
       facts.length > 0 && tellFacts(facts),
       passedOn.length > 0 && `${words("Passed on to", "Bata diya")}: ${passedOn.join(", ")}`,

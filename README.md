@@ -75,7 +75,7 @@ and the Mac version has had far less testing. Check its answers before you rely 
   [circles the place on the page](agent/README.md#when-it-needs-you-it-circles-the-place).
 
 What a job reads goes to Sarvam. Messages from your phone pass through Telegram and our server, or through WhatsApp and Twilio; which
-[says what it can see](server/README.md#what-it-can-see). The rest stays on your laptop.
+[says what it can see](server/README.md#what-it-can-see). Your lists and reminders are kept there too, encrypted. The rest stays on your laptop.
 
 ## Read more
 

@@ -85,6 +85,16 @@ const essence = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]
 export const withoutRepeats = <T extends Pick<Job, "title" | "details">>(jobs: readonly T[]): T[] =>
   jobs.filter((job, index) => !jobs.slice(0, index).some((earlier) => essence(earlier.title) === essence(job.title) || essence(earlier.details) === essence(job.details)));
 
+const ASKS_TO_BE_REMINDED = /\bremind me\b|\byaad (dila|kara)|याद दिला/iu;
+/** "Remind me on 5 January to pay the fee" was once taken for work to start now. Who asks for a reminder and names a day gets one. */
+export function asReminder<T extends Pick<Job, "is_reminder" | "repeat" | "date" | "due" | "time" | "in_minutes" | "opens">>(said: string, jobs: readonly T[]): T[] {
+  const [only] = jobs;
+  if (jobs.length !== 1 || only.is_reminder || only.opens.trim() || !ASKS_TO_BE_REMINDED.test(said)) return [...jobs];
+  const date = only.date.trim() || (only.due ?? "");
+  if (only.repeat === "now" && !date && !only.time.trim() && only.in_minutes === 0) return [...jobs];
+  return [{ ...only, is_reminder: true, date, repeat: only.repeat === "now" ? "once" : only.repeat }];
+}
+
 /** The quick model kept splitting one job into steps that then ran side by side, so the careful one does this. It takes about two seconds longer. */
 async function readTasks(said: string, earlier: readonly Earlier[], sentAt: number, attached: string): Promise<z.infer<typeof saved>> {
   // Streaming is what turns its thinking down.
@@ -97,7 +107,7 @@ export async function splitTasks(said: string, earlier: readonly Earlier[] = [],
   const first = await readTasks(said, earlier, sentAt, attached);
   // Now and then the model finds nothing in a full sentence of work, so that one gets a second look.
   const { language, tasks, is_chatter: isChatter } = first.tasks.length === 0 && said.trim().split(/\s+/).length >= WORDS_OF_A_JOB ? await readTasks(`Find the work in this message, and save each job:\n${said}`, earlier, sentAt, attached) : first;
-  const numbered = tasks.map((job, index) => ({ ...job, key: index + 1 }));
+  const numbered = asReminder(said, tasks).map((job, index) => ({ ...job, key: index + 1 }));
   const jobs = withoutRepeats(numbered).slice(0, MAX_TASKS).map(({ put_off_days: putOffDays, is_reminder: isReminder, in_minutes: inMinutes, each_time: isEachTime, is_change: isChange, needs_end: needsEnd, is_errand: isErrand, about, person, needs, ...job }) => ({
     ...job, time: isReminder && !job.time.trim() && job.repeat !== "now" && inMinutes === 0 ? MORNING : job.time, isErrand: isForUser(job, isErrand, isReminder && inMinutes === 0), putOffDays, inMinutes, isEachTime, reminder: isReminder ? { person, isExact: inMinutes > 0 } : null,
     // Only an earlier one, so two jobs can never wait for each other.

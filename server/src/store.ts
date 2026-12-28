@@ -1,4 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
+import { type Entry, entries } from "../../agent/src/lists.ts";
 import { type Seal, hashOf, newSecret } from "./seal.ts";
 
 const HOUR = 60 * 60_000;
@@ -12,6 +13,12 @@ export type Laptop = { id: string; /** Whose it is, as Telegram knows them. */ p
 /** One update from Telegram, for one laptop. */
 export type Kept = { id: number; sentAt: number; update: Record<string, any> };
 
+/** Something to say in the chat at its time, if the laptop is off then. `ref` is the message or the laptop's own reminder it comes from. */
+export type Reminder = { laptop: string; ref: string; at: number; title: string };
+/** `isAlone` if its message holds nothing else to do. */
+type Coming = { at: number; title: string; isAlone?: boolean };
+const [WAITING, TOLD, DONE] = [0, 1, 2];
+
 const TABLES = `
   CREATE TABLE IF NOT EXISTS laptops (
     id TEXT PRIMARY KEY, key_hash TEXT NOT NULL UNIQUE, person INTEGER UNIQUE, code_hash TEXT UNIQUE, code_until INTEGER, made INTEGER NOT NULL,
@@ -19,6 +26,11 @@ const TABLES = `
   ) STRICT;
   CREATE TABLE IF NOT EXISTS kept (id INTEGER PRIMARY KEY, laptop TEXT NOT NULL REFERENCES laptops(id) ON DELETE CASCADE, sent_at INTEGER NOT NULL, sealed BLOB NOT NULL) STRICT;
   CREATE INDEX IF NOT EXISTS kept_by_laptop ON kept (laptop, id);
+  CREATE TABLE IF NOT EXISTS lists (laptop TEXT PRIMARY KEY REFERENCES laptops(id) ON DELETE CASCADE, version INTEGER NOT NULL, sealed BLOB NOT NULL) STRICT;
+  CREATE TABLE IF NOT EXISTS reminders (
+    laptop TEXT NOT NULL REFERENCES laptops(id) ON DELETE CASCADE, ref TEXT NOT NULL, at INTEGER NOT NULL, state INTEGER NOT NULL DEFAULT 0, sealed BLOB NOT NULL, PRIMARY KEY (laptop, ref, at)
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS reminders_by_time ON reminders (state, at);
   CREATE TABLE IF NOT EXISTS progress (one INTEGER PRIMARY KEY CHECK (one = 1), next INTEGER NOT NULL) STRICT;
 `;
 type Row = Record<string, any>;
@@ -42,7 +54,52 @@ export function openStore(file: string, seal: Seal, now = Date.now) {
     catch (cause) { database.exec("ROLLBACK"); throw cause; }
   }
 
+  const lists = (laptop: string): { version: number; entries: readonly Entry[] } => {
+    const row = get("SELECT version, sealed FROM lists WHERE laptop = ?", laptop);
+    return row ? { version: Number(row.version), entries: entries.parse(seal.open(row.sealed)) } : { version: 0, entries: [] };
+  };
+  const setLists = (laptop: string, version: number, update: readonly Entry[]) => void run("INSERT INTO lists (laptop, version, sealed) VALUES (?, ?, ?) ON CONFLICT (laptop) DO UPDATE SET version = excluded.version, sealed = excluded.sealed", laptop, version, seal.close(update));
+  const remind = (laptop: string, ref: string, items: readonly Coming[]) => {
+    for (const { at, title, isAlone = false } of items) run("INSERT OR IGNORE INTO reminders (laptop, ref, at, sealed) VALUES (?, ?, ?, ?)", laptop, ref, at, seal.close({ title, isAlone }));
+  };
+  /** Once the laptop has a message, its reminder is the laptop's own. */
+  const dropReminders = (laptop: string) => void run("DELETE FROM reminders WHERE laptop = ? AND ref LIKE 'm%' AND NOT EXISTS (SELECT 1 FROM kept WHERE kept.laptop = reminders.laptop AND 'm' || kept.id = reminders.ref)", laptop);
+
   return {
+    lists,
+    /** False if someone else changed them since this version. */
+    saveLists: (laptop: string, version: number, update: readonly Entry[]) => together(() => {
+      if (lists(laptop).version !== version) return false;
+      setLists(laptop, version + 1, update);
+      return true;
+    }),
+    changeLists: (laptop: string, change: (now: readonly Entry[]) => readonly Entry[]) => together(() => {
+      const { version, entries: before } = lists(laptop);
+      const after = change(before);
+      if (after !== before) setLists(laptop, version + 1, after);
+      return after;
+    }),
+    remind,
+    /** The laptop's own reminders, all of them. Returns those the user ticked off in the chat while it was off. */
+    mirror: (laptop: string, items: readonly { id: string; title: string; times: readonly number[] }[]) => together(() => {
+      const done = all("SELECT ref, at FROM reminders WHERE laptop = ? AND state = ? AND ref LIKE 'l%'", laptop, DONE).map(({ ref, at }) => ({ id: String(ref).slice(1), at: Number(at) }));
+      run("DELETE FROM reminders WHERE laptop = ? AND ref LIKE 'l%'", laptop);
+      for (const { id, title, times } of items) remind(laptop, `l${id}`, times.filter((at) => at > now()).map((at) => ({ at, title })));
+      return done;
+    }),
+    due: (): Reminder[] => all("SELECT * FROM reminders WHERE state = ? AND at <= ? ORDER BY at LIMIT 100", WAITING, now()).map(({ laptop, ref, at, sealed }) => ({ laptop, ref, at: Number(at), title: (seal.open(sealed) as Coming).title })),
+    told: ({ laptop, ref, at }: Pick<Reminder, "laptop" | "ref" | "at">) => void run("UPDATE reminders SET state = ? WHERE laptop = ? AND ref = ? AND at = ?", TOLD, laptop, ref, at),
+    /** The user did it. A message that held nothing but this has no work left for the laptop. */
+    tick: (laptop: string, ref: string, at: number) => together(() => {
+      const row = get("SELECT sealed FROM reminders WHERE laptop = ? AND ref = ? AND at = ?", laptop, ref, at);
+      const isAlone = row !== undefined && (seal.open(row.sealed) as Coming).isAlone === true;
+      const isFound = run("UPDATE reminders SET state = ? WHERE laptop = ? AND ref = ? AND at = ?", DONE, laptop, ref, at) > 0;
+      const left = Number(get("SELECT count(*) AS n FROM reminders WHERE laptop = ? AND ref = ? AND state <> ?", laptop, ref, DONE)?.n);
+      if (isAlone && left === 0 && ref.startsWith("m")) run("DELETE FROM kept WHERE laptop = ? AND id = ?", laptop, Number(ref.slice(1)));
+      return isFound;
+    }),
+    /** The same message with other words, as part of it is done. */
+    rewrite: (laptop: string, { id, update }: Kept) => void run("UPDATE kept SET sealed = ? WHERE laptop = ? AND id = ?", seal.close(update), laptop, id),
     addLaptop(): string {
       const key = newSecret();
       run("INSERT INTO laptops (id, key_hash, made) VALUES (?, ?, ?)", newSecret(9), hashOf(key), now());
@@ -67,6 +124,9 @@ export function openStore(file: string, seal: Seal, now = Date.now) {
       const earlier = laptopOf(get("SELECT * FROM laptops WHERE person = ?", person));
       if (earlier) {
         run("UPDATE kept SET laptop = ? WHERE laptop = ?", found.id, earlier.id);
+        run("UPDATE reminders SET laptop = ? WHERE laptop = ? AND ref LIKE 'm%'", found.id, earlier.id);
+        const [theirs, own] = [lists(earlier.id).entries, lists(found.id)];
+        if (theirs.length > 0) setLists(found.id, own.version + 1, [...theirs, ...own.entries].slice(0, 100));
         run("DELETE FROM laptops WHERE id = ?", earlier.id);
       }
       run("UPDATE laptops SET person = ?, code_hash = NULL, code_until = NULL WHERE id = ?", person, found.id);
@@ -74,7 +134,7 @@ export function openStore(file: string, seal: Seal, now = Date.now) {
     }),
     /** The laptop stays known, and can be connected again. */
     disconnect: (laptop: string) => together(() => {
-      run("DELETE FROM kept WHERE laptop = ?", laptop);
+      for (const table of ["kept", "lists", "reminders"]) run(`DELETE FROM ${table} WHERE laptop = ?`, laptop);
       run("UPDATE laptops SET person = NULL, note = NULL, made = ? WHERE id = ?", now(), laptop);
     }),
     /** The laptop is gone for good, with everything that waited for it. */
@@ -95,14 +155,17 @@ export function openStore(file: string, seal: Seal, now = Date.now) {
     kept: (laptop: string, from = 0, most = 100) => all("SELECT * FROM kept WHERE laptop = ? AND id >= ? ORDER BY id LIMIT ?", laptop, from, most).map(keptOf),
     count: (laptop: string) => Number(get("SELECT count(*) AS n FROM kept WHERE laptop = ?", laptop)?.n),
     /** The laptop has dealt with everything before this one. */
-    forgetBefore: (laptop: string, id: number) => run("DELETE FROM kept WHERE laptop = ? AND id < ?", laptop, id),
-    drop: (laptop: string, ids: readonly number[]) => together(() => ids.reduce((sum, id) => sum + run("DELETE FROM kept WHERE laptop = ? AND id = ?", laptop, id), 0)),
+    forgetBefore: (laptop: string, id: number) => { const count = run("DELETE FROM kept WHERE laptop = ? AND id < ?", laptop, id); if (count > 0) dropReminders(laptop); return count; },
+    drop: (laptop: string, ids: readonly number[]) => together(() => { const count = ids.reduce((sum, id) => sum + run("DELETE FROM kept WHERE laptop = ? AND id = ?", laptop, id), 0); dropReminders(laptop); return count; }),
 
     /** Clears what nobody came for. Returns whose messages were too old, and how many. */
     sweep: (): { person: number; count: number }[] => together(() => {
       const limit = now() - KEPT_DAYS * 24 * HOUR;
       const old = all("SELECT person, count(*) AS count FROM kept JOIN laptops ON laptops.id = kept.laptop WHERE sent_at < ? AND person IS NOT NULL GROUP BY person", limit);
       run("DELETE FROM kept WHERE sent_at < ?", limit);
+      // What a message still has to remind of goes with it, and what was told long ago too.
+      run("DELETE FROM reminders WHERE ref LIKE 'm%' AND NOT EXISTS (SELECT 1 FROM kept WHERE kept.laptop = reminders.laptop AND 'm' || kept.id = reminders.ref)");
+      run("DELETE FROM reminders WHERE state <> ? AND at < ?", WAITING, limit);
       run("DELETE FROM laptops WHERE person IS NULL AND made < ?", now() - UNUSED_MS);
       return old.map(({ person, count }) => ({ person, count }));
     }),

@@ -30,6 +30,7 @@ import { createPhone } from "./phone.ts";
 import type { Office } from "./phone-app/office.ts";
 import { canSandbox, readText, writeFile } from "./sandbox.ts";
 import { type Health, watchMachine } from "./machine.ts";
+import { createLists, openShelf } from "./lists.ts";
 import { type Given, type Kept, createControl } from "./server.ts";
 import { canCarryOn, leadingTo, tellEarlier, tellProgress } from "./crew/handoff.ts";
 import { cut, help, readStuck } from "./lift-words.ts";
@@ -55,6 +56,7 @@ import { createTandem } from "./tandem.ts";
 import { openInChrome, openTabs, withoutKeys } from "./open-tabs.ts";
 import { composeLine, composeReminder, createSpeaker, forSpeaking, speak } from "./voice.ts";
 import { createArrival, hungOf, sumUp } from "./arrival.ts";
+import { mirrorReminders, openSharedShelf } from "./shared-shelf.ts";
 import { hasWaited, noteWait, timeFor } from "./waited.ts";
 import { createWebFiles } from "./web-file.ts";
 import { type Reporter, doTask } from "./worker.ts";
@@ -104,6 +106,9 @@ const readPages = async (urls: string[]) => (await (settings.get().isInMyChrome 
 const history = await openHistory(join(home, "history"));
 const settings = await openSettings(join(home, "settings.json"));
 const details = await openDetails(join(home, "details.json"));
+const central = env.KITEFALL_SERVER ? openCentral(env.KITEFALL_SERVER, join(home, "server.json")) : null;
+/** On the server if there is one, so the bot can use them while this laptop is off. */
+const lists = createLists(central ? openSharedShelf(central) : await openShelf(join(home, "lists.json")));
 const ways = await openWays(join(home, "ways.json"));
 const knowHow = openKnowHow(OWN_SKILLS, { taken: await readdir(BUILT_IN_SKILLS) });
 /** Two jobs may wait for the same thing. The user says it once, and both go on. Gives back the names of the jobs this helped. */
@@ -123,7 +128,7 @@ async function keepAnswer(from: Source, question: string, answer: string): Promi
 }
 const learning = createLearning({ ways, knowHow, details, isRemembering: () => settings.get().isRemembering, tasks: () => tasks });
 const speaker = createSpeaker();
-const telegramLine = env.KITEFALL_SERVER ? await openTelegram(openCentral(env.KITEFALL_SERVER, join(home, "server.json")), join(home, "telegram.json"))
+const telegramLine = central ? await openTelegram(central, join(home, "telegram.json"))
   : env.TELEGRAM_BOT_TOKEN ? await openTelegram(env.TELEGRAM_BOT_TOKEN.trim(), join(home, "telegram.json")) : null;
 const twilioLine = await openTwilio(env, join(home, "whatsapp.json"));
 /** The first is the main chat, with pages and buttons if it can have them. */
@@ -190,7 +195,7 @@ const tasks = createTasks(
     hasTabLeft: !task.tab && tabLeftFor(task) !== null,
     openSurface: async () => (task.tab ? bridge.controlTab(task.tab, signal) : openWindowFor(task, report, signal)),
   })).finally(() => keepLastPicture(task.id)),
-  (list) => { history.save(list); control.showTasks(list); chats.review(list); callUser(list); tellIfSettled(list); tellIfCut(list); keepLastDates(list); if (isTickedElsewhere(list)) lift.stop(); },
+  (list) => { history.save(list); control.showTasks(list); chats.review(list); callUser(list); tellIfSettled(list); tellIfCut(list); keepLastDates(list); void lists.review(list).catch((cause) => console.warn("A list was not updated:", cause.message)); if (isTickedElsewhere(list)) lift.stop(); },
   history.past,
 );
 const callUser = createCaller({ popUp, answer: tasks.answer, isQuiet: () => tandem.isHolding() });
@@ -215,8 +220,19 @@ const moments = watchMoments({ list: routines.list, idleMs, onMoment: ({ id }) =
 const clockWords = new Intl.DateTimeFormat("en-IN", { weekday: "short", hour: "numeric", minute: "2-digit" });
 
 const reader = createReader(folder);
-/** Starts what can start now, and keeps the rest for its time. Returns the name of each job. */
+/** Things for a running list are kept there. Everything else in the message is work. */
 async function give(text: string, isSpoken: boolean, from: Source, files: readonly string[] = [], sentAt = Date.now(), own = text): Promise<Given> {
+  const listed = files.length === 0 ? await lists.hear(own) : null;
+  if (!listed) return take(text, isSpoken, from, files, sentAt, own);
+  if (!listed.work) return { now: [], later: [], listed };
+  const known = new Set(tasks.list().map(({ id }) => id));
+  const given = await take(listed.work, isSpoken, from, files, sentAt, listed.work);
+  const started = tasks.list().find(({ id }) => !known.has(id));
+  if (listed.action === "do" && started) await lists.follow(listed, started.id);
+  return { ...given, listed };
+}
+/** Starts what can start now, and keeps the rest for its time. Returns the name of each job. */
+async function take(text: string, isSpoken: boolean, from: Source, files: readonly string[] = [], sentAt = Date.now(), own = text): Promise<Given> {
   const stuck = !hasWaited({ sentAt }) && (from === "laptop" || chats.of(from)?.hasPages) && files.length === 0 ? readStuck(text) : null;
   if (stuck) { startLift(null, stuck.goal, languageOf(text), from); return { now: [], later: [], isLift: true }; }
   const looks = await reader.look(files);
@@ -485,7 +501,9 @@ async function answerFromPhone(text: string): Promise<string | null> {
   return heard.kind === "do_it" ? words("Okay, I’ll do it.", "Theek hai, main karta hoon.") : heard.kind === "going" ? words("Great. I’ll check in a bit.", "Badhiya. Thodi der mein poochunga.")
     : heard.kind === "done" && !isHabit ? writtenCut({ title: ring.title, hungDays: ring.putOffDays }, ring.language === "Hinglish") : "👍";
 }
-const ringLooks = setInterval(() => { routines.look(); ringer.look(); }, LIFT_LOOKS_EVERY_MS);
+/** What was ticked off in the chat while the laptop was off isn't asked about again. */
+const mirror = central && mirrorReminders({ central, list: routines.list, onDone: ({ id, at }) => { routines.heard(id, at); ringer.drop(id); } });
+const ringLooks = setInterval(() => { if (mirror?.look() ?? true) routines.look(); ringer.look(); }, LIFT_LOOKS_EVERY_MS);
 const momentLooks = setInterval(() => void moments.look(), MOMENT_LOOKS_EVERY_MS);
 const liftLooks = setInterval(() => { tandem.look(); void lift.look().catch(logLift); }, LIFT_LOOKS_EVERY_MS);
 

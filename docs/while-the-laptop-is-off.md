@@ -28,6 +28,15 @@ jobs are known, and fall when they are done. What is left at the end is yours, w
 
 `kitefall login on` starts Kitefall by itself when you log in. `kitefall login off` ends that.
 
+## Lists and reminders don't wait
+
+With a Kitefall server that has a Sarvam key, these are answered in the Telegram chat while the laptop is closed:
+
+- **A list that fills up over the week.** Send "add sugar to my list" or "tea is finished" when it comes to mind. "What's on my list?" shows it. At the weekend, say "order my list", and the laptop takes all of it along as one job when it opens. Things leave the list once that job worked. The laptop and the phone use the same list, and it is kept on the server.
+- **A reminder at its time.** "Remind me at 9 to take my medicine" comes at 9 with a button to tick it off. What you ticked off isn't asked again when the laptop opens.
+
+Without a server, the lists are kept on the laptop, and what you send waits until it is on.
+
 ## It works where you are signed in
 
 Turn on "Use my signed-in Chrome" in the side panel, and Chrome asks you once. Jobs then open as tabs in the Chrome window you already have, so websites know you. They are kept in one tab group called Kitefall, which you can fold away or close at once. A tab stays behind the others while you are using the laptop, or while the board is in front. While the switch is off, jobs run in a separate Chrome that belongs to Kitefall, where you aren't signed in.

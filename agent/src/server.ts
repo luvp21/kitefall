@@ -16,6 +16,7 @@ import { type Details, canKeep, details } from "./details.ts";
 import type { Lift } from "./lift.ts";
 import type { Moments } from "./moments.ts";
 import type { Ring } from "./ring.ts";
+import { type Listed, tellList } from "./lists.ts";
 import { type Heard, KINDS } from "./ring-words.ts";
 import type { Cut } from "./sky.ts";
 import type { Tandem } from "./tandem.ts";
@@ -103,7 +104,7 @@ async function readJson<T>(request: IncomingMessage, schema: z.ZodType<T, unknow
 }
 
 /** The names of the jobs found in a message: the ones that started, and the ones kept for later. */
-export type Given = { now: string[]; later: string[]; /** Reminders whose time had passed already, so they ring now. */ rang?: string[]; /** Jobs that were already going on and heard about a change. */ passedOn?: string[]; /** What the user wants from now on. */ noted?: string[]; /** What it now knows about them. */ facts?: string[]; /** Things Kitefall has no way to notice being opened. */ unseen?: string[]; /** On the user's own list now, as only they can do it. */ kept?: Kept[]; /** The same, for a note that could mean anything. */ unclear?: Kept[]; /** Only a greeting or thanks. */ isChatter?: boolean; isLift?: boolean };
+export type Given = { now: string[]; later: string[]; /** What the message did with a running list. */ listed?: Listed; /** Reminders whose time had passed already, so they ring now. */ rang?: string[]; /** Jobs that were already going on and heard about a change. */ passedOn?: string[]; /** What the user wants from now on. */ noted?: string[]; /** What it now knows about them. */ facts?: string[]; /** Things Kitefall has no way to notice being opened. */ unseen?: string[]; /** On the user's own list now, as only they can do it. */ kept?: Kept[]; /** The same, for a note that could mean anything. */ unclear?: Kept[]; /** Only a greeting or thanks. */ isChatter?: boolean; isLift?: boolean };
 export type Kept = { id: string; title: string; due?: string | null };
 export type Pair = { get: () => Tandem | null; start: (text: string, minutes: number, files: readonly string[]) => Promise<Given>; again: () => void; break: () => void; stop: () => void };
 export type Lifter = { get: () => Lift | null; start: (taskId: string) => void; done: () => void; ask: () => void; answer: (text: string) => void; stop: () => void };
@@ -134,9 +135,9 @@ export async function createControl({ give, attach, later, page, moments, port, 
         if (request.headers.origin !== extension) throw new BadRequest("Only the extension can hand over a tab");
         return { added: tasks.add([{ title: titleOf(said || "Read what is attached"), details: text }], { said: text, tab, isSpoken }).length, later: [] };
       }
-      const { now, later: kept, passedOn = [], noted = [], facts = [], unseen = [], kept: errands = [], unclear = [], isLift = false } = await (minutes ? tandem.start(text, minutes, files) : give(text, isSpoken, files));
+      const { now, later: kept, passedOn = [], noted = [], facts = [], unseen = [], kept: errands = [], unclear = [], isLift = false, listed } = await (minutes ? tandem.start(text, minutes, files) : give(text, isSpoken, files));
       const titles = (list: readonly Kept[]) => list.map(({ title }) => title);
-      return { added: now.length, later: kept, passedOn, noted, facts, unseen, kept: titles(errands), unclear: titles(unclear), isLift };
+      return { added: now.length, later: kept, passedOn, noted, facts, unseen, kept: titles(errands), unclear: titles(unclear), isLift, listed: listed ? tellList(listed, false) : null };
     },
     // Only this kind of content makes a browser ask first, so no other website can put files here.
     "/api/file": async (request) => {

@@ -36,9 +36,9 @@ function inGroups(kept: readonly Kept[]): { ids: number[]; label: string }[] {
 }
 
 /** What the chat shows while the laptop is off: everything that waits, each with a button to take it off the list. */
-export function noteOf(kept: readonly Kept[], isHinglish: boolean): { text: string; reply_markup?: object } {
+export function noteOf(kept: readonly Kept[], isHinglish: boolean, labels: ReadonlyMap<number, string> = new Map()): { text: string; reply_markup?: object } {
   const say = (english: string, hinglish: string) => (isHinglish ? hinglish : english);
-  const groups = inGroups(kept);
+  const groups = inGroups(kept).map((group) => ({ ...group, label: labels.get(group.ids[0]) ?? group.label }));
   if (groups.length === 0) return { text: say("💤 Your laptop is off, and nothing is waiting for it.\nSend me something, and it starts when the laptop is on.", "💤 Laptop band hai, aur uske liye kuch baaki nahi hai.\nKuch bhejo, laptop khulte hi shuru ho jaayega.") };
   const listed = groups.slice(0, MOST_LISTED);
   const more = groups.length - listed.length;
@@ -46,6 +46,7 @@ export function noteOf(kept: readonly Kept[], isHinglish: boolean): { text: stri
   const buttons = listed.map(({ ids }, index) => ({ text: `✕ ${index + 1}`, callback_data: `${DROP}:${ids[0]}` }));
   return {
     text: [`💤 <b>${say("Your laptop is off. I’m keeping this for it:", "Laptop band hai. Ye sab uske liye rakha hai:")}</b>`, ...lines, ...(more > 0 ? [say(`and ${more} more`, `aur ${more}`)] : []), "",
+      ...(labels.size > 0 && [...labels.values()].some((label) => label.startsWith("⏰")) ? [say("I remind you here at that time, also if the laptop stays off.", "Us time par yahin yaad dila dunga, laptop band ho tab bhi.")] : []),
       say("It starts as soon as the laptop is on. Press ✕ to take something off.", "Laptop khulte hi shuru ho jaayega. Kuch hataana ho to ✕ dabao.")].join("\n"),
     reply_markup: { inline_keyboard: Array.from({ length: Math.ceil(buttons.length / PER_ROW) }, (_, row) => buttons.slice(row * PER_ROW, (row + 1) * PER_ROW)) },
   };
