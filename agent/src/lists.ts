@@ -1,5 +1,6 @@
 import { readFile, rename, writeFile } from "node:fs/promises";
 import { z } from "zod";
+import { TO_ORDER } from "./by-when.ts";
 import { WORK_MODEL, defineTool, nextMove } from "./sarvam.ts";
 
 /** Lists that fill up over days, such as things to order. They are kept until the user says what to do with them. */
@@ -95,7 +96,7 @@ export function createLists(shelf: Shelf, ask: (text: string, lists: string) => 
     });
     const left = namesOn(all, list);
     const isWork = (action === "do" || action === "use") && left.length > 0;
-    return { action, list, changed, items: left, work: isWork ? `${said}\nEverything on the user's ${list} list:\n${left.map((item) => `- ${item}`).join("\n")}` : action === "do" || action === "use" ? "" : rest };
+    return { action, list, changed, items: left, work: isWork ? `${said}\n${action === "do" && list === "shopping" ? TO_ORDER : `Everything on the user's ${list} list:`}\n${left.map((item) => `- ${item}`).join("\n")}` : action === "do" || action === "use" ? "" : rest };
   }
 
   return {

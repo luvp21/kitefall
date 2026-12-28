@@ -12,13 +12,15 @@ const GUESSING = `Not opened. You are making up addresses on this website, and w
 type Look = { url: string; isGuess: boolean };
 const isOnSameSite = (one: string, other: string) => URL.canParse(one) && URL.canParse(other) && ownerOf(one) === ownerOf(other);
 
-/** Keeps a job from opening pages again and again in the hope that one of them says something else. */
-export function createOpenings() {
+/** Keeps a job from opening pages again and again in the hope that one of them says something else. `first` is what has to be asked before any page opens. */
+export function createOpenings(first: string | null = null) {
+  let toAsk = first;
   let reopened: ReadonlySet<string> = new Set();
   let looks: readonly Look[] = [];
   return {
     /** What to answer instead of opening this page, or null if it may be opened. `here` is the page it is on, `isGiven` tells that the address came from the user or a search. */
     refuse(url: string, here: string, isGiven: boolean): string | null {
+      if (toAsk) { const told = toAsk; toAsk = null; return told; }
       if (isSamePage(here, url) && !reopened.has(here)) { reopened = new Set([...reopened, here]); return SAME_PAGE; }
       const before = looks.filter((look) => isSamePage(look.url, url)).length;
       if (before >= MOST_LOOKS) return SEEN_ENOUGH;
@@ -32,6 +34,9 @@ export function createOpenings() {
       looks = [...looks, { url, isGuess }];
       return null;
     },
-    did(move: string) { if (DOES_SOMETHING.has(move)) looks = []; },
+    did(move: string) {
+      if (move === "ask_user") toAsk = null;
+      if (DOES_SOMETHING.has(move)) looks = [];
+    },
   };
 }

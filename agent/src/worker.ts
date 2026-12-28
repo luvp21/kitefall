@@ -40,7 +40,7 @@ import { stayWith, tellCheck } from "./person-check.ts";
 import { fieldOf, placeOf } from "./places.ts";
 import { standsFor, tellScrolled } from "./standing.ts";
 import type { Surface } from "./surface.ts";
-import { createOpenings } from "./openings.ts";
+import { askByWhen } from "./by-when.ts"; import { createOpenings } from "./openings.ts";
 import { createTravel } from "./travel.ts";
 import { createShutSites, tellShut } from "./shut-sites.ts";
 import { type Skill, surelyNeeded } from "./skills.ts";
@@ -208,7 +208,7 @@ export async function doTask(task: string, { folder, ways, writing = "", onAnswe
   /** Also those with the same name, such as the names of two travellers. */
   let allPuts: readonly Put[] = [];
   let putsOn = "";
-  const openings = createOpenings();
+  const openings = createOpenings(askByWhen(said));
   let isToldOfLost = false;
   const getSurface = async () => (surface ??= await openSurface());
   /** The user answered the last question with a change instead of a yes or a no. */
