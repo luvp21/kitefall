@@ -160,3 +160,11 @@ test("buying once instead of every month is a choice, not an order", () => {
   assert.ok(needsYes("click", element({ tag: "button", label: "Purchase" })));
   assert.ok(needsYes("click", element({ type: "submit", label: "One-time purchase", form: { ...form, fields: 3, written: 0 } })));
 });
+
+test("searching is never taken for a sign-in, and choosing from a list sends nothing", () => {
+  const form = { isSearch: false, fields: 5, asks: ["From", "To", "Date", "Email (email)", "Password (password)"] };
+  assert.ok(!signsIn("click", element({ type: "submit", label: "Search Bus", form })));
+  assert.equal(needsYes("click", element({ type: "submit", label: "Search Bus", form })), null);
+  assert.ok(signsIn("click", element({ type: "submit", label: "Continue", form })));
+  assert.equal(needsYes("enter", element({ tag: "select", type: "select-one", label: "---Select State Name--- Assam Bihar", form: { isSearch: false, fields: 1, asks: ["State"] } })), null);
+});

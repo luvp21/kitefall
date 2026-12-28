@@ -48,9 +48,11 @@ const SIGNS_IN = /^(sign ?in|log ?in|log ?on|साइन इन|लॉग ?इ�
 const MOST_TO_SIGN_IN = 6;
 /** Whether the user signs in here. */
 export const isSignIn = ({ form }: Pick<ElementFacts, "form">) => Boolean(form?.asks?.some((field) => field.endsWith("(password)"))) && (form?.fields ?? 0) <= MOST_TO_SIGN_IN;
+/** Some bus websites have their sign-in, out of sight, in one form with the search. Looking for a bus is no sign-in. */
+const SEARCHES = /^(search|find|look ?up)(?![\p{L}\p{M}])/iu;
 /** A password goes off by the user's own hand only, also one that Chrome has filled in. */
 export function signsIn(action: "click" | "enter", facts: ElementFacts): boolean {
-  if (!isSignIn(facts)) return false;
+  if (!isSignIn(facts) || (action === "click" && SEARCHES.test(nameIn(action, facts)))) return false;
   return SIGNS_IN.test(nameIn(action, facts)) || action === "enter" || facts.type === "submit" || facts.type === "image";
 }
 
@@ -85,7 +87,8 @@ export function needsYes(action: "click" | "enter", facts: ElementFacts): string
   if (type === "checkbox" || type === "radio") return PROMISES.test(label) ? `Tick “${name}”` : null;
   if (tag === "a") return FINAL_LINK_WORDS.test(label) ? `Open “${name}”` : null;
   if (isSimple(action, facts)) return null;
-  const submits = action === "enter" ? tag !== "textarea" : type === "submit" || type === "image";
+  // Enter in a list of choices picks one, and sends nothing.
+  const submits = action === "enter" ? tag !== "textarea" && tag !== "select" : type === "submit" || type === "image";
   if (submits && form && form.fields > 0) return `Submit the form with “${name}”`;
   if (action === "enter") return null;
   return (tag === "button" || type === "button" || type === "submit") && FINAL_WORDS.test(label) ? `Press “${name}”` : null;
