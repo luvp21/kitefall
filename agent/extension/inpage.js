@@ -63,6 +63,9 @@ export function readPageIn(privateWords) {
     const name = lines.find((line) => !SAYS_UPLOAD.test(line)) ?? (field.title || lines[0] || field.name || "file");
     return { place: /** @type {HTMLElement | undefined} */ (place), name: name.slice(0, 100), says: inOneLine([...new Set([...lines, ...linesOf(about)].map((line) => line.replace(name, "").trim()))].filter(Boolean).join(", ")).slice(0, 300) };
   };
+  // Some fields only take one of their suggestions and say so nowhere. Then the empty list for them waits right next to the field.
+  const hasOwnList = (/** @type {HTMLElement} */ field) => field.matches("input:not([type]),input[type=text]") && [...(field.closest("label") ?? field.parentElement)?.querySelectorAll("div,ul") ?? []].some((list) =>
+    /dropdown|autocomplete|typeahead|suggestion/i.test(list.className) && !list.contains(field) && !list.querySelector("input,select,button,a") && !isVisible(list));
   /** @type {{ element: HTMLElement, label: string, line: string }[]} */
   const found = [];
   const usable = "a[href],button,input,select,textarea,[role=button],[role=link],[role=combobox],[role=option],[role=checkbox],[role=radio],[role=tab],[role=menuitem],[contenteditable=true]";
@@ -100,6 +103,7 @@ export function readPageIn(privateWords) {
     else if (element instanceof HTMLAnchorElement && label.length > 15 && element.href.startsWith("http")) state = `→ ${element.href.split("/ref=")[0].slice(0, 160)}`;
     const asks = askedBy(field);
     if (asks) element.dataset.kitefallAsks = asks;
+    if (hasOwnList(element)) element.dataset.kitefallList = "yes";
     found.push({ element, label, line: `[${number}] ${element.getAttribute("role") ?? (isButton ? "button" : element.tagName.toLowerCase())} ${label} ${state}${asks ? ` (answers: ${asks})` : ""}`.trimEnd() });
   }
   // Many pages draw their suggestions as plain text over the page, and only take what was picked there. So look at what lies right under the field that was typed in.
@@ -113,7 +117,9 @@ export function readPageIn(privateWords) {
   };
   for (let down = LINE_STEP; under && down < LOWEST; down += LINE_STEP) {
     const hit = document.elementFromPoint(under.left + Math.min(30, under.width / 2), under.bottom + down);
-    const item = /** @type {HTMLElement | null} */ (hit?.closest("li,[role=option]") ?? hit);
+    const around = hit?.closest("li,[role=option]");
+    // In some forms the whole question is an item of a list. That is not the suggestion.
+    const item = /** @type {HTMLElement | null} */ (around && !around.contains(typed) ? around : hit);
     const label = inOneLine(item?.innerText ?? "").slice(0, 100);
     if (!item || !label || !isFloating(item) || item.closest("[data-kitefall]") || item.querySelector("[data-kitefall],li,input") || found.length >= MAX_ELEMENTS) continue;
     item.dataset.kitefall = String(found.length + 1);
@@ -264,7 +270,7 @@ export function factsIn(number) {
     ...(element.checked && { isTicked: true }),
     ...(isOff && { isOff: true }),
     // A search box shows suggestions too, but takes anything.
-    ...(element.matches("input:not([type=search])") && !/search|find|keyword|query/i.test([element.name, element.placeholder, element.getAttribute("aria-label"), element.labels?.[0]?.innerText].join(" ")) && (/^(list|both)$/.test(element.getAttribute("aria-autocomplete") ?? "") || role === "combobox" || element.getAttribute("aria-haspopup") === "listbox") && { suggests: true }),
+    ...(element.matches("input:not([type=search])") && !/search|find|keyword|query/i.test([element.name, element.placeholder, element.getAttribute("aria-label"), element.labels?.[0]?.innerText].join(" ")) && (/^(list|both)$/.test(element.getAttribute("aria-autocomplete") ?? "") || role === "combobox" || element.getAttribute("aria-haspopup") === "listbox" || element.dataset.kitefallList) && { suggests: true }),
     // A plain box does what a button does, so the same rules hold for it.
     tag: role === "button" || element.matches("[data-kitefall-box]") ? "button" : element.tagName.toLowerCase(),
     type: role === "checkbox" ? "checkbox" : element.matches("[data-kitefall-box]") ? "button" : (element.type ?? ""),
@@ -374,7 +380,7 @@ export function fillIn(number, text) {
   element.dispatchEvent(new InputEvent("input", { bubbles: true, data: text, inputType: "insertText" }));
   element.dispatchEvent(new KeyboardEvent("keyup", key));
   // "change" says that the field was left. One that only takes its own suggestions empties itself then, so it hears it when it really is left.
-  const suggests = /^(list|both)$/.test(element.getAttribute("aria-autocomplete") ?? "") || element.getAttribute("role") === "combobox" || element.getAttribute("aria-haspopup") === "listbox";
+  const suggests = /^(list|both)$/.test(element.getAttribute("aria-autocomplete") ?? "") || element.getAttribute("role") === "combobox" || element.getAttribute("aria-haspopup") === "listbox" || Boolean(element.dataset.kitefallList);
   const leave = () => element.dispatchEvent(new Event("change", { bubbles: true }));
   if (suggests) element.addEventListener("blur", leave, { once: true });
   else leave();

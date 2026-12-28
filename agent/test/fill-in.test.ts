@@ -37,6 +37,18 @@ test("one field that can't be filled doesn't stop the others, and is named", asy
   assert.match(told, /1 of 3 are in[\s\S]*Password: This field is private\.[\s\S]*Gone: There is no element/);
 });
 
+test("fields that only take their own suggestions come last, one at a time", async () => {
+  const did: number[] = [];
+  const fillIn = createFillIn({
+    facts: async (number) => ({ tag: "input", type: "text", label: `Field ${number}`, form: null, ...(number < 3 && { suggests: true }) }),
+    type: async ({ element }) => { did.push(Number(element)); return Number(element) < 3 ? "Typed. “City” only takes one of its own suggestions. Press the one that fits now: [7] Pune, Maharashtra" : "Typed."; },
+    choose: async () => "Chosen.", tick: async () => "Done.",
+  });
+  const told = await fillIn({ fields: [{ element: 1, name: "City", value: "Pune" }, { element: 2, name: "State", value: "Goa" }, { element: 3, name: "Phone", value: "9000000002" }] });
+  assert.deepEqual(did, [3, 1], "the second list would close the first one");
+  assert.match(told, /\[7\] Pune, Maharashtra[\s\S]*after that: State[\s\S]*before it is in/);
+});
+
 test("never presses a button, and never unticks", async () => {
   const { did, fillIn } = form();
   const told = await fillIn({ fields: [{ element: 6, name: "Submit", value: "yes" }, { element: 5, name: "Yes", value: "no" }] });

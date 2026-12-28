@@ -1,6 +1,7 @@
 const CHOICES = /^\[(\d+)\] (?:option|choice) (.+?)(?: \(suggested.*\))?$/gm;
 const MOST_TOLD = 8;
-const LOOKS = 10;
+/** Some websites need three seconds to find a city. */
+const LOOKS = 16;
 const LOOK_EVERY_MS = 250;
 /** A button can look as if it was off and still work. */
 const MOST_HELD_BACK = 2;

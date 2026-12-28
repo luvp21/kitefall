@@ -25,6 +25,14 @@ const STATIONS = `<title>Trains</title><style>.wrap{position:relative;width:300p
 const card = (train: string) => `<div class="card"><div><strong>${train}</strong><span>Runs every day</span></div><table><tr><td><div class="box" onclick="document.title = '${train} sleeper'"><strong>Sleeper (SL)</strong><span>Refresh</span></div></td><td><div class="box" onclick="document.title = '${train} 3A'"><strong>AC 3 Tier (3A)</strong><span>Refresh</span></div></td></tr></table><button type="button">Book Now</button></div>`;
 const CLASSES = `<title>Trains</title><style>.box,.hand{cursor:pointer}</style><h1>Two trains</h1>${card("GUJARAT MAIL (12902)")}${card("LOKSHAKTI EXP (22928)")}<label class="hand"><input type="checkbox"> Only with seats</label><div class="hand"><a href="/rows">All trains</a></div><div class="hand" onclick="document.title = 'deleted'">Delete my booking</div><p>Fares can change.</p>`;
 /** A station field that takes only its own suggestions, and empties itself when it is left with anything else. */
+/** As on many job pages: nothing says that the city must be picked, the list sits inside the label, and each question is an item of a list itself. */
+const QUIET_LIST = `<!doctype html><title>Apply</title><form><ul><li><label>Current location <div style="position:relative"><input id=city name=location>
+<div class="dropdown-container" style="display:none;position:absolute;top:24px;left:0;width:300px;background:white"><div style="cursor:pointer"><div class=place>Pune, Maharashtra</div><div class=place>Pune, Manipur</div></div></div></div></label></li></ul>
+<p style="height:80px"></p><label>Full name <input id=who></label><button>Submit</button></form><script>
+const list = document.querySelector(".dropdown-container"); let picked = "";
+city.oninput = () => { picked = ""; setTimeout(() => { list.style.display = "block"; }, 120); };
+for (const place of document.querySelectorAll(".place")) place.onmousedown = () => { picked = place.innerText; city.value = picked; list.style.display = "none"; };
+city.onblur = () => { list.style.display = "none"; if (!picked) city.value = ""; };</script>`;
 const STRICT = `<title>Stations</title><input id="from" role="searchbox" aria-autocomplete="list" placeholder="From" oninput="setTimeout(() => { names.innerHTML = '<li role=option>PUNE JN - PUNE</li>'; }, 300)" onchange="if (!this.value.includes(' - ')) this.value = ''"><ul id="names" onclick="from.value = event.target.innerText; names.innerHTML = ''"></ul><input role="searchbox" aria-autocomplete="list" aria-label="Search the shop">`;
 /** A date field that only believes what comes with a key, and puts the old day back when it is left. Its calendar is one big box with a hand over it. */
 const weeks = [0, 1, 2, 3, 4].map((week) => `<tr>${[1, 2, 3, 4, 5, 6, 7].map((day) => `<td><a>${week * 7 + day}</a></td>`).join("")}</tr>`).join("");
@@ -48,6 +56,7 @@ before(async () => {
     if (request.url === "/stations") { response.writeHead(200, { "Content-Type": "text/html" }).end(STATIONS); return; }
     if (request.url?.startsWith("/waiting")) { response.writeHead(200, { "Content-Type": "text/html" }).end(waiting(`<button ${decodeURIComponent(request.url.split("?")[1] ?? "")}>Book Now</button>`)); return; }
     if (request.url === "/dated") { response.writeHead(200, { "Content-Type": "text/html" }).end(DATED); return; }
+    if (request.url === "/quiet-list") { response.writeHead(200, { "Content-Type": "text/html" }).end(QUIET_LIST); return; }
     if (request.url === "/classes" || request.url === "/strict") { response.writeHead(200, { "Content-Type": "text/html" }).end(request.url === "/strict" ? STRICT : CLASSES); return; }
     if (request.url === "/never.png") return;
     if (request.url?.startsWith("/receipt")) { response.writeHead(200, { "Content-Type": "application/pdf", "Content-Disposition": 'attachment; filename="77001.pdf"' }).end("%PDF-1.4"); return; }
@@ -148,6 +157,21 @@ test("a field that only takes its own suggestions keeps what is typed until one 
   assert.equal(await page.inputValue("#from"), "", "leaving it still tells the page, as it would with a person");
   await surface.open(`http://${host}/rows`); await surface.read();
   assert.equal((await surface.facts(1)).suggests, undefined);
+});
+
+test("a field whose suggestions are only found next to it is known too", async () => {
+  const { page, surface } = await chrome.openWindow(3);
+  await surface.open(`http://${host}/quiet-list`);
+  const before = await surface.read();
+  assert.equal((await surface.facts(1)).suggests, true);
+  assert.equal((await surface.facts(2)).suggests, undefined, before);
+  await surface.fill(1, "Pune");
+  await page.waitForSelector(".place");
+  const place = /\[(\d+)\] choice Pune, Maharashtra/.exec(await surface.read());
+  assert.ok(place, await surface.read());
+  await surface.press("click", Number(place[1]), false);
+  await surface.read(); await surface.fill(2, "Asha Verma");
+  assert.equal(await page.inputValue("#city"), "Pune, Maharashtra");
 });
 
 test("an answer such as Yes comes with the question it is for", async () => {
