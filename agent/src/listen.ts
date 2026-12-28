@@ -3,6 +3,7 @@ import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
+import { refusal } from "./key.ts";
 
 const URL_LISTEN = "https://api.sarvam.ai/speech-to-text";
 /** Sarvam takes up to 30 seconds in one go. */
@@ -19,7 +20,7 @@ export async function transcribe(audio: Buffer, type: string): Promise<string> {
   form.set("mode", "codemix");
   form.set("language_code", "unknown");
   const response = await fetch(URL_LISTEN, { method: "POST", headers: { "api-subscription-key": key }, body: form, signal: AbortSignal.timeout(30_000) });
-  if (!response.ok) throw new Error(`Sarvam could not transcribe it (${response.status}): ${(await response.text()).slice(0, 200)}`);
+  if (!response.ok) throw refusal(response.status, `Sarvam could not transcribe it (${response.status}): ${(await response.text()).slice(0, 200)}`);
   return z.object({ transcript: z.string() }).parse(await response.json()).transcript.trim();
 }
 

@@ -121,23 +121,15 @@ allow_sandbox() {
   sandbox_works || echo "  The sandbox is still blocked, so Kitefall can't write files yet. See “Allow the sandbox” in agent/README.md."
 }
 
-# A key is typed unseen, never shown and never logged. Only this user can read the file.
+# "kitefall key" asks for it, checks it and saves it.
 add_key() {
-  local env="$here/.env" key fresh
+  local env="$here/.env"
   [ -f "$env" ] || (umask 077 && cp "$here/.env.example" "$env")
   chmod 600 "$env"
   ! grep -qE '^SARVAM_API_KEY=.' "$env" || return 0
   [ "$sure" = no ] || return 0
   say "Kitefall thinks and speaks with Sarvam. Make a key at https://indus.sarvam.ai/key-management"
-  printf 'Paste it here, it stays hidden (or press Enter to add it later): '
-  read -rs key || key=""
-  echo
-  [ -n "$key" ] || return 0
-  case "$key" in *[!A-Za-z0-9_-]*) echo "  That doesn't look like a key, so it was not saved. Put it in .env after SARVAM_API_KEY="; return 0 ;; esac
-  fresh="$(mktemp "$here/.env.XXXXXX")"
-  KEY="$key" awk '/^SARVAM_API_KEY=/ { print "SARVAM_API_KEY=" ENVIRON["KEY"]; next } { print }' "$env" >"$fresh"
-  mv "$fresh" "$env"
-  echo "  Saved in .env"
+  PATH="$(dirname "$node"):$PATH" "$BASH" "$here/kitefall" key || true
 }
 
 build() {
@@ -180,6 +172,6 @@ add_key
 if agrees "Start Kitefall by itself when you log in, so jobs you sent while the laptop was off get done?"; then PATH="$(dirname "$node"):$PATH" "$BASH" "$here/kitefall" login on; fi
 
 say "Kitefall is ready."
-grep -qE '^SARVAM_API_KEY=.' "$here/.env" || echo "  Add your Sarvam key to $here/.env first."
+grep -qE '^SARVAM_API_KEY=.' "$here/.env" || echo "  Add your Sarvam key first: $start key"
 echo "  Start it:   $start"
 echo "  Side panel: open chrome://extensions, turn on Developer mode, press Load unpacked and pick $here/agent/extension"

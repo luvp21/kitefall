@@ -100,7 +100,7 @@ test("the document tools can be left out, and the key can wait", async () => {
   const { status, stdout } = install("", "--yes", "--no-documents");
   assert.equal(status, 0);
   assert.ok(!(await did()).includes("tools"));
-  assert.match(stdout, /Add your Sarvam key to/);
+  assert.match(stdout, /Add your Sarvam key first/);
   assert.match(await readFile(join(app, ".env"), "utf8"), /^SARVAM_API_KEY=$/m);
 });
 
@@ -124,4 +124,32 @@ test("the start command says what is missing instead of failing oddly", async ()
   await mkdir(join(app, "agent/ui"));
   await copyFile(join(app, ".env.example"), join(app, ".env"));
   assert.match(start(), /Add your Sarvam key/);
+});
+
+test("a new key is only kept if Sarvam takes it, and is never shown", async () => {
+  const { app, home } = await newLaptop();
+  const settings = join(app, ".env");
+  await writeFile(settings, "SARVAM_API_KEY=first\nTELEGRAM_BOT_TOKEN=mine\n", { mode: 0o600 });
+  /** Stands in for Node, so nothing is asked of Sarvam. It answers with this status, and only if the key came unseen. */
+  const change = async (key: string, status: string) => {
+    const bin = join(home, ".kitefall/node/bin");
+    await mkdir(bin, { recursive: true });
+    await writeFile(join(bin, "node"), `#!/bin/sh\ncase "$*" in *"${key || "-"}"*) echo shown ;; esac\n[ "$(cat)" = "${key}" ] && echo ${status}\n`, { mode: 0o755 });
+    const { stdout, stderr, status: code } = spawnSync("/bin/bash", [join(app, "kitefall"), "key"], { input: `${key}\n`, encoding: "utf8", env: { PATH: process.env.PATH, HOME: home } });
+    if (key) assert.ok(!(stdout + stderr).includes(key));
+    return { said: stdout + stderr, code, saved: await readFile(settings, "utf8") };
+  };
+  const before = await readFile(settings, "utf8");
+  const refused = await change("sk_wrong", "403");
+  assert.match(refused.said, /didn't accept that key, so nothing was changed/);
+  assert.equal(refused.code, 1);
+  assert.equal(refused.saved, before);
+  assert.match((await change("sk_empty", "402")).said, /its account has no credits, so nothing was changed/);
+  assert.match((await change("two words", "200")).said, /doesn't look like a key/);
+  assert.equal((await change("", "200")).saved, before);
+  const taken = await change("sk_second-1", "200");
+  assert.equal(taken.code, 0, taken.said);
+  assert.equal(taken.saved, "SARVAM_API_KEY=sk_second-1\nTELEGRAM_BOT_TOKEN=mine\n");
+  assert.equal((await stat(settings)).mode & 0o777, 0o600);
+  assert.match((await change("sk_third", "none")).said, /couldn't be asked about this key right now. It is saved all the same/);
 });

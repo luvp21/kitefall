@@ -4,6 +4,7 @@ import type { Check } from "./crew/checker.ts";
 import type { Helper } from "./crew/helpers.ts";
 import type { Plan } from "./crew/plan.ts";
 import type { HandedTab } from "./handed-tab.ts";
+import { tellKeyTrouble } from "./key.ts";
 import { type Language, inWords, languageOf } from "./language.ts";
 import { readLastDate } from "./last-dates.ts";
 import type { Listed } from "./links.ts";
@@ -112,7 +113,7 @@ export function createTasks(work: Work, onChange: (tasks: readonly Task[]) => vo
       change(id, { status: result.isDone ? "done" : "failed", result, due: result.yourStep?.lastDate ?? task.due });
     } catch (cause) {
       if (!stop.signal.aborted) console.error(`Task "${task.title}" failed:`, cause);
-      change(id, stop.signal.aborted ? { status: "stopped" } : { status: "failed", result: { isDone: false, summary: inWords(task.note.language, "Something went wrong. Try it once more.", "Kuch gadbad ho gayi. Ek baar phir try karo."), details: "", files: [] } });
+      change(id, stop.signal.aborted ? { status: "stopped" } : { status: "failed", result: { isDone: false, summary: tellKeyTrouble(cause, task.note.language) ?? inWords(task.note.language, "Something went wrong. Try it once more.", "Kuch gadbad ho gayi. Ek baar phir try karo."), details: "", files: [] } });
     } finally {
       stops.delete(id);
       inbox.delete(id);

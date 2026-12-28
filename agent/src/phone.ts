@@ -3,6 +3,8 @@ import { randomBytes } from "node:crypto";
 import { basename } from "node:path";
 import { withFiles } from "./attached.ts";
 import { isAboutPhoto, isSomethingElse, meaningOf } from "./decide.ts";
+import { needsUser } from "./checkin.ts";
+import { tellKeyTrouble } from "./key.ts";
 import { type Language, inWords, languageOf } from "./language.ts";
 import { isReady, readyWords, stepLine } from "./left-to.ts";
 import { type Choices, type Extras, type Incoming, type Line, PAGE } from "./line.ts";
@@ -31,6 +33,8 @@ const LONGEST_ANSWER = 60;
 const YES = new Set(["sure", "yes please", "yeah", "go ahead", "do it", "haan", "haa", "han", "ha", "haan ji", "ji haan", "ji", "yes", "yep", "haan kar do", "haan bhej do", "kar do", "हाँ", "हां", "हाँ जी", "हां जी", "जी हाँ", "जी हां", "जी", "हाँ कर दो", "हां कर दो", "कर दो", "ho gaya", "हो गया", "👍"]);
 const NO = new Set(["no thanks", "don t", "dont", "don t do it", "skip it", "nahi", "nahin", "nai", "na", "no", "nope", "mat karo", "nahi mat karo", "rehne do", "नहीं", "नही", "ना", "मत करो", "नहीं मत करो", "रहने दो", "👎"]);
 const STATUS = new Set(["status", "update", "any update", "how is it going", "what s going on", "what s happening", "kya hua", "kya chal raha hai", "kitna hua", "क्या हुआ", "क्या चल रहा है", "कितना हुआ", "स्टेटस"]);
+/** "What's left today?" asks for the list, and is no work of its own. */
+const LEFT = /^((so )?(what s|whats|what is|is anything|anything) (still )?(left|pending)( (for )?(me|today|now|to do))*|(aaj )?(ab )?(kya kya|kya) (baaki|baki|bacha|pending) hai|(आज )?क्या (बाकी|बाक़ी|बचा) है)$/u;
 const CANCEL = new Set(["cancel", "stop", "stop all", "stop everything", "cancel all", "cancel karo", "sab roko", "ruk jao", "रुक जाओ", "सब रोको", "कैंसल"]);
 const MORE = new Set(["more", "tell me more", "show more", "details", "more details", "aur", "aur batao", "poora batao", "pura batao", "detail mein batao", "और", "और बताओ", "पूरा बताओ"]);
 
@@ -250,6 +254,14 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
     }
   }
 
+  /** What only the user can do, as a numbered list. */
+  async function tellLeft(open: readonly Task[]) {
+    if (open.length === 0) { await say(words("Nothing is left for you.", "Tumhare liye kuch baaki nahi hai.")); return; }
+    reminded = open.map(({ id }) => id);
+    const lines = open.map(({ title, question, result, due }, index) => `${index + 1}. *${title}*${due ? ` (last date ${due})` : ""}\n${question ? `${words("Waiting for your answer", "Tumhare jawab ka intezaar")}: ${question.text}` : stepLine(result?.yourStep)}`);
+    await say(`${words("Only this is left", "Bas itna baaki hai")}:\n\n${lines.join("\n\n")}\n\n${words("When one is done, send its number: *1 done*", "Jo ho jaaye, uska number bhejo: *1 ho gaya*")}`);
+  }
+
   /** True if the message answered the open question. A message sent before the question can't be its answer. */
   function takeAnswer(text: string, sentAt: number, open = asked): boolean {
     if (!open?.at || sentAt < Math.floor(open.at / SECOND) * SECOND || !isOpen(open)) return false;
@@ -302,6 +314,7 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
     const isForPage = waitsSince > (rang?.at ?? 0);
     if (app && waitsSince && isForPage && !incoming.command) { await app.take(text, files); return; }
     if (STATUS.has(plain(text))) { await sendStatus(); return; }
+    if (LEFT.test(plain(text))) { await tellLeft(needsUser(tasks().list())); return; }
     if (MORE.has(plain(text)) && lastDetails) { await say(lastDetails); return; }
     if (CANCEL.has(plain(text))) { await stopAll(); return; }
     // "1 done" means the first on the list they were sent, whatever else is open.
@@ -434,14 +447,14 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
     const isGoing = tasks().list().some((task) => task.note.from === from && !isOver(task));
     if (CANCEL.has(plainText) && isGoing) photos.release();
     else if (CANCEL.has(plainText) || (!isAsking() && (saysLeave(plainText) || readAnswer(said.text) === "no"))) { await leavePhoto(); return; }
-    const isPlain = CANCEL.has(plainText) || STATUS.has(plainText) || MORE.has(plainText) || readAnswer(said.text) !== null;
+    const isPlain = CANCEL.has(plainText) || STATUS.has(plainText) || LEFT.test(plainText) || MORE.has(plainText) || readAnswer(said.text) !== null;
     const isForIt = !isPlain && !(await isForNewerQuestion(said.text)) && await goesWithPhoto(said.text);
     await handle(incoming, isForIt ? together(photos.release(), said) : said);
     if (STATUS.has(plainText)) await askPhoto(true);
   }
 
   const isAsking = () => Boolean((asked && isOpen(asked)) || rang || app?.waitsSince());
-  const isWork = ({ text, command }: Incoming) => !command && !STATUS.has(plain(text)) && !MORE.has(plain(text)) && !readAnswer(text);
+  const isWork = ({ text, command }: Incoming) => !command && !STATUS.has(plain(text)) && !LEFT.test(plain(text)) && !MORE.has(plain(text)) && !readAnswer(text);
   /** After a short sleep, a reply still belongs to the question that is open. So only work that answers nothing has waited then. */
   function isLate(incoming: Incoming): boolean {
     if (hasWaited(incoming)) return true;
@@ -499,7 +512,7 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
   const settle = (incoming: Incoming) => Promise.resolve(incoming.settled?.()).catch((cause) => console.error("A message could not be marked as read:", cause.message));
   async function tellFailed(cause: unknown) {
     console.error(`A message from ${line.name} failed:`, cause);
-    await say(words("Something went wrong. Please send it once more.", "Kuch gadbad ho gayi. Ek baar phir bhej do."));
+    await say(tellKeyTrouble(cause, spoken) ?? words("Something went wrong. Please send it once more.", "Kuch gadbad ho gayi. Ek baar phir bhej do."));
   }
   async function stopAll() {
     const stopped = tasks().list().filter(({ id, note }) => note.from === from && tasks().stop(id));
@@ -559,11 +572,7 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
     },
     unring() { rang = null; },
     /** The daily nudge, as a numbered list. */
-    remind(open: readonly Task[]) {
-      reminded = open.map(({ id }) => id);
-      const lines = open.map(({ title, question, result, due }, index) => `${index + 1}. *${title}*${due ? ` (last date ${due})` : ""}\n${question ? `${words("Waiting for your answer", "Tumhare jawab ka intezaar")}: ${question.text}` : stepLine(result?.yourStep)}`);
-      void say(`${words("Only this is left", "Bas itna baaki hai")}:\n\n${lines.join("\n\n")}\n\n${words("When one is done, send its number: *1 done*", "Jo ho jaaye, uska number bhejo: *1 ho gaya*")}`);
-    },
+    remind: (open: readonly Task[]) => void tellLeft(open),
     /** Sends a spoken summary, for people who sent a voice note. */
     sendVoice: (recording: Buffer) => say("", { file: { data: recording, type: "audio/mpeg" } }),
     start() { void photos.start(); void pollForever(); if (line.followsEveryMs) void followForever(line.followsEveryMs); },

@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Starts Kitefall and opens its board. "kitefall update" gets the newest version. "kitefall login on" starts it by itself from now on.
+# Starts Kitefall and opens its board. "kitefall update" gets the newest version. "kitefall key" changes the Sarvam key. "kitefall login on" starts it by itself from now on.
 set -euo pipefail
 
 self="${BASH_SOURCE[0]}"
 [ ! -L "$self" ] || self="$(readlink "$self")"
 here="$(cd "$(dirname "$self")" && pwd)"
-use="Use: kitefall, kitefall update, or kitefall login on (or off)"
+use="Use: kitefall, kitefall update, kitefall key, or kitefall login on (or off)"
+[ ! -x "$HOME/.kitefall/node/bin/node" ] || PATH="$HOME/.kitefall/node/bin:$PATH"
 # What the desktop runs after the user logs in. It has no PATH of its own, so it gets the one that finds Node now.
 at_login() {
   local linux="${XDG_CONFIG_HOME:-$HOME/.config}/autostart/kitefall.desktop" mac="$HOME/Library/LaunchAgents/app.kitefall.start.plist" file
@@ -29,18 +30,46 @@ at_login() {
   fi
   echo "From your next login, Kitefall starts by itself. To stop that: kitefall login off"
 }
+# Prints the status Sarvam answers with. The smallest question there is, and the key is not in the list of running programs.
+ask_sarvam() {
+  node -e '
+    let key = ""; process.stdin.on("data", (part) => { key += part; }).on("end", () => fetch("https://api.sarvam.ai/v2/systemone", {
+      method: "POST", headers: { "api-subscription-key": key, "Content-Type": "application/json" }, signal: AbortSignal.timeout(15000),
+      body: JSON.stringify({ model: "sarvam-prism", state: { said: "yes" }, questions: { it: { type: "choice", instructions: "What was said?", criteria: { yes: "Yes.", no: "No." } } } }),
+    }).then(({ status }) => console.log(status), () => console.log("none")));'
+}
+# A key is typed unseen, never shown and never logged. Only this user can read the file.
+change_key() {
+  local env="$here/.env" key fresh
+  printf 'Paste the Sarvam key, it stays hidden (or press Enter to leave things as they are): '
+  read -rs key || key=""
+  echo
+  [ -n "$key" ] || { echo "Nothing was changed."; return 0; }
+  case "$key" in *[!A-Za-z0-9_-]*) echo "That doesn't look like a key, so nothing was changed." >&2; return 1 ;; esac
+  case "$(printf '%s' "$key" | ask_sarvam)" in
+    200) ;;
+    402) echo "That key works, but its account has no credits, so nothing was changed. Add some at https://indus.sarvam.ai/billing" >&2; return 1 ;;
+    401 | 403) echo "Sarvam didn't accept that key, so nothing was changed." >&2; return 1 ;;
+    *) echo "Sarvam couldn't be asked about this key right now. It is saved all the same." ;;
+  esac
+  [ -f "$env" ] || (umask 077 && cp "$here/.env.example" "$env")
+  fresh="$(mktemp "$here/.env.XXXXXX")"
+  KEY="$key" awk '/^SARVAM_API_KEY=/ { print "SARVAM_API_KEY=" ENVIRON["KEY"]; is_there = 1; next } { print } END { if (!is_there) print "SARVAM_API_KEY=" ENVIRON["KEY"] }' "$env" >"$fresh"
+  mv "$fresh" "$env"
+  echo "Saved. If Kitefall is running, it uses this key within a few seconds."
+}
 is_quiet=no
 case "${1:-start}" in
   start) ;;
   quietly) is_quiet=yes ;;
   login) at_login "${2:-}"; exit 0 ;;
+  key) change_key; exit ;;
   update) git -C "$here" pull --ff-only; exec "$here/install.sh" ;;
   *) echo "$use" >&2; exit 2 ;;
 esac
 
 [ -f "$here/.env" ] && [ -d "$here/agent/ui" ] || { echo "Kitefall isn't set up yet. Run $here/install.sh" >&2; exit 1; }
-grep -qE '^SARVAM_API_KEY=.' "$here/.env" || [ -n "${SARVAM_API_KEY:-}" ] || { echo "Add your Sarvam key after SARVAM_API_KEY= in $here/.env" >&2; exit 1; }
-[ ! -x "$HOME/.kitefall/node/bin/node" ] || PATH="$HOME/.kitefall/node/bin:$PATH"
+grep -qE '^SARVAM_API_KEY=.' "$here/.env" || [ -n "${SARVAM_API_KEY:-}" ] || { echo "Add your Sarvam key first: $here/kitefall key" >&2; exit 1; }
 
 board="http://127.0.0.1:$(node --env-file="$here/.env" -p 'process.env.KITEFALL_PORT || 4747')"
 answers() { node -e 'fetch(process.argv[1]).then((r) => r.text()).then((page) => process.exit(page.includes("Kitefall") ? 0 : 1), () => process.exit(1))' "$board"; }

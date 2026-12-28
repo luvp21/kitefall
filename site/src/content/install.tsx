@@ -14,6 +14,7 @@ export const STEPS: InstallStep[] = [
 export const PROBLEMS: { what: string; fix: ReactNode }[] = [
   { what: "The installer stopped halfway", fix: <>It says why. Put that right and run <code>kitefall/install.sh</code> again. It only does what is still missing.</> },
   { what: "The terminal doesn’t know the word kitefall", fix: <>Open a new terminal, or type <code>kitefall/kitefall</code> where you installed it.</> },
+  { what: "It says your Sarvam credits are used up", fix: <>Add credits in the <a href="https://indus.sarvam.ai/billing">Sarvam dashboard</a>, or type <code>kitefall key</code> to use another key. Then send the job again.</> },
   { what: "The board says Ubuntu is blocking the sandbox", fix: <>Run <code>kitefall/install.sh</code> again, then stop Kitefall with Ctrl C and start it again.</> },
   { what: "A shortcut does nothing", fix: <>Set it yourself at <code>chrome://extensions/shortcuts</code>.</> },
   { what: "Talking does nothing", fix: "Allow the microphone for the page, next to its address." },

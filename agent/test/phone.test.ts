@@ -221,3 +221,32 @@ test("what only the user can do is said in one message, and thanks are no job", 
   assert.match(sent[2], /^Okay\./);
   phone.stop();
 });
+
+test("asking what is left gets the list, and starts no work", async () => {
+  const sent: string[] = [];
+  const given: string[] = [];
+  let inbox: Incoming[] = [];
+  const write = (text: string): Incoming => ({ text, sentAt: Date.now(), voice: async () => null, files: async () => [] });
+  const tasks = createTasks(async () => ({ isDone: true, summary: "Found", details: "", files: [], yourStep: { text: "Pay ₹1,240", minutes: 2, lastDate: null } }) as any, () => {});
+  const phone = createPhone({
+    isHolding: () => false, tasks: () => tasks, past: [], shot: async () => null, listen: async () => "", answerRing: async () => null,
+    line: { name: "Phone", pauseMs: 5, stop: () => {}, poll: async () => { const now = inbox; inbox = []; return now; }, send: async (text) => { sent.push(text); } },
+    give: async (text) => { given.push(text); return { now: [text], later: [] }; }, openFile: async () => null, attach: async (name) => name,
+  });
+  const until = async (count: number) => { for (let tries = 0; tries < 200 && sent.length < count; tries++) await new Promise((done) => setTimeout(done, 5)); assert.equal(sent.length, count, sent.join("\n")); };
+  phone.start();
+  inbox = [write("what's left today?")];
+  await until(1);
+  assert.equal(sent[0], "Nothing is left for you.");
+  tasks.add([{ title: "Electricity bill", details: "" }]);
+  await new Promise((done) => setTimeout(done, 30));
+  inbox = [write("aaj kya baaki hai"), write("What’s still left for me?")];
+  await until(3);
+  assert.match(sent[1], /1\. \*Electricity bill\*\n.*Pay ₹1,240/s);
+  assert.match(sent[2], /1\. \*Electricity bill\*/);
+  assert.deepEqual(given, []);
+  inbox = [write("what is left of my scholarship form? finish it")];
+  await until(4);
+  assert.equal(given.length, 1, "more than the question is work");
+  phone.stop();
+});

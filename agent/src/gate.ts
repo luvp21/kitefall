@@ -26,6 +26,7 @@ export const isPayment = ({ tag, type, label }: Pick<ElementFacts, "tag" | "type
 
 /** "Check in" and "Show interest" are not looking something up: they tell someone about the user. */
 const LOOKS_UP = /^((modify|edit|change|refine|update|new) (the |my |your )?(search|results)|search|find|look ?up|show(?! (my )?interest)|view|see|check(?![ -]?in\b)|track|filter|sort|refresh|go$|calculate|(get|fetch) (my |the |your )?(bill|dues|details|receipts?|status|report|statement|results?|certificate|list)|खोजें|देखें|શોધો|જુઓ)(?![\p{L}\p{M}]).{0,30}$/iu;
+const SEARCHES = /^(search|find|look ?up)(?![\p{L}\p{M}])/iu;
 const SAVES_FILE = /^(download|print|export|save (as|to) (a )?(pdf|excel|csv|file|device)|(get|open) (the )?(pdf|receipt)|डाउनलोड|ડાઉનલોડ)(?![\p{L}\p{M}]).{0,40}$/iu;
 const MOVES_ON = /^(next|back|previous|go back)( (page|step))?( ?[›»→>])?$/i;
 /** Trains from here to there on that day take a few fields. A form with more than this is about the user. */
@@ -35,12 +36,14 @@ export const nameIn = (action: "click" | "enter", { label, form }: ElementFacts)
 
 /** Whether a button gives the user a file, such as "Download receipt". */
 export const savesFile = (label: string) => SAVES_FILE.test(label.trim()) && !FINAL_WORDS.test(label);
+/** A form with nothing in it but a search box. Its button is often only a picture, without a name. */
+const onlySearches = ({ form }: ElementFacts) => form?.fields === 1 && SEARCHES.test(form.asks?.[0]?.trim() ?? "");
 /** Finding something out, saving a file and going on to the next page send nothing off in the user's name, so nobody is asked about them. */
 export function isSimple(action: "click" | "enter", facts: ElementFacts): boolean {
   if (facts.form?.isSearch || addsToCart(facts)) return true;
   const name = nameIn(action, facts);
   if (FINAL_WORDS.test(name) || PROMISES.test(name)) return false;
-  return MOVES_ON.test(name) || ((LOOKS_UP.test(name) || savesFile(name)) && (facts.form?.fields ?? 0) <= MOST_LOOKED_UP);
+  return onlySearches(facts) || MOVES_ON.test(name) || ((LOOKS_UP.test(name) || savesFile(name)) && (facts.form?.fields ?? 0) <= MOST_LOOKED_UP);
 }
 
 const SIGNS_IN = /^(sign ?in|log ?in|log ?on|साइन इन|लॉग ?इन|સાઇન ઇન|લૉગ ?ઇન)(?![\p{L}\p{M}])/iu;
@@ -48,10 +51,9 @@ const SIGNS_IN = /^(sign ?in|log ?in|log ?on|साइन इन|लॉग ?इ�
 const MOST_TO_SIGN_IN = 6;
 /** Whether the user signs in here. */
 export const isSignIn = ({ form }: Pick<ElementFacts, "form">) => Boolean(form?.asks?.some((field) => field.endsWith("(password)"))) && (form?.fields ?? 0) <= MOST_TO_SIGN_IN;
-/** Some bus websites have their sign-in, out of sight, in one form with the search. Looking for a bus is no sign-in. */
-const SEARCHES = /^(search|find|look ?up)(?![\p{L}\p{M}])/iu;
 /** A password goes off by the user's own hand only, also one that Chrome has filled in. */
 export function signsIn(action: "click" | "enter", facts: ElementFacts): boolean {
+  // Some bus websites have their sign-in, out of sight, in one form with the search. Looking for a bus is no sign-in.
   if (!isSignIn(facts) || (action === "click" && SEARCHES.test(nameIn(action, facts)))) return false;
   return SIGNS_IN.test(nameIn(action, facts)) || action === "enter" || facts.type === "submit" || facts.type === "image";
 }

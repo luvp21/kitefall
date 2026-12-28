@@ -168,3 +168,14 @@ test("searching is never taken for a sign-in, and choosing from a list sends not
   assert.ok(signsIn("click", element({ type: "submit", label: "Continue", form })));
   assert.equal(needsYes("enter", element({ tag: "select", type: "select-one", label: "---Select State Name--- Assam Bihar", form: { isSearch: false, fields: 1, asks: ["State"] } })), null);
 });
+
+test("a form with only a search box needs no yes, also when its button has no name", () => {
+  const form = { isSearch: false, fields: 1, about: "", asks: ["Search Product, Category, Brand..."] };
+  const box = element({ tag: "input", type: "text", label: "Search Product, Category, Brand...", form });
+  assert.equal(needsYes("enter", box), null);
+  assert.equal(needsYes("click", element({ type: "submit", label: "", form })), null);
+  assert.ok(needsYes("click", element({ type: "submit", label: "Subscribe", form })), "what the button says counts more");
+  assert.ok(needsYes("enter", element({ tag: "input", type: "text", label: "Search", form: { ...form, submit: "Send" } })));
+  assert.ok(needsYes("enter", element({ tag: "input", type: "text", label: "Your name", form: { ...form, asks: ["Your name"] } })));
+  assert.ok(needsYes("enter", { ...box, form: { ...form, fields: 2, asks: [...form.asks, "Email (email)"] } }));
+});

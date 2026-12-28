@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { refusal } from "./key.ts";
 import { createRota } from "./rota.ts";
 import { type Streamed, gather, readDraft } from "./stream.ts";
 
@@ -142,7 +143,7 @@ export async function nextMove(model: string, messages: readonly Message[], tool
       const status = cause instanceof Refused ? cause.status : null;
       const problem = cause instanceof Refused ? cause.message : `Could not reach Sarvam: ${cause instanceof Error ? cause.message : String(cause)}`;
       const isGone = status === NOT_FOUND && hasOther;
-      if (status !== null && !isTemporary(status) && !isGone) throw new Error(problem);
+      if (status !== null && !isTemporary(status) && !isGone) throw refusal(status, problem);
       rota.failed(asked);
       if (hasOther) { console.warn(`${asked} didn't answer, so ${rota.pick(model)} takes over for a minute. ${problem}`); continue; }
       failed += 1;

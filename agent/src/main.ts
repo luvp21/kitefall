@@ -22,6 +22,7 @@ import { openHistory } from "./history.ts";
 import { planLastDates } from "./last-dates.ts";
 import { listen } from "./listen.ts";
 import { BUILT_IN_SKILLS, HOME as home, OWN_SKILLS } from "./paths.ts";
+import { watchKey } from "./key.ts";
 import { type Language, inWords, languageOf } from "./language.ts";
 import { asAnswer, isOnlyAnswer, isWordless, keepAttached, onlyFiles, shareFiles } from "./attached.ts";
 import { openWaiting } from "./photo-first.ts";
@@ -84,6 +85,7 @@ const allowedLocal = env.KITEFALL_ALLOW_LOCAL?.split(",") ?? [];
 const [width, height] = (env.KITEFALL_SCREEN ?? (isMac ? "1440x860" : "1920x1080")).split("x").map(Number);
 
 if (!env.SARVAM_API_KEY) throw new Error("Add SARVAM_API_KEY to the .env file first");
+watchKey(join(import.meta.dirname, "../../.env"));
 await mkdir(env.KITEFALL_FOLDER ?? join(homedir(), "Kitefall"), { recursive: true });
 await mkdir(home, { recursive: true, mode: 0o700 });
 const folder = await realpath(env.KITEFALL_FOLDER ?? join(homedir(), "Kitefall"));

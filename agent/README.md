@@ -19,6 +19,7 @@ come from their own makers. That Node is checked and kept in `~/.kitefall/node`,
 |---|---|
 | `kitefall` | Starts it and opens the board. `Ctrl` `C` stops it |
 | `kitefall update` | Gets the newest version and sets it up |
+| `kitefall key` | Changes the Sarvam key. It is checked first, and a running Kitefall uses it within a few seconds |
 | `./install.sh` | Safe to run again. It only installs what is missing |
 | `./install.sh --no-documents` | Leaves out the document and video tools, about 400 MB plus LibreOffice |
 

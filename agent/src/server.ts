@@ -10,6 +10,7 @@ import type { Desk } from "./batch/desk.ts";
 import { CannotRepeat, shownStep } from "./batch/pattern.ts";
 import type { Everyday } from "./everyday.ts";
 import { type Bridge, EVERYDAY, type Order, extensionId, extensionVersion, handedTab } from "./handed-tab.ts";
+import { tellKeyTrouble } from "./key.ts";
 import { listen } from "./listen.ts";
 import type { Health } from "./machine.ts";
 import { type Details, canKeep, details } from "./details.ts";
@@ -337,7 +338,7 @@ export async function createControl({ give, attach, later, page, moments, port, 
       json(200, await orders[pathname](request));
     } catch (cause) {
       if (!(cause instanceof BadRequest)) console.error(`${pathname} failed:`, cause);
-      json(cause instanceof BadRequest ? 400 : 502, { error: cause instanceof BadRequest ? cause.message : "That didn’t reach Kitefall. Try again." });
+      json(cause instanceof BadRequest ? 400 : 502, { error: cause instanceof BadRequest ? cause.message : tellKeyTrouble(cause, "English") ?? "That didn’t reach Kitefall. Try again." });
     }
   }
 
