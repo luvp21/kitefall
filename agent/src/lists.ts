@@ -23,7 +23,7 @@ export type Listed = {
   /** What is left to do for Kitefall in this message. Empty if there is nothing. */ work: string;
 };
 
-const SPEAKS = /\blists?\b|\bremember\b|\bout of\b|\brunning (low|out)\b|\bkhat(a)?m\b|\byaad\b(?! (dila|kara))|लिस्ट|सूची|ख़त्म|खत्म|याद(?! (दिला|करा))|યાદી|લિસ્ટ/iu;
+const SPEAKS = /\blists?\b|\bremember\b|\bout of\b|\b(running|ran) (low|out)\b|\b(is|are) (finished|over|empty)\b|\b(we|i) need\b(?! to\b)|\bneed (more|some)\b|\bkhat(a)?m\b|\byaad\b(?! (dila|kara))|लिस्ट|सूची|ख़त्म|खत्म|याद(?! (दिला|करा))|યાદી|લિસ્ટ/iu;
 const ORDERS = /\b(order|buy|cart|everything|all of (it|them)|manga|mangwa|kharid|sab)/iu;
 /** Most messages are about something else, and those shouldn't wait for this. */
 export const speaksOfList = (text: string, hasItems: boolean) => SPEAKS.test(text) || (hasItems && ORDERS.test(text));
@@ -35,7 +35,8 @@ const TOOL = defineTool("save_list", "Say what this message does with one of the
   rest: { type: "string", description: "Everything in the message that has nothing to do with the list, word for word, such as 'find a train to Goa'. Only a request that makes sense alone. When or why they want the things, such as 'this weekend' or 'for papa', is no request. Usually empty." },
 });
 const prompt = (lists: string) => `The user sends an agent short messages through the week, in any Indian language or English. Things to buy or keep in mind collect on running lists until they ask for them.
-- "add sugar to my list", "remember to order shampoo", "tea is finished", "chai patti khatam ho gayi", "yaad rakhna, atta lana hai" are add.
+- "add sugar to my list", "remember to order shampoo", "tea is finished", "we need soap", "chai patti khatam ho gayi", "yaad rakhna, atta lana hai" are add.
+- "I need a train to Goa", "my exam is over", "I need the notes by Friday" are about something else: none.
 - "order everything on my list", "order my list from amazon", "list ka sab manga do", "it's the weekend, order it all" are do. "find the prices of what is on my list" is use.
 - "order AA batteries on amazon" names one thing to buy right now, and no list: none.
 - "remember that my HOD is Dr. Mehta", "remember my roll number" are facts about the user: none. "from now on keep it short" is none too.

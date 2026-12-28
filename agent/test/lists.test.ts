@@ -12,8 +12,8 @@ const heard = (over: Partial<Heard>): Heard => ({ action: "none", list: "shoppin
 const start = async (answers: Heard[], file = join(folder, `${count += 1}.json`)) => ({ file, lists: createLists(await openShelf(file), async () => answers.shift() ?? heard({})) });
 
 test("only a message that may be about a list costs a question to the model", () => {
-  for (const text of ["add sugar to my list", "shampoo khatam ho gaya", "remember to order tea", "yaad rakhna, doodh lana hai", "लिस्ट में चीनी डाल दो"]) assert.ok(speaksOfList(text, false), text);
-  for (const text of ["remind me at 8 to call mumma", "8 baje yaad dilana", "which trains go to Pune?", "order this charger on amazon"]) assert.ok(!speaksOfList(text, false), text);
+  for (const text of ["add sugar to my list", "shampoo khatam ho gaya", "remember to order tea", "yaad rakhna, doodh lana hai", "लिस्ट में चीनी डाल दो", "sugar is finished", "we need tea", "we ran out of soap"]) assert.ok(speaksOfList(text, false), text);
+  for (const text of ["remind me at 8 to call mumma", "8 baje yaad dilana", "which trains go to Pune?", "order this charger on amazon", "we need to submit the form", "is the match over?"]) assert.ok(!speaksOfList(text, false), text);
   assert.ok(speaksOfList("order everything", true));
 });
 
