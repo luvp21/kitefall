@@ -54,7 +54,7 @@ test("a new Ubuntu gets everything, in the right order, and the key stays privat
   const { status, stdout, stderr } = install("y\ny\nsk_test-123\ny\n");
   assert.equal(status, 0, stderr);
   const done = await did();
-  assert.equal(done[1], `sudo apt-get install -y ${ALL.join(" ")}`);
+  assert.equal(done[1], `sudo env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l apt-get install -y ${ALL.join(" ")}`);
   const order = ["chrome.deb", "SHASUMS256", "apparmor_parser -r", "studio ci", "agent ci", "run build", "tools"].map((part) => done.findIndex((line) => line.includes(part)));
   assert.deepEqual(order, [...order].sort((a, b) => a - b));
   assert.ok(order.every((place) => place >= 0), done.join("\n"));

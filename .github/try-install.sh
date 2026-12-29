@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$HOME"
 echo "node before: $(command -v node || echo none), Chrome before: $(command -v google-chrome || echo none)"
-kitefall/install.sh --yes </dev/null
+timeout 420 kitefall/install.sh --yes </dev/null || { echo "It failed or took too long. The end of its log:"; tail -n 40 ~/.kitefall/install.log; ps -ef | tail -n 30; exit 1; }
 export PATH="$HOME/.kitefall/node/bin:$PATH"
 
 echo "--- without a key it says what to do"

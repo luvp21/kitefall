@@ -9,6 +9,8 @@ log="$own/install.log"
 node_site="https://nodejs.org/dist/latest-v24.x"
 chrome_deb="https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb"
 sandbox_rule="bwrap-userns-restrict"
+# What a package prints goes to the log, so a question from it would never be seen.
+unasked=(env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l)
 sure=no
 documents=ask
 for option in "$@"; do
@@ -77,7 +79,7 @@ install_packages() {
   if is_mac; then quietly "Installing $packages" brew install $packages
   else
     quietly "Asking Ubuntu for its list of packages" sudo apt-get update
-    quietly "Installing $packages" sudo apt-get install -y $packages
+    quietly "Installing $packages" sudo "${unasked[@]}" apt-get install -y $packages
   fi
 }
 install_chrome() {
@@ -88,7 +90,7 @@ install_chrome() {
   quietly "Downloading Google Chrome" curl -fsSL "$chrome_deb" -o "$folder/chrome.deb"
   # apt reads the file as its own user, so that user has to be able to get to it.
   chmod 755 "$folder"; chmod 644 "$folder/chrome.deb"
-  quietly "Installing Google Chrome" sudo apt-get install -y "$folder/chrome.deb"
+  quietly "Installing Google Chrome" sudo "${unasked[@]}" apt-get install -y "$folder/chrome.deb"
   rm -r "$folder"
 }
 sum_of() { if has sha256sum; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
