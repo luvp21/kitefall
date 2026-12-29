@@ -36,3 +36,11 @@ live/deploy/set-key.sh ubuntu@<address>    # copies the Sarvam key from .env, wi
 ```
 
 The website is then on port 3100 and the live version on 4700, both only for the machine itself. To look at it before it is public: `ssh -L 3200:127.0.0.1:3100 ubuntu@<address>`, then open http://localhost:3200/try.
+
+To make it public, point a domain at the server, open ports 80 and 443, and run:
+
+```
+live/deploy/publish.sh ubuntu@<address> <domain>
+```
+
+For a new version, run `deploy.sh` again with the address in front, so that links and previews are right: `NEXT_PUBLIC_SITE_URL=https://<domain> live/deploy/deploy.sh ubuntu@<address>`. It ends the visits that are going on.

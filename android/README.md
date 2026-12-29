@@ -1,5 +1,7 @@
 # Bada Bhai for Android
 
+*Not part of [Kitefall](../README.md). This is an earlier app.*
+
 A bubble that floats over shopping apps. Tap it at checkout and Bada Bhai looks at the cart, asks why you want it, and tells you whether to buy.
 
 ## Privacy

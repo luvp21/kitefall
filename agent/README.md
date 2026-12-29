@@ -89,7 +89,7 @@ one step left for you.
 
 Ask "is this pending or paid?" and Kitefall doesn't trust the paper. It opens the website printed on the bill, looks up your number there
 and tells you what is due today. If the page has a CAPTCHA, that part is yours. Then say "download the receipt": it goes on in the same tab, and
-the file comes to your chat. Searching, downloading, printing and going to the next page need no yes.
+the file comes to your chat. Searching, downloading, printing, choosing from a list and going to the next page need no yes.
 
 - From your phone, a photo without a word starts nothing. Kitefall asks what to do with it, asks again after 2 minutes, 10 minutes and an hour, and
   waits for your words or voice note, also over a restart. Other work you send in the meantime goes on by itself.
@@ -139,6 +139,29 @@ thread from the place it is about. Type it there and press Enter, or type it int
 pick from, each one is a button, with the best one first. A yes or no comes up right next to the button it is about. The question is on the
 board and in the chat too, and the first answer counts. If you are busy with something else, the page stays behind until you go there. Passwords,
 card details and ID numbers are never asked for this way: those go straight into the website, by you.
+
+### Book a ticket, up to the payment
+
+*Book the night train from Delhi to Lucknow on Friday, for me and Papa.* Kitefall searches, picks a train with seats in the class you want, and fills in the
+travellers from what it knows about you. An age it doesn't know, it asks for right at that field.
+
+- You sign in, type the CAPTCHA and pay. It circles each of them when it gets there.
+- If everything is full, it asks before it tries anything else, with the two or three best options as buttons.
+- It takes no insurance, meals or other extras unless you asked for them. No seat is held until you have paid.
+- It has reached the payment page of the railway's website, but not every time. Buses, flights and events work the same way and are less tested.
+
+### Fill a list all week, order it once
+
+Tell it when something runs out, on the board or from your phone: "add sugar to my list", "tea is finished", "shampoo khatam ho gaya". "What's on my list?"
+shows it, and "take tea off" takes it off. When you are ready, say "order my list from Amazon".
+
+- It asks one thing first: do you need it now, or is two days okay? Two days gets you the cheapest that comes in time, all in one cart. Now gets you
+  what comes first. Say "by tomorrow" and it doesn't ask.
+- If something can't be chosen without knowing more, such as which phone a charger is for, it does the rest and asks at the end.
+- It fills the cart, compares it with your list and explains every charge. It never presses Buy. You look it over and pay.
+- Things leave the list once that job worked. Any other list works too, such as "add a charger to my packing list".
+
+With a [Kitefall server](../server/README.md), the list is there in Telegram while the laptop is closed. Ordering waits until it opens.
 
 ### Show it once, and it types the whole list
 
@@ -194,8 +217,8 @@ day before, and once more on the last day. Tick the step and the reminders stop.
 ### Teach it something new
 
 - **Skills:** put a folder with a `SKILL.md` in `~/.kitefall/skills`. It is the open [Agent Skills](https://agentskills.io) format, so
-  skills made for other agents can work here too. `agent/skills` has the built-in ones: forms, letters, decisions, calls and visits, trips, learning,
-  study notes, slides and data reports. A line `when:` in its header, with a pattern, hands it to every job that matches without waiting to be asked for.
+  skills made for other agents can work here too. `agent/skills` has the twelve built-in ones: bills, calls and visits, data reports, decisions,
+  forms, learning, letters, shopping, slides, study notes, tickets and trips. A line `when:` in its header, with a pattern, hands it to every job that matches without waiting to be asked for.
 - **Plugins:** Kitefall can use [MCP](https://modelcontextprotocol.io) servers. List them in `~/.kitefall/plugins.json`, in the format other apps
   use, then restart:
 
@@ -334,8 +357,10 @@ At 7:58, two minutes early, Kitefall asks out loud, in a pop-up, on the board an
 - **In 10 min**, or any time you say, brings it back. After a call, Kitefall checks whether you got through.
 
 Without an answer it asks twice more over about 12 minutes, waits another 20, then leaves it on your list. "In 10 minutes" comes exactly on time, not early.
-After asking, the microphone listens for one answer, 15 seconds at most, unless Kitefall is muted. Kitefall has to be running: a one-time reminder that was
-missed comes up the next time you open the laptop, and a daily one does if it is still the same day.
+After asking, the microphone listens for one answer, 15 seconds at most, unless Kitefall is muted.
+
+With a [Kitefall server](../server/README.md), a reminder also comes in Telegram when the laptop is closed, with a button to tick it off. Without one, Kitefall
+has to be running: a one-time reminder that was missed comes up the next time you open the laptop, and a daily one does if it is still the same day.
 
 ### Reminders for the right moment
 
@@ -359,7 +384,10 @@ works. If a shortcut does nothing, set it at `chrome://extensions/shortcuts`.
 
 ### Talk to it from your phone
 
-A free Telegram bot of your own, set up in about two minutes:
+If you were given the address of a [Kitefall server](../server/README.md), put it in `.env` as `KITEFALL_SERVER=https://…` and restart. Kitefall prints a link,
+and once you open it on your phone, that chat is yours. The bot then answers while the laptop is closed, too.
+
+Or make a free Telegram bot of your own, set up in about two minutes:
 
 1. In Telegram, open [@BotFather](https://t.me/BotFather) and send `/newbot`. Give it a name, then a username that ends in `bot`.
 2. Copy the token it gives you after `TELEGRAM_BOT_TOKEN=` in `.env`, then restart Kitefall. The token is a password: never share it.
@@ -418,6 +446,7 @@ Files go in `~/Kitefall`. To use another folder, set `KITEFALL_FOLDER`. Run `npm
 - **Bulbul** says them out loud, on the laptop or as a voice reply on your phone, with its own voice for each language.
 - **Prism** settles small questions at once: a yes in your own words, words that belong to a photo, a button that only shows something.
 - **Token Factory** (`deepseekv4.1-flash-1214`) splits a message into jobs, does them one tool call at a time, and runs the helpers and the checker.
+  `deepseekv4.1-flash-1017` takes over if it says nothing for 12 seconds.
 
 ## Open source it is built on
 

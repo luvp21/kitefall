@@ -12,11 +12,16 @@ Think of something on the way home and you'd text it to yourself, where it stays
 
 | You say | It does |
 |---|---|
+| "Is this bill paid? Send me the receipt", with a photo of it | Reads the number off the photo, looks it up on the city's own website, and sends the receipt back to your chat |
+| "Book the night train on Friday" | Finds it, fills in the travellers and stops at the payment page. The sign-in, the CAPTCHA and the payment are yours |
+| "Sugar is finished", "we need tea", and on Sunday "order my list" | Keeps the list all week, asks once if two days is okay, and fills the cart. You look it over and pay |
 | "Enter these marks on the college site" | Types the first row and asks you. Then it does the rest, and says which rows the site refused, and why |
 | "Fill in the internship form", with your photo, signature and CV | Fills it with your saved details, attaches your files in the size the site asks for, and waits for your yes |
-| "Papa's electricity bill, how much and by when?" | Reads the scan, checks the sums, and reminds you before the last date |
 | "Email my HOD, I need leave on Monday" | Writes it with their name, your course and your roll number in it, because you told it once |
 | "I've put off the dentist for two months" | Writes down what to say, and leaves you one small step |
+
+With a [Kitefall server](server/README.md), lists and reminders don't wait for the laptop at all: the Telegram bot keeps the list and reminds you while
+it is closed.
 
 Up to four jobs run side by side. Talk or type, in English, Hindi, Hinglish or nine more Indian languages.
 
@@ -32,7 +37,8 @@ You need Ubuntu or macOS, and a [Sarvam API key](https://indus.sarvam.ai/key-man
 git clone https://github.com/luvp21/kitefall && kitefall/install.sh
 ```
 
-It lists what it will install and asks first. Then type `kitefall`, and the board opens at http://127.0.0.1:4747. To write to it from your
+It lists what it will install and asks first. Then type `kitefall`, and the board opens at http://127.0.0.1:4747.
+`kitefall update` gets the newest version. To write to it from your
 phone, [connect Telegram, WhatsApp or both](agent/README.md#talk-to-it-from-your-phone).
 
 ## What Sarvam does in it
@@ -66,7 +72,8 @@ On real websites, in the user's own signed-in Chrome, on 27 December 2026:
 | Trains between two cities | The website asked a small sum. The user typed the answer at the circle, and the list came by itself |
 
 Real websites can still stop it, above all with a CAPTCHA. A whole train booking has reached the payment page, but not every time,
-and the Mac version has had far less testing. Check its answers before you rely on them.
+and the Mac version has had far less testing. The question whether two days is okay is newer than the cart above, and has only run in our own
+tests so far. Check its answers before you rely on them.
 
 ## What it won't do
 
@@ -84,4 +91,4 @@ What a job reads goes to Sarvam. Messages from your phone pass through Telegram 
 - **[`server/`](server/README.md)** keeps your messages [while the laptop is off](docs/while-the-laptop-is-off.md).
 - **`studio/`** is the board and the Chrome side panel, and **`site/`** the website (`cd site && npm install && npm run dev`).
 - **[Why kites, and not points](docs/why-kites.md)**, with the research behind it.
-- **`web/`** and **`android/`** hold Bada Bhai, an earlier shopping advisor from the same project.
+- **[`web/`](web/README.md)** and **[`android/`](android/README.md)** are not part of Kitefall. They hold Bada Bhai, a shopping advisor we built before it.

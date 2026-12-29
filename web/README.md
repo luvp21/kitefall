@@ -1,5 +1,7 @@
 # Bada Bhai web app
 
+*Not part of [Kitefall](../README.md). This is an earlier app, kept here because its Android version uses it.*
+
 Live at https://bada-bhai.vercel.app
 
 Tell Bada Bhai what you want to buy. He asks up to three questions, checks prices and gives an honest verdict:
