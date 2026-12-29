@@ -457,5 +457,199 @@
     "/run/train-07.webp"
    ]
   ]
+ },
+ {
+  "id": "form",
+  "title": "Fill Zeta internship application form",
+  "seconds": 68,
+  "result": "The form is filled in and the resume attached. It asked before submitting, and in this recording nothing was sent.",
+  "steps": [
+   {
+    "at": 1,
+    "kind": "file",
+    "text": "Looking up your saved details"
+   },
+   {
+    "at": 2,
+    "kind": "web",
+    "text": "Opening jobs.lever.co"
+   },
+   {
+    "at": 7,
+    "kind": "web",
+    "text": "Reading further down"
+   },
+   {
+    "at": 19,
+    "kind": "command",
+    "text": "Check resume file exists"
+   },
+   {
+    "at": 21,
+    "kind": "file",
+    "text": "Reading Attached/Resume Asha.pdf"
+   },
+   {
+    "at": 26,
+    "kind": "type",
+    "text": "Full name ✱: Asha Verma"
+   },
+   {
+    "at": 27,
+    "kind": "type",
+    "text": "Email ✱: asha.verma@example.com"
+   },
+   {
+    "at": 27,
+    "kind": "type",
+    "text": "Phone ✱: 9000000002"
+   },
+   {
+    "at": 28,
+    "kind": "type",
+    "text": "Gender ✱: Female"
+   },
+   {
+    "at": 28,
+    "kind": "type",
+    "text": "Current location: Pune"
+   },
+   {
+    "at": 34,
+    "kind": "press",
+    "text": "Pressing “Pune, Maharashtra, IND”"
+   },
+   {
+    "at": 38,
+    "kind": "file",
+    "text": "Attaching “Resume Asha.pdf” for “Resume/CV”"
+   },
+   {
+    "at": 39,
+    "kind": "file",
+    "text": "Remembered for next time: CV file"
+   },
+   {
+    "at": 45,
+    "kind": "type",
+    "text": "Do you hold a Masters/MBA degree in Psychology/ H…: No"
+   },
+   {
+    "at": 46,
+    "kind": "type",
+    "text": "Are you from Bangalore ✱: No"
+   },
+   {
+    "at": 47,
+    "kind": "type",
+    "text": "Do you have prior experience in any HR Function? ✱: No"
+   },
+   {
+    "at": 54,
+    "kind": "type",
+    "text": "Current company ✱: Riverside College, Pune"
+   },
+   {
+    "at": 61,
+    "kind": "web",
+    "text": "Looking for “PRIVACY POLICY”"
+   },
+   {
+    "at": 63,
+    "kind": "type",
+    "text": "Are you an immediate joiner? ✱: Yes"
+   },
+   {
+    "at": 64,
+    "kind": "type",
+    "text": "If you agree with our Privacy Policy, p…: I Agree"
+   }
+  ],
+  "frames": [
+   [
+    4.7,
+    "/run/form-01.webp"
+   ],
+   [
+    7.0,
+    "/run/form-02.webp"
+   ],
+   [
+    26.4,
+    "/run/form-03.webp"
+   ],
+   [
+    26.9,
+    "/run/form-04.webp"
+   ],
+   [
+    27.3,
+    "/run/form-05.webp"
+   ],
+   [
+    27.8,
+    "/run/form-06.webp"
+   ],
+   [
+    28.3,
+    "/run/form-07.webp"
+   ],
+   [
+    29.4,
+    "/run/form-08.webp"
+   ],
+   [
+    34.1,
+    "/run/form-09.webp"
+   ],
+   [
+    38.2,
+    "/run/form-10.webp"
+   ],
+   [
+    38.7,
+    "/run/form-11.webp"
+   ],
+   [
+    45.3,
+    "/run/form-12.webp"
+   ],
+   [
+    46.3,
+    "/run/form-13.webp"
+   ],
+   [
+    47.3,
+    "/run/form-14.webp"
+   ],
+   [
+    54.9,
+    "/run/form-15.webp"
+   ],
+   [
+    58.1,
+    "/run/form-16.webp"
+   ],
+   [
+    61.3,
+    "/run/form-17.webp"
+   ],
+   [
+    63.1,
+    "/run/form-18.webp"
+   ],
+   [
+    64.2,
+    "/run/form-19.webp"
+   ],
+   [
+    65.2,
+    "/run/form-20.webp"
+   ],
+   [
+    67.4,
+    "/run/form-21.webp"
+   ]
+  ]
  }
 ]

@@ -58,6 +58,8 @@
   .window:nth-child(2) .view, .window:nth-child(3) .view { display: none; }
   .window:nth-child(2) footer, .window:nth-child(3) footer { min-height: 0; padding-top: 0; }
   .window footer p { -webkit-line-clamp: 1; }
+  /* A question needs the room more than the latest step does. */
+  .window[data-status="waiting"] footer { display: none; }
   .dock { bottom: 12px; width: calc(100% - 20px); }
   .board[data-phase="home"] .dock { transform: translateY(-380px); }
 }

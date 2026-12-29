@@ -54,7 +54,7 @@ function JobWindow({ job, progress, onAnswer }: { job: Job; progress: Progress; 
   );
 }
 
-/** Kitefall's own board, playing back one saved run. */
+/** Kitefall's own board, playing back saved runs. */
 export function Board() {
   const stage = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -69,11 +69,11 @@ export function Board() {
   }, [isTyping, isSeen]);
 
   return (
-    <div className={css.board} data-phase={isTyping ? "home" : "live"} ref={stage} role="group" aria-label="Replay of a real Kitefall run">
+    <div className={css.board} data-phase={isTyping ? "home" : "live"} ref={stage} role="group" aria-label="Replay of real Kitefall runs">
       <div className={css.top}>
         <span className={css.brand}><Mark size={22} />Kitefall</span>
         <span className={css.controls}>
-          <span className={css.label}>Real run, {SPEED}× speed</span>
+          <span className={css.label}>Real runs, {SPEED}× speed</span>
           {!isFinished && <button type="button" onClick={toggle} aria-label={isPaused ? "Play" : "Pause"}>{isPaused ? <Play size={16} strokeWidth={1.75} /> : <Pause size={16} strokeWidth={1.75} />}</button>}
           <button type="button" onClick={restart} aria-label="Play again from the start"><RotateCcw size={16} strokeWidth={1.75} /></button>
         </span>

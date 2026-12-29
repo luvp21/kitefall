@@ -1,6 +1,7 @@
 /** Plays a saved run again. Each job has its own clock, which stops while the job waits for a yes. */
 export type StepKind = "search" | "web" | "press" | "type" | "command" | "file";
 export type Step = { at: number; kind: StepKind; text: string };
+/** `step` is the first step that needed the yes. */
 export type Ask = { at: number; step: number; text: string };
 export type Job = { id: string; title: string; seconds: number; result: string; steps: Step[]; frames: [at: number, src: string][]; asks: Ask[] };
 export type Answer = "yes" | "no";

@@ -1,7 +1,7 @@
 .films h2, .split h2 { font-size: clamp(1.75rem, 1.4vw + 1rem, 2.375rem); }
 .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 72px var(--space-xl); margin-top: 32px; }
 .split { display: grid; grid-template-columns: 1fr 1fr; align-items: end; column-gap: var(--space-2xl); }
-.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 80px var(--space-xl); margin-top: var(--space-2xl); list-style: none; }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 80px var(--space-xl); margin-top: var(--space-2xl); list-style: none; }
 .grid a { display: block; text-decoration: none; }
 .grid img { width: 100%; border-radius: var(--radius-card); box-shadow: var(--shadow-shot); transition: transform 500ms var(--ease-out); }
 .grid a:hover img { transform: translateY(-6px); }

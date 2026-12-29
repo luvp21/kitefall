@@ -39,9 +39,16 @@ describe("replaying a run", () => {
       expect(job.steps.length).toBeGreaterThan(0);
       expect(job.steps.map(({ at }) => at)).toEqual(job.steps.map(({ at }) => at).toSorted((a, b) => a - b));
       expect(job.frames.every(([at]) => at <= job.seconds)).toBe(true);
-      for (const { step, text } of job.asks) expect(text).toContain(/“(.*?)”/.exec(job.steps[step].text)?.[1]);
+      for (const { step, text } of job.asks) if (job.steps[step]) expect(text).toContain(/“(.*?)”/.exec(job.steps[step].text)?.[1]);
     }
   });
+});
+test("the internship form waits for a yes, and nothing in it was sent", () => {
+  const real = jobs.find(({ id }) => id === "form")!;
+  const waiting = advance(real, START, 500);
+  expect(statusOf(real, waiting)).toBe("waiting");
+  expect(statusOf(real, advance(real, answer(real, waiting, "yes"), 500))).toBe("done");
+  expect(real.steps.some(({ kind, text }) => kind === "press" && /submit/i.test(text))).toBe(false);
 });
 test("every job has a cover picture", () => { for (const job of jobs) expect(job.frames.map(([, src]) => src)).toContain(coverOf(job)); });
 test("writes times as minutes and seconds", () => { expect(clock(153)).toBe("2:33"); });

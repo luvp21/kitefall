@@ -22,7 +22,7 @@ export default async function JobPage({ params }: Props) {
   return (
     <div className="page">
       <section className="opening container">
-        <Link className={css.back} href="/showcase#run"><ArrowLeft size={18} strokeWidth={1.75} aria-hidden="true" />All three jobs</Link>
+        <Link className={css.back} href="/showcase#run"><ArrowLeft size={18} strokeWidth={1.75} aria-hidden="true" />All four jobs</Link>
         <h1>{job.title}</h1>
         <p className="lead" style={{ maxWidth: "62ch" }}>{job.result}</p>
         <JobPlayer key={job.id} job={job} />
