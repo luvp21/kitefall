@@ -39,6 +39,8 @@ button.title { display: block; max-width: 100%; padding: 0; border: 0; backgroun
 .details li > .muted { grid-column: 2; margin: -8px 0 8px; padding: 0 12px; font-size: 14px; line-height: 20px; overflow-wrap: anywhere; }
 .facts h3 { margin: 28px 0 12px; font-size: 15px; font-weight: 500; line-height: 24px; }
 .setting > div > .buttons { margin-top: 20px; }
+/* A task has a .tell of its own, in one row. This one is as wide as its column, however short the text in it. */
+.you .tell { display: block; margin-top: 0; }
 .tell > p { margin: 12px 0 0; padding: 0 12px; } .tell > p:empty { display: none; }
 .writing textarea { display: block; box-sizing: border-box; width: 100%; height: auto; padding: 12px 16px; line-height: 24px; resize: vertical; }
 .details.known li { grid-template-columns: minmax(0, 1fr) 40px; padding: 12px 8px 12px 20px; }
