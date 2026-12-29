@@ -3,7 +3,7 @@ const host = process.env.NEXT_PUBLIC_SITE_URL ?? (process.env.VERCEL_PROJECT_PRO
 export const SITE = {
   name: "Kitefall",
   url: host,
-  repo: "https://github.com/luvp21/bada-bhai",
+  repo: "https://github.com/luvp21/kitefall",
   title: "Kitefall: you put it off, it gets it done",
   headline: "You put it off. Kitefall gets it done",
   description: "Send Kitefall your everyday tasks, from your phone or your laptop. It does them in Chrome and your files, up to four jobs at once, and asks before anything final. For Ubuntu and macOS.",

@@ -58,7 +58,7 @@ export function App({ look, setLook }: { look: Look; setLook: (look: Look) => vo
       </header>
       {health && !health.canRunCommands && (health.system === "mac"
         ? <p className="banner">macOS didn’t start Kitefall’s sandbox, so it can’t run commands or write files. Restart Kitefall to try again.</p>
-        : <p className="banner">Ubuntu is blocking Kitefall’s sandbox, so it can’t run commands or write files yet. <a href="https://github.com/luvp21/bada-bhai/tree/main/agent#allow-the-sandbox-ubuntu-only" target="_blank" rel="noreferrer">See the one-time fix</a></p>)}
+        : <p className="banner">Ubuntu is blocking Kitefall’s sandbox, so it can’t run commands or write files yet. <a href="https://github.com/luvp21/kitefall/tree/main/agent#allow-the-sandbox-ubuntu-only" target="_blank" rel="noreferrer">See the one-time fix</a></p>)}
       {health?.isExtensionOld && <p className="banner">Your Chrome still runs an older Kitefall. Open the side panel there with Alt and B, and it updates itself.</p>}
       {ring && <RingCard key={ring.id} ring={ring} act={act} />}
       {isYouPage && <You settings={settings} health={health} act={act} say={say} look={look} setLook={setLook} />}

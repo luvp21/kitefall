@@ -29,7 +29,7 @@ it knows.
 You need Ubuntu or macOS, and a [Sarvam API key](https://indus.sarvam.ai/key-management).
 
 ```bash
-git clone https://github.com/luvp21/bada-bhai kitefall && kitefall/install.sh
+git clone https://github.com/luvp21/kitefall && kitefall/install.sh
 ```
 
 It lists what it will install and asks first. Then type `kitefall`, and the board opens at http://127.0.0.1:4747. To write to it from your

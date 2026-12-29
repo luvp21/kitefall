@@ -9,7 +9,7 @@ export const EXAMPLES = [
 ] as const;
 
 export const LOGIN_STEPS: { title: string; text: string; figure: FigureName; lines?: string[] }[] = [
-  { title: "Install Kitefall", text: "Two lines in a terminal, on Ubuntu or a Mac. It lists what it adds and asks before it starts.", figure: "terminal", lines: [`git clone ${SITE.repo} kitefall`, "kitefall/install.sh"] },
+  { title: "Install Kitefall", text: "Two lines in a terminal, on Ubuntu or a Mac. It lists what it adds and asks before it starts.", figure: "terminal", lines: [`git clone ${SITE.repo}`, "kitefall/install.sh"] },
   { title: "Give it your Chrome", text: "Turn on “Use my signed-in Chrome” in the side panel. Chrome asks you once, and you can turn it off whenever you like.", figure: "plug" },
   { title: "Send the same task", text: "It opens its own tab next to yours, on websites that already know you. You never tell it a password.", figure: "laptop" },
 ];

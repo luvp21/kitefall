@@ -8,7 +8,7 @@ It is an early version for Ubuntu and macOS.
 ## Set up
 
 ```bash
-git clone https://github.com/luvp21/bada-bhai kitefall && kitefall/install.sh
+git clone https://github.com/luvp21/kitefall && kitefall/install.sh
 ```
 
 The installer works on Ubuntu and on a Mac with [Homebrew](https://brew.sh). It shows what is missing and asks once. Then it installs
