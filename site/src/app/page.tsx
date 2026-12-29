@@ -1,4 +1,5 @@
 import Image from "next/image";
+import Link from "next/link";
 import { Board } from "@/components/Board";
 import { Films } from "@/components/Films";
 import { Get } from "@/components/Get";
@@ -36,6 +37,7 @@ export default function Home() {
         <div className={css.split}><h2>Done, not just written down</h2><p className="lead">Advice still leaves you with the work. Kitefall goes to the website or the folder and does it there.</p></div>
         <Films />
         <dl>{CHORES.map(({ say, done }) => <div key={say}><dt>“{say}”</dt><dd>{done}</dd></div>)}</dl>
+        <p className={`${css.more} actions`}><Link className="btn" href="/showcase">Watch more real jobs</Link></p>
       </section>
 
       <section className="container">

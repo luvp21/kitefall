@@ -14,6 +14,7 @@
 .rules dt, .chores dt { font: 500 clamp(1.5rem, 1.4vw + 1rem, 2.25rem)/1.15 var(--font-type); letter-spacing: -0.02em; }
 .rules dd, .chores dd { max-width: 46ch; font-size: var(--text-lead); line-height: 1.45; color: var(--color-ink-2); }
 .rules dl > div:nth-child(2) dt { color: var(--color-accent); }
+.more { margin-top: var(--space-xl); }
 .wide { width: 100%; margin-top: var(--space-2xl); border-radius: var(--radius-card); box-shadow: var(--shadow-shot); }
 .questions { display: grid; grid-template-columns: 5fr 7fr; gap: var(--space-2xl); margin-bottom: var(--section-gap); }
 .questions details { border-top: 1px solid var(--color-rule); }

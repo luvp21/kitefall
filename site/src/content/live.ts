@@ -10,7 +10,7 @@ export const EXAMPLES = [
 
 export const LOGIN_STEPS: { title: string; text: string; figure: FigureName; lines?: string[] }[] = [
   { title: "Install Kitefall", text: "Two lines in a terminal, on Ubuntu or a Mac. It lists what it adds and asks before it starts.", figure: "terminal", lines: [`git clone ${SITE.repo}`, "kitefall/install.sh"] },
-  { title: "Give it your Chrome", text: "Turn on “Use my signed-in Chrome” in the side panel. Chrome asks you once, and you can turn it off whenever you like.", figure: "plug" },
+  { title: "Give it your Chrome", text: "Add the side panel to Chrome and turn on “Use my signed-in Chrome” in it. Chrome asks you once, and you can turn it off whenever you like.", figure: "plug" },
   { title: "Send the same task", text: "It opens its own tab next to yours, on websites that already know you. You never tell it a password.", figure: "laptop" },
 ];
 export const HERE_AND_THERE = [
@@ -30,7 +30,7 @@ export const DATA: { id: string; title: string; rows: Row[] }[] = [
   ] },
   { id: "laptop", title: "On your own laptop", rows: [
     { what: "Your logins", where: "They stay in your Chrome. Kitefall uses the website, not your password", until: "Turn it off in the side panel at any time" },
-    { what: "Your other tabs", where: "Not read. It works in tabs it opened itself", until: "Its tabs sit in one group you can close" },
+    { what: "Your other tabs", where: "Not read, unless you hand one over. It works in tabs it opened itself", until: "Its tabs sit in one group you can close" },
     { what: "Tasks, history and your details", where: "A folder on your laptop that only you can read", until: "Until you delete them in the app" },
     { what: "Pages and files a job reads", where: "Sarvam, to decide the next step", until: "Photos and scans are kept there for 45 days by default" },
   ] },

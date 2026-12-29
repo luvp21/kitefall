@@ -5,12 +5,12 @@ import { Figure } from "@/components/Figure";
 import { CONTENTS, PROBLEMS, STEPS } from "@/content/install";
 import css from "./install.module.css";
 
-export const metadata: Metadata = { title: "Install Kitefall", description: "Install Kitefall on Ubuntu or a Mac with one command." };
+export const metadata: Metadata = { title: "Install Kitefall", description: "Install Kitefall on Ubuntu or a Mac with two lines in a terminal." };
 
 export default function Install() {
   return (
     <div className="page">
-      <section className="opening container"><h1>Install Kitefall</h1><p className="lead">One command on Ubuntu or a Mac. It shows what it will add and asks first.</p></section>
+      <section className="opening container"><h1>Install Kitefall</h1><p className="lead">Two lines in a terminal, on Ubuntu or a Mac. It shows what it will add and asks first.</p></section>
       <div className={`${css.layout} container`}>
         <Contents items={CONTENTS} />
         <div>
