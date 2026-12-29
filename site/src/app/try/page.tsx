@@ -2,17 +2,16 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Command } from "@/components/Command";
 import { Figure } from "@/components/Figure";
-import { Desk } from "@/components/live/Desk";
+import { Door } from "@/components/live/Door";
 import { DATA, HERE_AND_THERE, LOGIN_STEPS, PROMISES } from "@/content/live";
 import css from "./try.module.css";
 
-export const metadata: Metadata = { title: "Try it live", description: "Give Kitefall a task and watch it work on the real website, from this page or from Telegram. No account needed." };
+export const metadata: Metadata = { title: "Try it live", description: "Give Kitefall a task and watch it work on the real website, from this page or from Telegram. Open by invitation, with a waitlist." };
 
 export default function Try() {
   return (
     <div className="page">
-      <section className={`${css.opening} container`}><h1>What have you been putting off?</h1><p>Give it to Kitefall and watch it work on the real website.</p></section>
-      <div className="container"><Desk /></div>
+      <Door />
 
       <section className={`${css.login} container`} id="login">
         <div className={css.head}><h2>Needs your login? Your laptop takes over</h2><p className="lead">Nobody should sign in on someone else’s server. So that part runs in your own Chrome, where you are signed in already.</p></div>

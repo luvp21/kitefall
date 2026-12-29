@@ -4,7 +4,7 @@
 set -euo pipefail
 release="$1"; phone="${2:-}"
 [[ "$phone" =~ ^(https://[a-z0-9.-]+)?$ ]] || { echo "That is not a phone server: $phone" >&2; exit 1; }
-base=/opt/kitefall-live; tools="$base/tools"; settings=/etc/kitefall-live/live.env
+base=/opt/kitefall-live; tools="$base/tools"; settings=/etc/kitefall-live/live.env; door=/etc/kitefall-live/door.env
 export DEBIAN_FRONTEND=noninteractive
 
 if [ ! -f /swapfile ]; then
@@ -40,6 +40,8 @@ HOME="$tools" sh "$release/agent/sandbox/setup.sh" > /dev/null
 for part in agent live site; do (cd "$release/$part" && npm ci --omit=dev --no-audit --no-fund --ignore-scripts --silent); done
 chown -R root:root "$release" "$tools" && chmod -R go-w,a+rX "$release" "$tools"
 [ -f "$settings" ] || (umask 077; printf 'SARVAM_API_KEY=\n' > "$settings")
+# Every task costs something, so only people with the link may start one. live/deploy/door.sh shows the link, or makes a new one.
+grep -q '^LIVE_KEY=.' "$door" 2> /dev/null || (umask 077; printf 'LIVE_KEY=%s\n' "$(openssl rand -hex 8)" >> "$door")
 
 cat > /etc/systemd/system/kitefall-live.service <<UNIT
 [Unit]
@@ -50,9 +52,10 @@ Wants=network-online.target
 [Service]
 User=kitefall-live
 WorkingDirectory=$base/current/live
-Environment=NODE_ENV=production LANG=C.UTF-8 LIVE_PLACES=2 LIVE_FOLDER=/var/lib/kitefall-live/visits
+Environment=NODE_ENV=production LANG=C.UTF-8 LIVE_PLACES=2 LIVE_FOLDER=/var/lib/kitefall-live/visits LIVE_WAITLIST=/var/lib/kitefall-live/waitlist.json
 Environment=KITEFALL_TOOLBOX=$tools/.kitefall/toolbox KITEFALL_SERVER=$phone
 EnvironmentFile=$settings
+EnvironmentFile=$door
 ExecStart=/usr/local/bin/node src/main.ts
 Restart=always
 RestartSec=5

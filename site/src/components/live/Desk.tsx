@@ -10,7 +10,7 @@ import { EXAMPLES, VISIT_MINUTES } from "@/content/live";
 import { PhoneCard } from "./PhoneCard";
 import { Stage } from "./Stage";
 import { kitefallSiteTheme } from "./kitefall-site";
-import { type Live, useVisit } from "./useVisit";
+import type { Live } from "./useVisit";
 import { isOver, labelOf, minutesUntil } from "./visit";
 import css from "./live.module.css";
 
@@ -53,8 +53,7 @@ function VisitCard({ live, now }: { live: Live; now: number }) {
 }
 
 /** The live dashboard: a task goes in, its window opens underneath, and a phone can do the same. */
-export function Desk() {
-  const live = useVisit();
+export function Desk({ live }: { live: Live }) {
   const { phase, visit, trouble } = live;
   const [text, setText] = useState("");
   const [isGiving, setIsGiving] = useState(false);

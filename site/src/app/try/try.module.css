@@ -1,7 +1,4 @@
 /* Hallmark · shape: app screen, then two quiet ledgers · genre: modern-minimal · theme: custom, the site's own · signature: the line, in live.module.css · contrast: pass · v2.0.0 */
-.opening { margin-top: 0; padding-block: 96px 24px; }
-.opening h1 { font-size: clamp(2.25rem, 2.6vw + 1.1rem, 3.375rem); }
-.opening p { margin-top: 12px; color: var(--color-ink-2); font-size: var(--text-lead); line-height: 1.4; }
 .head { display: grid; grid-template-columns: 1fr 1fr; align-items: end; gap: var(--space-md) var(--space-2xl); }
 .head h2 { max-width: 15ch; }
 .login ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-xl); margin-top: var(--space-2xl); list-style: none; }
@@ -27,7 +24,6 @@
 @media (max-width: 60rem) { .head, .login ol { grid-template-columns: minmax(0, 1fr); } .promises { grid-template-columns: minmax(0, 1fr); } .promises > :first-child { display: none; } .login li { grid-template-rows: none; } .login li > :first-child { display: none; } }
 /* A row becomes a short list, as three columns are too narrow to read there. */
 @media (max-width: 44rem) {
-  .opening { padding-block: 84px 20px; }
   .scroll thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .scroll tr, .scroll tbody th, .scroll td { display: block; width: 100%; }
   .scroll tr { padding-block: 16px; border-top: 1px solid var(--color-rule); }

@@ -4,8 +4,8 @@ import type { Visit } from "./visit";
 
 const BASE = "/live";
 const CLOSED = "The live version isn’t reachable right now.";
-/** "away" means our server doesn't answer, "new" that nothing was started yet, and "ended" that a visit was erased. */
-export type Phase = "looking" | "away" | "new" | "starting" | "on" | "ended";
+/** "away" means our server doesn't answer, "closed" that this person has no invitation, "new" that nothing was started yet, and "ended" that a visit was erased. */
+export type Phase = "looking" | "away" | "closed" | "new" | "starting" | "on" | "ended";
 export type Trouble = { text: string; freeAt?: number } | null;
 
 class Refused extends Error {
@@ -45,7 +45,15 @@ export function useVisit() {
   }, []);
   useEffect(() => {
     let isGone = false;
-    ask<{ visit: Visit | null }>("/state").then(({ visit: known }) => { if (isGone) return; if (known) follow(known); else setPhase("new"); }, () => { if (!isGone) setPhase("away"); });
+    const key = new URLSearchParams(window.location.search).get("key");
+    async function look() {
+      // A wrong key changes nothing: whoever was let in before still is.
+      if (key) await ask("/enter", { key }).catch(() => undefined);
+      const { visit: known, isOpen } = await ask<{ visit: Visit | null; isOpen: boolean }>("/state");
+      if (isGone) return;
+      if (known) follow(known); else setPhase(isOpen ? "new" : "closed");
+    }
+    look().catch(() => { if (!isGone) setPhase("away"); });
     return () => { isGone = true; events.current?.close(); };
   }, [follow]);
 
@@ -64,7 +72,7 @@ export function useVisit() {
     if (phase === "on") return;
     setPhase("starting");
     try { follow(await ask<Visit>("/visit", {})); }
-    catch (cause) { setPhase((cause as Refused).status === 0 ? "away" : "new"); throw cause; }
+    catch (cause) { const { status } = cause as Refused; setPhase(status === 0 ? "away" : status === 403 ? "closed" : "new"); throw cause; }
   };
   return {
     phase, visit, trouble,
@@ -76,6 +84,7 @@ export function useVisit() {
     }),
     answer: (id: string, answer: string) => attempt(() => ask("/answer", { id, answer })),
     stop: (id: string) => attempt(() => ask("/stop", { id })),
+    join: (email: string, wants: string) => attempt(() => ask("/waitlist", { email, wants })),
     erase: () => attempt(() => ask("/end", {})),
   };
 }

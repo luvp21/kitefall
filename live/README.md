@@ -11,6 +11,9 @@ It needs a Kitefall that is installed on the same machine (`./install.sh`).
 
 | Setting | What it does | Usual |
 |---|---|---|
+| `LIVE_KEY` | Only people who came through `/try?key=<this>` can start a visit. Everyone else sees the waitlist | none, open to everyone |
+| `LIVE_WAITLIST` | The file with everyone on the waitlist | `~/.cache/kitefall-waitlist.json` |
+| `WAITLIST_BOT_TOKEN`, `WAITLIST_CHAT` | A Telegram bot and the chat it tells about each new person | none, the file only |
 | `LIVE_PLACES` | How many people can try it at the same time | 2 |
 | `LIVE_PORT` | The port, only open to this machine | 4700 |
 | `LIVE_FOLDER` | Where visits are kept while they last | `~/.cache/kitefall-live` |
@@ -44,6 +47,17 @@ live/deploy/publish.sh ubuntu@<address> <domain>
 ```
 
 For a new version, run `deploy.sh` again with the address in front, so that links and previews are right: `NEXT_PUBLIC_SITE_URL=https://<domain> live/deploy/deploy.sh ubuntu@<address>`. It ends the visits that are going on.
+
+## Who may use it
+
+On a server it is closed. The first `deploy.sh` makes a key, and only people with that link can start a visit. It stays open for them on that browser for 14 days.
+
+```
+live/deploy/door.sh ubuntu@<address> <domain> link    # shows the link to hand out
+live/deploy/door.sh ubuntu@<address> <domain> new     # makes a new one, and the old one stops working
+live/deploy/door.sh ubuntu@<address> <domain> list    # shows everyone on the waitlist
+live/deploy/set-waitlist.sh ubuntu@<address>          # from now on, each new person is a message in your Telegram
+```
 
 ## Your own chat, while the laptop is off
 

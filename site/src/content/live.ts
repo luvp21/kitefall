@@ -26,6 +26,7 @@ export const DATA: { id: string; title: string; rows: Row[] }[] = [
     { what: "What you type, and the pages it reads", where: "Our server, and Sarvam, whose models decide the next step", until: `Our copy is erased when your visit ends, after ${VISIT_MINUTES} minutes at most` },
     { what: "The files it makes", where: "A folder that only your visit can open", until: "Erased with the visit, so download what you want to keep" },
     { what: "Messages from your phone", where: "Telegram, then our server", until: "Ours go with the visit. The chat in Telegram stays until you delete it" },
+    { what: "Your email, if you join the waitlist", where: "Our server, and a message to us in Telegram", until: "Until we have written to you" },
     { what: "Passwords, cards and ID numbers", where: "Nowhere. It doesn’t ask for them and never types them", until: "There is nothing to erase" },
   ] },
   { id: "laptop", title: "On your own laptop", rows: [

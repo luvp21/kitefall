@@ -10,7 +10,7 @@ import { LEFT_AFTER_MS, MOST_TASKS, VISIT_MS, createVisits } from "../src/visits
 const task = (over: Partial<Task> = {}): Task => ({ id: "a", title: "Find a train", status: "working", note: { from: "laptop" }, steps: [{ kind: "web", text: "Opened erail.in", at: 1 }], startedAt: 1, endedAt: null, question: null, result: null, check: null, ...over });
 type On = { onTasks: (tasks: readonly Task[]) => void; onPhone: (phone: Partial<Phone>) => void; onGone: () => void };
 
-async function setUp(t: TestContext, { most = 2, newcomers = createLimit(100, 1) } = {}) {
+async function setUp(t: TestContext, { most = 2, newcomers = createLimit(100, 1), askers = createLimit(100, 1), key = undefined as string | undefined } = {}) {
   let time = 1_000_000;
   const started: (On & { calls: { path: string; body: any }[]; isStopped: boolean })[] = [];
   const visits = createVisits({
@@ -26,7 +26,9 @@ async function setUp(t: TestContext, { most = 2, newcomers = createLimit(100, 1)
       return kitefall;
     },
   });
-  const api = createApi({ visits, newcomers });
+  const waiting: string[][] = [];
+  const waitlist = { add: async (email: string, wants: string) => { waiting.push([email, wants]); return true; } };
+  const api = createApi({ visits, newcomers, askers, key, waitlist });
   await new Promise<void>((done) => api.listen(0, "127.0.0.1", done));
   t.after(() => { api.closeAllConnections(); api.close(); });
   const origin = `http://127.0.0.1:${(api.address() as AddressInfo).port}`;
@@ -35,7 +37,7 @@ async function setUp(t: TestContext, { most = 2, newcomers = createLimit(100, 1)
     return { status: answer.status, body: await answer.json() as any, cookie: answer.headers.get("set-cookie")?.split(";")[0] ?? "", rules: answer.headers.get("set-cookie") ?? "" };
   };
   const get = (path: string, cookie = "") => fetch(origin + path, { headers: { Cookie: cookie } });
-  return { visits, started, post, get, pass: (ms: number) => { time += ms; } };
+  return { visits, started, waiting, post, get, pass: (ms: number) => { time += ms; } };
 }
 
 test("each visitor reaches only their own Kitefall", async (t) => {
@@ -137,4 +139,31 @@ test("the link for the phone is read from what the agent says", () => {
   assert.deepEqual(readPhone("Telegram: to make @KiteBot yours, open https://t.me/KiteBot?start=ab_12-x and press Start.\n"), { link: "https://t.me/KiteBot?start=ab_12-x", isConnected: false });
   assert.equal(readPhone("Telegram: this chat is yours now. Nobody else can use the bot.")?.isConnected, true);
   assert.equal(readPhone("Kitefall is ready"), null);
+});
+
+test("without the link nobody starts a visit, and with it they stay let in", async (t) => {
+  const { started, post, get } = await setUp(t, { key: "right-key-1" });
+  const isOpen = async (cookie = "") => (await (await get("/state", cookie)).json() as any).isOpen;
+  assert.equal(await isOpen(), false);
+  assert.equal((await post("/visit", {})).status, 403);
+  assert.equal((await post("/visit", {}, "kitefall_pass=wrong-key-1")).status, 403);
+  const wrong = await post("/enter", { key: "wrong-key-1" });
+  assert.deepEqual([wrong.status, wrong.cookie], [403, ""]);
+  const { cookie, rules } = await post("/enter", { key: "right-key-1" });
+  assert.match(rules, /HttpOnly; SameSite=Strict/);
+  assert.equal(await isOpen(cookie), true);
+  assert.equal((await post("/visit", {}, cookie)).status, 200);
+  assert.equal(started.length, 1);
+});
+
+test("the waitlist takes an email, and nothing that isn't one", async (t) => {
+  const { waiting, post } = await setUp(t, { key: "right-key-1", askers: createLimit(2, 60_000) });
+  assert.equal((await post("/waitlist", { email: "asha at example" })).status, 400);
+  assert.equal((await post("/waitlist", { email: "asha@example.com", wants: "x".repeat(301) })).status, 400);
+  assert.equal((await post("/waitlist", { email: "asha@example.com" }, "", "text/plain")).status, 415);
+  assert.equal((await post("/waitlist", { email: " asha@example.com", wants: " my bill " })).status, 400);
+  assert.equal((await post("/waitlist", { email: "asha@example.com", wants: " my bill " })).status, 200);
+  assert.deepEqual(waiting, [["asha@example.com", "my bill"]]);
+  assert.equal((await post("/enter", { key: "wrong-key-1" })).status, 403);
+  assert.equal((await post("/waitlist", { email: "ravi@example.com" })).status, 429, "and one address can't fill it");
 });

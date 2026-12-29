@@ -1,24 +1,36 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import { type IncomingMessage, type ServerResponse, createServer } from "node:http";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { z } from "zod";
 import type { Limit } from "../../server/src/limits.ts";
+import type { Waitlist } from "./waitlist.ts";
 import { Full, type Visit, type Visits, VISIT_MS } from "./visits.ts";
 
 const MAX_BODY_BYTES = 10_000;
 const COOKIE = "kitefall_visit";
+/** Shows that someone came with the link that lets people in. */
+const PASS = "kitefall_pass";
+const PASS_LASTS_S = 14 * 24 * 60 * 60;
 const BEAT_MS = 15_000;
 const text = (most: number) => z.string().trim().min(1).max(most);
 const taskBody = z.object({ text: text(1000) });
 const answerBody = z.object({ id: text(64), answer: text(500) });
 const idBody = z.object({ id: text(64) });
+const keyBody = z.object({ key: text(64) });
+const waitlistBody = z.object({ email: z.email().max(200), wants: z.string().trim().max(300).default("") });
 
 class Refused extends Error {
   readonly status: number;
   readonly more: object;
   constructor(status: number, why: string, more: object = {}) { super(why); this.status = status; this.more = more; }
 }
-type Options = { visits: Visits; /** New visits from one address. */ newcomers: Limit };
+type Options = {
+  visits: Visits; /** New visits from one address. */ newcomers: Limit;
+  /** Only whoever comes with this key can start a visit. Without one it is open to everyone. */
+  key?: string | undefined;
+  waitlist: Pick<Waitlist, "add">; /** People on the waitlist, and wrong keys, from one address. */ askers: Limit;
+};
 
 /** Only a program on this machine may say whose request it passes on, and it writes the real address last. */
 function addressOf(request: IncomingMessage): string {
@@ -26,18 +38,22 @@ function addressOf(request: IncomingMessage): string {
   const passedOn = request.headers["x-forwarded-for"];
   return /^(::1|(::ffff:)?127\.)/.test(near) && passedOn ? String(passedOn).split(",").at(-1)!.trim() : near;
 }
-const keyOf = ({ headers }: IncomingMessage) => new RegExp(`(?:^|;\\s*)${COOKIE}=([\\w-]+)`).exec(headers.cookie ?? "")?.[1];
-function cookieOf(request: IncomingMessage, value: string, seconds: number): string {
+const cookieIn = ({ headers }: IncomingMessage, name: string) => new RegExp(`(?:^|;\\s*)${name}=([\\w-]+)`).exec(headers.cookie ?? "")?.[1];
+const keyOf = (request: IncomingMessage) => cookieIn(request, COOKIE);
+const hashOf = (value: string) => createHash("sha256").update(value).digest();
+/** Takes the same time for every wrong key, so nobody can guess it letter by letter. */
+const isSame = (one: string, other: string) => timingSafeEqual(hashOf(one), hashOf(other));
+function cookieOf(request: IncomingMessage, value: string, seconds: number, name = COOKIE): string {
   const isSafe = String(request.headers["x-forwarded-proto"] ?? "").startsWith("https");
-  return `${COOKIE}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${seconds}${isSafe ? "; Secure" : ""}`;
+  return `${name}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${seconds}${isSafe ? "; Secure" : ""}`;
 }
-async function readJson<T>(request: IncomingMessage, shape: z.ZodType<T>): Promise<T> {
+async function readJson<T>(request: IncomingMessage, shape: z.ZodType<T>, orElse = "That could not be read. Keep it under 1,000 letters."): Promise<T> {
   // A form on another website can't send this kind without the browser asking us first.
   if (!request.headers["content-type"]?.startsWith("application/json")) throw new Refused(415, "Send JSON");
   const parts: Buffer[] = [];
   let size = 0;
   for await (const part of request) { size += part.length; if (size > MAX_BODY_BYTES) throw new Refused(413, "That is too long"); parts.push(part); }
-  try { return shape.parse(JSON.parse(Buffer.concat(parts).toString("utf8") || "{}")); } catch { throw new Refused(400, "That could not be read. Keep it under 1,000 letters."); }
+  try { return shape.parse(JSON.parse(Buffer.concat(parts).toString("utf8") || "{}")); } catch { throw new Refused(400, orElse); }
 }
 function send(response: ServerResponse, status: number, body: unknown) {
   if (response.headersSent || response.destroyed) return;
@@ -45,7 +61,12 @@ function send(response: ServerResponse, status: number, body: unknown) {
 }
 
 /** What the page can ask for. Everything goes to the visitor's own Kitefall, and nothing else of it can be reached. */
-export function createApi({ visits, newcomers }: Options) {
+export function createApi({ visits, newcomers, key: wanted, waitlist, askers }: Options) {
+  const isLetIn = (request: IncomingMessage) => !wanted || isSame(cookieIn(request, PASS) ?? "", wanted);
+  function countAsker(request: IncomingMessage) {
+    const waitS = askers.take(addressOf(request));
+    if (waitS) throw new Refused(429, "That was a lot in a short time. Try again in a few minutes.", { waitS });
+  }
   function mine(request: IncomingMessage): Visit {
     const visit = visits.get(keyOf(request));
     if (!visit) throw new Refused(410, "This visit is over, and everything in it is erased.");
@@ -60,10 +81,23 @@ export function createApi({ visits, newcomers }: Options) {
   }
 
   const orders: Record<string, (request: IncomingMessage, response: ServerResponse) => Promise<unknown>> = {
+    "/enter": async (request, response) => {
+      const { key } = await readJson(request, keyBody, "That link doesn’t open the live version.");
+      if (wanted && !isSame(key, wanted)) { countAsker(request); throw new Refused(403, "That link doesn’t open the live version."); }
+      if (wanted) response.setHeader("Set-Cookie", cookieOf(request, wanted, PASS_LASTS_S, PASS));
+      return { ok: true };
+    },
+    "/waitlist": async (request) => {
+      const { email, wants } = await readJson(request, waitlistBody, "That doesn’t look like an email address.");
+      countAsker(request);
+      if (!await waitlist.add(email, wants)) throw new Refused(503, "The waitlist is full right now.");
+      return { ok: true };
+    },
     "/visit": async (request, response) => {
       await readJson(request, z.object({}));
       const known = visits.get(keyOf(request));
       if (known) return known.state();
+      if (!isLetIn(request)) throw new Refused(403, "The live version is open by invitation right now.");
       const waitS = newcomers.take(addressOf(request));
       if (waitS) throw new Refused(429, "That was a lot of visits in a short time.", { waitS });
       const visit = await visits.begin();
@@ -114,7 +148,7 @@ export function createApi({ visits, newcomers }: Options) {
     const { pathname, searchParams } = new URL(request.url ?? "/", "http://live");
     if (request.method === "POST" && Object.hasOwn(orders, pathname)) { send(response, 200, await orders[pathname](request, response)); return; }
     if (request.method !== "GET") throw new Refused(404, "Nothing here");
-    if (pathname === "/state") { send(response, 200, { visit: visits.get(keyOf(request))?.state() ?? null }); return; }
+    if (pathname === "/state") { send(response, 200, { visit: visits.get(keyOf(request))?.state() ?? null, isOpen: isLetIn(request) }); return; }
     const id = searchParams.get("id") ?? "";
     if (pathname === "/events") { follow(mine(request), response); return; }
     if (pathname === "/shot") {
