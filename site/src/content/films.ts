@@ -15,7 +15,7 @@ export const CLIPS = [
     name: "On real websites",
     clips: [
       { id: "train", say: "Book a train to Mumbai, AC 3 Tier", did: "It finds the train, fills in the passenger, says no to the insurance and is on the payment page after 1:34. Signing in, the CAPTCHA and paying are yours." },
-      { id: "cart", say: "Put these in my Amazon cart", did: "All six things on a photo of a shopping list are in the cart after 2:31. Buying is up to you." },
+      { id: "cart", say: "Put these in my Amazon cart", did: "All six things on a photo of a shopping list are in the cart after 2:37. Buying is up to you." },
       { id: "dentist", say: "Find a dentist in Kothrud and book Saturday morning", did: "It picks a clinic on the map, fills in its booking form for 10 o’clock, and asks before it agrees to any terms." },
       { id: "admission", say: "Find the M.Tech enquiry form of a university in Pune and fill it in", did: "It looks through several universities’ websites, finds the form and fills it in. It was told not to send it, so it didn’t." },
       { id: "internship", say: "Fill in this internship form and attach my resume", did: "It attaches the file, answers the questions and shows you what it filled in before anything is submitted." },

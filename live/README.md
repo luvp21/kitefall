@@ -1,6 +1,6 @@
 # The live version
 
-Runs the "Try it" page of the website. Everyone who tries Kitefall there gets one of their own: a program, a Chrome and a folder that only their visit can reach. It is stopped and erased after 30 minutes, when they ask for it, or 2 minutes after they left with no job going on.
+Runs the "Try it" page of the website. Each visitor gets a Kitefall of their own: a program, a Chrome and a folder that only their visit can reach. It is stopped and erased after 30 minutes, when they ask for it, or 2 minutes after they left with no job going on.
 
 ```
 cd live && npm install && npm start      # the service, on port 4700, with the keys in ../.env

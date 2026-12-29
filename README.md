@@ -3,9 +3,9 @@
 **You put it off. Kitefall gets it done.** Send it your everyday tasks like a note to yourself. They get done on your own laptop, and it asks before
 anything final.
 
-![The Try it page. Kitefall found the best night train from Delhi to Lucknow, with its fare and free seats, and left the booking as the one step for the person.](docs/try.webp)
+![The live version. Kitefall found the best night train from Delhi to Lucknow, with its fare and free seats, and left the booking as the one step for the person.](docs/try.webp)
 
-*A real run on the [Try it page](live/README.md): two minutes on the real railway timetable, and the booking is left for you.*
+*A real run on the [live version](live/README.md): two minutes on the real railway timetable, and the booking is left for you.*
 
 Think of something on the way home and you'd text it to yourself, where it stays. Send it to Kitefall on WhatsApp or Telegram instead. Two words are enough:
 "bijli bill". It waits while the laptop is closed, and starts when you open it.
@@ -31,7 +31,8 @@ it knows.
 
 ## Try it
 
-You need Ubuntu or macOS, and a [Sarvam API key](https://indus.sarvam.ai/key-management).
+You need Ubuntu or macOS, and a [Sarvam API key](https://indus.sarvam.ai/key-management). Ubuntu needs git first (`sudo apt install git`), and a Mac
+needs [Homebrew](https://brew.sh).
 
 ```bash
 git clone https://github.com/luvp21/kitefall && kitefall/install.sh
@@ -66,7 +67,7 @@ On real websites, in the user's own signed-in Chrome, on 27 December 2026:
 
 | Job | Result |
 |---|---|
-| A photo of a shopping list, into an Amazon cart | All six things were in after 157 seconds. It asked which phone the charger was for. Nothing was bought |
+| A photo of a shopping list, into an Amazon cart | All six things were in after 2:37. It asked which phone the charger was for. Nothing was bought |
 | A company's internship form | Filled in for a made-up person, and left at the submit button |
 | A city's own website: is this bill paid, and where is the receipt? | It read the number off the photo, found the bill and brought back the receipt |
 | Trains between two cities | The website asked a small sum. The user typed the answer at the circle, and the list came by itself |
@@ -81,13 +82,13 @@ tests so far. Check its answers before you rely on them.
 - **It never types** passwords, card details, one-time codes or ID numbers, and it never pays or solves a CAPTCHA. It calls you, and
   [circles the place on the page](agent/README.md#when-it-needs-you-it-circles-the-place).
 
-What a job reads goes to Sarvam. Messages from your phone pass through Telegram and our server, or through WhatsApp and Twilio; which
-[says what it can see](server/README.md#what-it-can-see). Your lists and reminders are kept there too, encrypted. The rest stays on your laptop.
+What a job reads goes to Sarvam. Messages from your phone pass through Telegram and our server, or through WhatsApp and Twilio.
+[What our server can see](server/README.md#what-it-can-see) is written down. Your lists and reminders are kept there too, encrypted. The rest stays on your laptop.
 
 ## Read more
 
 - **[`agent/`](agent/README.md)** does the work on your laptop. [How its helpers and checkers work](docs/crew.md)
-- **[`live/`](live/README.md)** runs the "Try it" page, with a Kitefall of their own for everyone who visits.
+- **[`live/`](live/README.md)** runs the live version on our website, with a Kitefall of their own for each visitor. It is open by invitation.
 - **[`server/`](server/README.md)** keeps your messages [while the laptop is off](docs/while-the-laptop-is-off.md).
 - **`studio/`** is the board and the Chrome side panel, and **`site/`** the website (`cd site && npm install && npm run dev`).
 - **[Why kites, and not points](docs/why-kites.md)**, with the research behind it.

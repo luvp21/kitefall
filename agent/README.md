@@ -11,7 +11,8 @@ It is an early version for Ubuntu and macOS.
 git clone https://github.com/luvp21/kitefall && kitefall/install.sh
 ```
 
-The installer works on Ubuntu and on a Mac with [Homebrew](https://brew.sh). It shows what is missing and asks once. Then it installs
+The installer works on Ubuntu and on a Mac with [Homebrew](https://brew.sh). Ubuntu needs git first: `sudo apt install git`.
+It shows what is missing and asks once. Then it installs
 that, allows the sandbox, builds the app and asks for your Sarvam key, which stays hidden and goes into `.env`. Google Chrome and Node.js 24
 come from their own makers. That Node is checked and kept in `~/.kitefall/node`, away from any other you use.
 
@@ -20,11 +21,12 @@ come from their own makers. That Node is checked and kept in `~/.kitefall/node`,
 | `kitefall` | Starts it and opens the board. `Ctrl` `C` stops it |
 | `kitefall update` | Gets the newest version and sets it up |
 | `kitefall key` | Changes the Sarvam key. It is checked first, and a running Kitefall uses it within a few seconds |
-| `./install.sh` | Safe to run again. It only installs what is missing |
-| `./install.sh --no-documents` | Leaves out the document and video tools, about 400 MB plus LibreOffice |
+| `kitefall login on` | Starts it by itself when you log in. `kitefall login off` ends that |
+| `kitefall/install.sh` | Safe to run again. It only installs what is missing |
+| `kitefall/install.sh --no-documents` | Leaves out the document and video tools, about 400 MB plus LibreOffice |
 
-If the terminal doesn't know `kitefall` yet, open a new one, or use `./kitefall` in this folder. To remove it all, delete this folder,
-`~/.kitefall` and `~/.local/bin/kitefall`. Your files in `~/Kitefall` are yours to keep.
+If the terminal doesn't know `kitefall` yet, open a new one, or type `kitefall/kitefall` where you installed it. To remove it all, type
+`kitefall login off`, then delete the `kitefall` folder, `~/.kitefall` and `~/.local/bin/kitefall`. Your files in `~/Kitefall` are yours to keep.
 
 ### Set up by hand
 
@@ -443,7 +445,7 @@ Files go in `~/Kitefall`. To use another folder, set `KITEFALL_FOLDER`. Run `npm
 - **Saaras** turns voice notes, lectures and other recordings into text.
 - **Sarvam 105B** puts results into words, understands your answers to reminders, and cuts a job into tiny moves.
 - **Document AI** reads photos, scans and handwriting.
-- **Bulbul** says them out loud, on the laptop or as a voice reply on your phone, with its own voice for each language.
+- **Bulbul** speaks: results, questions and reminders, on the laptop or as a voice reply on your phone, with its own voice for each language.
 - **Prism** settles small questions at once: a yes in your own words, words that belong to a photo, a button that only shows something.
 - **Token Factory** (`deepseekv4.1-flash-1214`) splits a message into jobs, does them one tool call at a time, and runs the helpers and the checker.
   `deepseekv4.1-flash-1017` takes over if it says nothing for 12 seconds.
