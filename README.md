@@ -1,14 +1,20 @@
 # Kitefall
 
+Live at **[kitefall.luvvv.me](https://kitefall.luvvv.me)**
+
 **You put it off. Kitefall gets it done.** Send it your everyday tasks like a note to yourself. They get done on your own laptop, and it asks before
 anything final.
+
+[![The demo film, 6:49. A to-do list hangs on a string next to its owner: check papa's tax bill, book the train, fill the college form.](docs/demo.webp)](https://youtu.be/gnRAV43JYbc)
+
+*The [demo film](https://youtu.be/gnRAV43JYbc): the problem, the jobs it does on real websites, and how it works.*
+
+Think of something on the way home and you'd text it to yourself, where it stays. Send it to Kitefall on WhatsApp or Telegram instead. Two words are enough:
+"bijli bill". It waits while the laptop is closed, and starts when you open it.
 
 ![The live version. Kitefall found the best night train from Delhi to Lucknow, with its fare and free seats, and left the booking as the one step for the person.](docs/try.webp)
 
 *A real run on the [live version](live/README.md): two minutes on the real railway timetable, and the booking is left for you.*
-
-Think of something on the way home and you'd text it to yourself, where it stays. Send it to Kitefall on WhatsApp or Telegram instead. Two words are enough:
-"bijli bill". It waits while the laptop is closed, and starts when you open it.
 
 | You say | It does |
 |---|---|
