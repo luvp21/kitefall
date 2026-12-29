@@ -5,6 +5,7 @@ import { chmod, copyFile, mkdir, mkdtemp, readFile, readlink, rm, stat, symlink,
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, test } from "node:test";
+import { isMac } from "../src/system.ts";
 
 const ROOT = resolve(import.meta.dirname, "../..");
 const PLAIN = ["awk", "basename", "cat", "chmod", "cp", "cut", "dirname", "env", "grep", "gzip", "ln", "mkdir", "mktemp", "mv", "readlink", "rm", "sha256sum", "tail", "tar", "sh"];
@@ -48,7 +49,7 @@ async function newLaptop({ system = "Linux", programs = [], packages = [], isDam
 }
 const ALL = ["bubblewrap", "curl", "ca-certificates", "xz-utils", "alsa-utils", "apparmor", "apparmor-profiles", "python3-venv", "poppler-utils", "ffmpeg", "libreoffice-writer", "libreoffice-calc", "libreoffice-impress"];
 
-test("a new Ubuntu gets everything, in the right order, and the key stays private", async () => {
+test("a new Ubuntu gets everything, in the right order, and the key stays private", { skip: isMac && "needs the rule that Ubuntu ships" }, async () => {
   const { app, home, install, did } = await newLaptop();
   const { status, stdout, stderr } = install("y\ny\nsk_test-123\ny\n");
   assert.equal(status, 0, stderr);

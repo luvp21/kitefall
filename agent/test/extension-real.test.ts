@@ -7,8 +7,8 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { PDF, UPLOADS, missingLines, numberOf } from "./attach/uploads-page.ts";
 import { type BrowserContext, type Worker, chromium } from "playwright-core";
+import { CHROME } from "../src/system.ts";
 
-const CHROME = "/usr/bin/google-chrome";
 /** Far less than the 20 seconds after which Kitefall no longer waits for a page. */
 const SOON_MS = 6000;
 let place: string;

@@ -6,6 +6,7 @@ import { after, before, test } from "node:test";
 import { createFolders, isBareNote } from "../src/folders.ts";
 import { deletesFiles } from "../src/gate.ts";
 import { canSandbox, run } from "../src/sandbox.ts";
+import { isMac } from "../src/system.ts";
 
 let home: string;
 let work: string;
@@ -21,6 +22,9 @@ before(async () => {
 });
 after(() => rm(home, { recursive: true }));
 
+/** Where a command finds a folder that was opened: under a short name on Ubuntu, and in its own place on a Mac. */
+const inside = (path: string) => isMac ? join(home, path) : `/folders/${path.split("/").at(-1)}`;
+
 function setUp(answer: string | null = null) {
   const asked: string[] = [];
   const folders = createFolders({ home, folder: work, ask: async (what) => { asked.push(what); return answer; } });
@@ -32,17 +36,17 @@ test("nothing outside the work folder is there until the user says yes", async (
   const { folders, asked, command } = setUp("The user said NO.");
   assert.equal(await folders.open("Documents/College Work", false), "The user said NO.");
   assert.deepEqual([asked, folders.list()], [["Read files in Documents/College Work"], []]);
-  assert.notEqual((await command('ls "/folders/College Work"')).code, 0);
+  assert.notEqual((await command(`ls "${inside("Documents/College Work")}"`)).code, 0);
 });
 
 test("after a yes a command can read the folder, but not its keys, and can't change it", async (t) => {
   if (skip) return t.skip();
   const { folders, command } = setUp();
-  assert.match(await folders.open("~/Documents/College Work", false), /at \/folders\/College Work\. It can only be read/);
-  assert.match((await command('cat "/folders/College Work/marks.csv"')).output, /Ravi,40/);
-  const { output } = await command('cd "/folders/College Work"; cat .env app/server.pem .git/config keys/id_ed25519; ls -A .git; cat /folders/../.ssh/id_ed25519');
+  assert.ok((await folders.open("~/Documents/College Work", false)).includes(`at ${inside("Documents/College Work")}. It can only be read`));
+  assert.match((await command(`cat "${inside("Documents/College Work")}/marks.csv"`)).output, /Ravi,40/);
+  const { output } = await command(`cd "${inside("Documents/College Work")}"; cat .env app/server.pem .git/config keys/id_ed25519; ls -A .git; cat ../.ssh/id_ed25519 ../../.ssh/id_ed25519`);
   assert.doesNotMatch(output, /SECRET/);
-  assert.notEqual((await command('echo x > "/folders/College Work/new.txt"')).code, 0);
+  assert.notEqual((await command(`echo x > "${inside("Documents/College Work")}/new.txt"`)).code, 0);
 });
 
 test("a yes to changes lets it write there, but the checker still can't", async (t) => {
@@ -50,9 +54,9 @@ test("a yes to changes lets it write there, but the checker still can't", async 
   const { folders, asked, command } = setUp();
   await folders.open("desktop", true);
   assert.deepEqual(asked, ["Read and change files in Desktop"]);
-  assert.equal((await command("echo done > /folders/Desktop/note.txt")).code, 0);
+  assert.equal((await command(`echo done > "${inside("Desktop")}/note.txt"`)).code, 0);
   assert.equal(await readFile(join(home, "Desktop/note.txt"), "utf8"), "done\n");
-  assert.notEqual((await command("echo again > /folders/Desktop/note.txt", true)).code, 0);
+  assert.notEqual((await command(`echo again > "${inside("Desktop")}/note.txt"`, true)).code, 0);
 });
 
 test("a yes to reading is not a yes to changes, and an open folder isn't asked about again", async () => {

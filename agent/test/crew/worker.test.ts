@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
@@ -15,6 +15,7 @@ import type { Way } from "../../src/ways.ts";
 import { CHANGED } from "../../src/tasks.ts";
 import { type Reporter, doTask } from "../../src/worker.ts";
 import { script } from "./script.ts";
+import { isMac } from "../../src/system.ts";
 
 // Asked before the first test is there. A wait between tests can let the cleanup run too early.
 const canJail = await canSandbox(tmpdir());
@@ -356,7 +357,7 @@ test("a folder outside the work folder opens after a yes, and stays shut after a
   await mkdir(join(folder, "../outside-home/College"), { recursive: true });
   const home = join(folder, "../outside-home");
   await writeFile(join(home, "College/marks.txt"), "Ravi 40");
-  const moves = [{ name: "open_folder", args: { folder: "college", to: "look" } }, { name: "run_command", args: { command: "cat /folders/College/marks.txt", purpose: "Reading the marks" } }, { name: "finish", args: { is_done: true, summary: "Ravi has 40", files: [] } }];
+  const moves = [{ name: "open_folder", args: { folder: "college", to: "look" } }, { name: "run_command", args: { command: isMac ? `cat "${await realpath(home)}/College/marks.txt"` : "cat /folders/College/marks.txt", purpose: "Reading the marks" } }, { name: "finish", args: { is_done: true, summary: "Ravi has 40", files: [] } }];
   const yes: string[] = [];
   const opened = start(moves, { ask: async ({ text }) => { yes.push(text); return "yes"; } }, undefined, undefined, undefined, { said: "read my marks file" }, home);
   await opened.result;
