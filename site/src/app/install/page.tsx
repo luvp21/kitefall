@@ -5,7 +5,7 @@ import { Figure } from "@/components/Figure";
 import { CONTENTS, PROBLEMS, STEPS } from "@/content/install";
 import css from "./install.module.css";
 
-export const metadata: Metadata = { title: "Install Kitefall", description: "Install Kitefall on Ubuntu or a Mac with two lines in a terminal." };
+export const metadata: Metadata = { title: "Install", description: "Install Kitefall on Ubuntu or a Mac with two lines in a terminal." };
 
 export default function Install() {
   return (

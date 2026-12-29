@@ -115,8 +115,9 @@ allow_sandbox() {
   ! sandbox_works || return 0
   local rule="/usr/share/apparmor/extra-profiles/$sandbox_rule"
   if [ -f "$rule" ]; then
-    quietly "Allowing the sandbox" sudo cp "$rule" /etc/apparmor.d/
-    quietly "Turning that rule on" sudo apparmor_parser -r "/etc/apparmor.d/$sandbox_rule"
+    echo "  Allowing the sandbox"
+    # Everything else works without it, so this never ends the installation. What is wrong is said below.
+    { sudo cp "$rule" /etc/apparmor.d/ && sudo apparmor_parser -r "/etc/apparmor.d/$sandbox_rule"; } >>"$log" 2>&1 || true
   fi
   sandbox_works || echo "  The sandbox is still blocked, so Kitefall can't write files yet. See “Allow the sandbox” in agent/README.md."
 }

@@ -24,6 +24,7 @@ jobs:
       - name: Add git and a user, as on any laptop
         run: |
           apt-get update -qq && apt-get install -y -qq git sudo >/dev/null
+          mount -t securityfs securityfs /sys/kernel/security   # a container doesn't see the rules of Ubuntu by itself
           useradd -m -s /bin/bash asha && echo "asha ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/asha
       - uses: actions/checkout@v5
       - name: Install, then start it
