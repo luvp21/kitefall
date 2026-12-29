@@ -185,6 +185,7 @@ test("it waits when Telegram asks for it, and an error never shows the token", a
 test("words become safe HTML, in pieces that fit", () => {
   assert.equal(asHtml("*A & B*\n1 < 2 * 3"), "<b>A &amp; B</b>\n1 &lt; 2 * 3");
   assert.equal(asHtml("https://a.example/?a=1&b=2"), "https://a.example/?a=1&amp;b=2");
+  assert.equal(asHtml("*Order the list*\n_Ready, not paid yet_\nmy_file_name.pdf"), "<b>Order the list</b>\n<i>Ready, not paid yet</i>\nmy_file_name.pdf");
   const pieces = inPieces(`${"a".repeat(30)}\n${"b".repeat(30)}`, 40);
   assert.deepEqual(pieces, ["a".repeat(30), "b".repeat(30)]);
   assert.ok(inPieces("👍".repeat(50), 33).every((piece) => piece.length <= 33 && piece.isWellFormed()));

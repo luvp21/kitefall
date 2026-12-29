@@ -72,7 +72,7 @@ type Owned = z.infer<typeof owned>;
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const escaped = (text: string) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 /** Kitefall writes *bold* the way WhatsApp does. Telegram wants HTML. */
-export const asHtml = (text: string) => escaped(text).replace(/(?<![\p{L}\p{N}*])\*(\S(?:[^*\n]*\S)?)\*(?![\p{L}\p{N}*])/gu, "<b>$1</b>");
+export const asHtml = (text: string) => escaped(text).replace(/(?<![\p{L}\p{N}*])\*(\S(?:[^*\n]*\S)?)\*(?![\p{L}\p{N}*])/gu, "<b>$1</b>").replace(/^_(\S(?:[^_\n]*\S)?)_$/gm, "<i>$1</i>");
 
 const shorten = (text: string, most: number) => (text.length > most ? `${inPieces(text, most - 1)[0]}…` : text);
 
