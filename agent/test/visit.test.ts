@@ -23,6 +23,13 @@ test("a visitor's job is looked at once, and what was found is still put right",
 
 test("on the user's own laptop nothing changes", () => {
   assert.ok(names.every((name) => mayUse(name, false)));
-  assert.equal(visitRules(false), "");
+  assert.equal(visitRules(false, false), "");
   assert.ok(!instructions([], "/work").includes("Kitefall's own server"));
+});
+
+test("on our server, the user's own Kitefall knows that files go to the chat", () => {
+  const rules = visitRules(false, true);
+  assert.match(rules, /Every file you name in files when you finish is sent to them in that chat/);
+  assert.match(rules, /Never open a sign-in page/);
+  assert.notEqual(rules, visitRules(true, false));
 });

@@ -52,6 +52,8 @@ export function openLine({ sid, token, own, from = SANDBOX }: Account, store?: R
   /** When a message whose photo isn't there yet was first seen. */
   let seenAt: ReadonlyMap<string, number> = new Map();
   let turn: Promise<void> = Promise.resolve();
+  /** Until the first look of this run is over. */
+  let isFirstLook = true;
 
   async function ask(path: string, options: RequestInit = {}): Promise<Response> {
     const response = await fetch(`${base}${path}`, { ...options, headers, signal: AbortSignal.timeout(20_000) });
@@ -84,6 +86,19 @@ export function openLine({ sid, token, own, from = SANDBOX }: Account, store?: R
     handled = [...(handled ?? []).filter((item) => !sids.includes(item)), ...sids].slice(-MOST_REMEMBERED);
     await store?.save(handled);
   }
+  const timeOf = (item: z.infer<typeof message>) => Date.parse(item.date_sent ?? item.date_created);
+  const listed = async (which: Record<string, string>) => z.object({ messages: z.array(message) }).parse(await (await ask(`/Messages.json?${new URLSearchParams({ ...which, PageSize: "50" })}`)).json()).messages;
+  /**
+   * The laptop and our server share one chat, and never run at the same time. What came in while this one was off, and got an answer
+   * then, was dealt with by the other one.
+   */
+  async function leaveAnswered(fresh: readonly z.infer<typeof message>[]) {
+    if (fresh.length === 0) return fresh;
+    const lastAnswer = Math.max(0, ...(await listed({ To: phone })).filter(({ direction }) => direction.startsWith("outbound")).map(timeOf));
+    const [answered, open] = [fresh.filter((item) => timeOf(item) <= lastAnswer), fresh.filter((item) => timeOf(item) > lastAnswer)];
+    if (answered.length > 0) await remember(answered.map((item) => item.sid));
+    return open;
+  }
   /** Null while its photo or voice note is still on the way. */
   async function bring(item: z.infer<typeof message>): Promise<Incoming | null> {
     const count = Number(item.num_media);
@@ -96,7 +111,7 @@ export function openLine({ sid, token, own, from = SANDBOX }: Account, store?: R
       if (Date.now() - since < MEDIA_COMES_MS) return null;
     }
     return {
-      text: item.body?.trim() ?? "", sentAt: Date.parse(item.date_sent ?? item.date_created), hasFiles: media.some(({ content_type: type }) => !type.startsWith("audio/")),
+      text: item.body?.trim() ?? "", sentAt: timeOf(item), hasFiles: media.some(({ content_type: type }) => !type.startsWith("audio/")),
       voice: () => voiceOf(item.sid, media), files: () => filesOf(item.sid, media), settled: () => remember([item.sid]),
     };
   }
@@ -104,13 +119,14 @@ export function openLine({ sid, token, own, from = SANDBOX }: Account, store?: R
   return {
     takesDocuments: true,
     async poll() {
-      const query = new URLSearchParams({ From: phone, PageSize: "50" });
-      const { messages } = z.object({ messages: z.array(message) }).parse(await (await ask(`/Messages.json?${query}`)).json());
+      const messages = await listed({ From: phone });
       handled ??= await store?.load() ?? null;
       // Whatever was sent before Kitefall was set up is old news, and must not start work now.
-      if (!handled) { await remember(messages.map((item) => item.sid)); return []; }
+      if (!handled) { await remember(messages.map((item) => item.sid)); isFirstLook = false; return []; }
       const known = handled;
-      const fresh = messages.filter((item) => isTheirs(item) && !known.includes(item.sid) && !given.has(item.sid) && !JOINS.test(item.body?.trim() ?? "")).reverse();
+      const unknown = messages.filter((item) => isTheirs(item) && !known.includes(item.sid) && !given.has(item.sid) && !JOINS.test(item.body?.trim() ?? "")).reverse();
+      const fresh = isFirstLook ? await leaveAnswered(unknown) : unknown;
+      isFirstLook = false;
       const brought = await Promise.all(fresh.map(bring));
       // The words that belong to a photo must not come before it, so everything after it waits too.
       const waiting = brought.indexOf(null);

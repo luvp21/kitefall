@@ -32,6 +32,25 @@ test("a WhatsApp reply answers the reminder that is open, and anything else is a
   assert.match(sent.join("\n"), /Theek hai, laptop sambhal lega/, "a Hinglish message gets a Hinglish reply");
 });
 
+test("on our server, the chat never says that a laptop does it", async () => {
+  const sent: string[] = [];
+  let inbox: Incoming[] = [{ text: "50k tak ka laptop dhundo", sentAt: Date.now(), voice: async () => null, files: async () => [] }];
+  const tasks = createTasks(async () => ({ isDone: true, summary: "", details: "", files: [] }), () => {});
+  const phone = createPhone({
+    isAway: true, isHolding: () => false, tasks: () => tasks, past: [], shot: async () => null, listen: async () => "", answerRing: async () => null,
+    line: { name: "Phone", pauseMs: 5, stop: () => {}, poll: async () => { const now = inbox; inbox = []; return now; }, send: async (text) => { sent.push(text); } },
+    give: async () => ({ now: ["Find one"], later: [] }), openFile: async () => null, attach: async (name) => name,
+  });
+  phone.start();
+  await new Promise((done) => setTimeout(done, 60));
+  inbox = [{ text: "Find me a good laptop bag", sentAt: Date.now() - 10 * 60_000, voice: async () => null, files: async () => [] }];
+  await new Promise((done) => setTimeout(done, 60));
+  phone.stop();
+  assert.match(sent.join("\n"), /main karta hoon/);
+  assert.match(sent.join("\n"), /Sorry for the wait/);
+  assert.doesNotMatch(sent.join("\n"), /laptop/i);
+});
+
 test("a photo from the phone becomes a job, with or without words", async () => {
   const given: [string, readonly string[]][] = [];
   const photo = (text: string): Incoming => ({ text, sentAt: Date.now(), voice: async () => null, files: async () => [{ name: "Photo.jpg", data: Buffer.from("x") }] });

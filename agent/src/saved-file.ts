@@ -1,6 +1,7 @@
 import { readFile, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { MAX_FILE } from "./attached.ts";
+import { TOLD_DAMAGED, isDamaged } from "./damaged.ts";
 import { savesFile } from "./gate.ts";
 
 /** `data` is null for a file that is too big to pass on. */
@@ -75,6 +76,10 @@ export async function takeSaved(label: string, wait: WaitForFile, { keep, step, 
   const saved = patience === null ? null : await waitOrLeave(wait, patience, { hasLeft, signal });
   if (saved === "left") return { path: null, told: "" };
   if (!saved) return { path: null, told: patience === SURELY_BEGINS_MS ? " But no file has come. Look at the page: it may show the file, or say what is missing. Press it once more at most." : "" };
+  if (saved.data && isDamaged(saved.name, saved.data)) {
+    step("The website sent that file damaged");
+    return { path: null, told: ` A file came, “${saved.name}”, but ${TOLD_DAMAGED}` };
+  }
   step(`Got ${saved.name}`);
   const path = saved.data && await keep(saved.name, saved.data).catch(() => null);
   return path

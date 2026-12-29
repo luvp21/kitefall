@@ -8,7 +8,7 @@ import { createSaveCopy } from "../src/save-copy.ts";
 const made: string[] = [];
 after(() => Promise.all(made.map((folder) => rm(folder, { recursive: true, force: true }))));
 
-async function setUp({ said = "put it on my desktop", answer = "no" } = {}) {
+async function setUp({ said = "put it on my desktop", answer = "no", isFromPhone = false } = {}) {
   const home = await mkdtemp(join(tmpdir(), "kitefall-copy-"));
   made.push(home);
   const [folder, desktop] = [join(home, "Kitefall"), join(home, "Desktop")];
@@ -16,7 +16,7 @@ async function setUp({ said = "put it on my desktop", answer = "no" } = {}) {
   await Promise.all([writeFile(join(folder, "deck.pptx"), "slides", { mode: 0o755 }), writeFile(join(folder, "run.sh"), "echo"), writeFile(join(folder, ".scripts/plan.txt"), "x"), writeFile(join(home, "private.pdf"), "secret")]);
   await symlink(join(home, "private.pdf"), join(folder, "link.pdf"));
   const asked: string[] = [];
-  const save = createSaveCopy({ home, folder, said, report: { step: () => {}, ask: async ({ text }) => { asked.push(text); return answer; } } });
+  const save = createSaveCopy({ home, folder, said, isFromPhone, report: { step: () => {}, ask: async ({ text }) => { asked.push(text); return answer; } } });
   return { save, desktop, asked, folder };
 }
 
@@ -51,4 +51,12 @@ test("only finished documents of the work folder leave it", async () => {
   assert.match(await save("deck.pptx", ".ssh"), /can only go to one of these/);
   assert.match(await save("deck.pptx", "Downloads"), /said NO|no Downloads folder/);
   assert.deepEqual(await readdir(desktop), []);
+});
+
+test("from the phone, a file comes in the chat and nobody is asked about a folder", async () => {
+  const { save, desktop, asked } = await setUp({ said: "send me the receipt", isFromPhone: true });
+  assert.match(await save("deck.pptx", "Desktop"), /sends them deck\.pptx there/);
+  assert.deepEqual([asked, await readdir(desktop)], [[], []]);
+  const named = await setUp({ said: "put it on my desktop", isFromPhone: true });
+  assert.match(await named.save("deck.pptx", "Desktop"), /Desktop folder as deck\.pptx/, "a folder they named themselves still gets one");
 });

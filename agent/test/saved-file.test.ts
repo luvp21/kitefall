@@ -3,6 +3,7 @@ import { mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
+import { isDamaged } from "../src/damaged.ts";
 import { expectIn, patienceFor, takeSaved, untilLeft } from "../src/saved-file.ts";
 
 let folder: string;
@@ -58,4 +59,15 @@ test("a file that comes with the new page is still taken", async () => {
   const wait = await expectIn(folder);
   const hasLeft = async () => { await writeFile(join(folder, "with-page.pdf"), "x"); };
   assert.equal((await takeSaved("Download", wait, { keep: async (name) => name, step: () => {}, hasLeft })).path, "with-page.pdf");
+});
+
+test("a PDF that the website sent as text is not kept, and the agent hears why", async () => {
+  const good = Buffer.from(Array.from({ length: 60_000 }, (_, index) => (index * index * 31 + index * 7) % 256));
+  const broken = Buffer.from(good.toString("utf8"));
+  assert.deepEqual([isDamaged("receipt.pdf", good), isDamaged("receipt.pdf", broken), isDamaged("notes.txt", broken)], [false, true, false]);
+  const kept: string[] = [];
+  const steps: string[] = [];
+  const { path, told } = await takeSaved("Download", async () => ({ name: "receipt.pdf", data: broken }), { keep: async (name) => { kept.push(name); return name; }, step: (text) => { steps.push(text); } });
+  assert.deepEqual([path, kept, steps], [null, [], ["The website sent that file damaged"]]);
+  assert.match(told, /sends it damaged/);
 });

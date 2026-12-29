@@ -19,7 +19,7 @@ export type Share = { /** The link to a file, or null while there is no tunnel. 
  * minutes, through a Cloudflare tunnel. If messages are brought to this laptop, their door is there too. Nothing else on it can
  * be reached that way.
  */
-export async function openShare({ door, onOpen }: { door?: Door; /** Hears the public address once there is one. */ onOpen?: (address: string) => void } = {}): Promise<Share> {
+export async function openShare({ door, onOpen, at }: { door?: Door; /** Hears the public address once there is one. */ onOpen?: (address: string) => void; /** On a server with an address of its own, which passes it on to this port. Then no tunnel is needed. */ at?: { address: string; port: number } } = {}): Promise<Share> {
   const files = new Map<string, { data: Buffer; type: string; name: string }>();
   const server = createServer((request, response) => {
     if (door && request.url?.split("?")[0] === door.path) {
@@ -30,18 +30,18 @@ export async function openShare({ door, onOpen }: { door?: Door; /** Hears the p
     if (!file) { response.writeHead(404).end(); return; }
     response.writeHead(200, { "Content-Type": file.type, "Content-Length": file.data.length, "Cache-Control": "no-store", "Content-Disposition": `inline; filename="${file.name}"` }).end(request.method === "HEAD" ? undefined : file.data);
   });
-  await new Promise<void>((ready, fail) => { server.once("error", fail); server.listen(0, "127.0.0.1", ready); });
+  await new Promise<void>((ready, fail) => { server.once("error", fail); server.listen(at?.port ?? 0, "127.0.0.1", ready); });
 
-  let address: string | null = null;
+  let address: string | null = at?.address ?? null;
   const { port } = server.address() as AddressInfo;
-  const tunnel = spawn("cloudflared", ["tunnel", "--no-autoupdate", "--config", "/dev/null", "--url", `http://127.0.0.1:${port}`], { stdio: ["ignore", "ignore", "pipe"] });
-  tunnel.stderr.on("data", (chunk) => {
+  const tunnel = at ? null : spawn("cloudflared", ["tunnel", "--no-autoupdate", "--config", "/dev/null", "--url", `http://127.0.0.1:${port}`], { stdio: ["ignore", "ignore", "pipe"] });
+  tunnel?.stderr?.on("data", (chunk) => {
     if (address) return;
     address = PUBLIC_ADDRESS.exec(String(chunk))?.[0] ?? null;
     if (address) onOpen?.(address);
   });
-  tunnel.on("error", () => console.warn(door ? "cloudflared isn't installed, so WhatsApp messages can't reach this laptop." : "cloudflared isn't installed, so WhatsApp gets text without pictures."));
-  tunnel.on("close", () => { address = null; });
+  tunnel?.on("error", () => console.warn(door ? "cloudflared isn't installed, so WhatsApp messages can't reach this laptop." : "cloudflared isn't installed, so WhatsApp gets text without pictures."));
+  tunnel?.on("close", () => { address = null; });
 
   return {
     put(data, type, name = type === "image/jpeg" ? "picture.jpg" : "voice.mp3") {
@@ -52,6 +52,6 @@ export async function openShare({ door, onOpen }: { door?: Door; /** Hears the p
       setTimeout(() => files.delete(path), KEPT_MS).unref();
       return address + path;
     },
-    stop() { tunnel.kill(); server.close(); server.closeAllConnections(); },
+    stop() { tunnel?.kill(); server.close(); server.closeAllConnections(); },
   };
 }

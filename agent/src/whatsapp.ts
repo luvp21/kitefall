@@ -42,7 +42,8 @@ export function withLinks(line: LinkLine, share: Share): Line {
 /** WhatsApp through Twilio, if that is set up in .env. It runs next to Telegram as well. `file` remembers what was dealt with. */
 export async function openTwilio(env: NodeJS.ProcessEnv, file: string): Promise<Line | null> {
   const account = readAccount(env);
-  return account && withLinks(openLine(account, openHandled(file, account.sid)), await openShare());
+  const { KITEFALL_FILES_ADDRESS: address, KITEFALL_FILES_PORT: port } = env;
+  return account && withLinks(openLine(account, openHandled(file, account.sid)), await openShare(address && port ? { at: { address, port: Number(port) } } : {}));
 }
 
 /** WhatsApp straight from Meta, if that is set up in .env. */

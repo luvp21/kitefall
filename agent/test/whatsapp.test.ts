@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, before, test } from "node:test";
-import { shortName } from "../src/share.ts";
+import { openShare, shortName } from "../src/share.ts";
 import { openHandled, openLine, readAccount } from "../src/twilio.ts";
 import { withLinks } from "../src/whatsapp.ts";
 
@@ -15,7 +17,7 @@ after(() => rm(folder, { recursive: true, force: true }));
 
 const OWN = "+919000000001";
 const account = { sid: "AC1", token: "secret", own: OWN };
-type Sent = { sid: string; body: string; from?: string; media?: string[]; direction?: string; /** Twilio lists the message before its photo is there. */ isEarly?: boolean };
+type Sent = { sid: string; body: string; from?: string; media?: string[]; direction?: string; /** Twilio lists the message before its photo is there. */ isEarly?: boolean; at?: number };
 /** Stands in for Twilio, with the newest message first as there. */
 function pretendTwilio(inbox: Sent[]) {
   const posts: Record<string, string>[] = [];
@@ -25,7 +27,7 @@ function pretendTwilio(inbox: Sent[]) {
     const media = /Messages\/(\w+)\/Media(?:\.json|\/(\d+))$/.exec(path);
     if (media?.[2]) return new Response(`bytes of ${media[1]}`);
     if (media) return Response.json({ media_list: (inbox.find(({ sid, isEarly }) => sid === media[1] && !isEarly)?.media ?? []).map((type, index) => ({ sid: `${index}`, content_type: type })) });
-    return Response.json({ messages: inbox.map(({ sid, body, from = `whatsapp:${OWN}`, media: types = [], direction = "inbound" }) => ({ sid, body, from, direction, num_media: `${types.length}`, date_sent: new Date().toUTCString(), date_created: new Date().toUTCString() })).reverse() });
+    return Response.json({ messages: inbox.map(({ sid, body, from = `whatsapp:${OWN}`, media: types = [], direction = "inbound", at = Date.now() }) => ({ sid, body, from, direction, num_media: `${types.length}`, date_sent: new Date(at).toUTCString(), date_created: new Date().toUTCString() })).reverse() });
   }) as typeof fetch;
   return posts;
 }
@@ -53,6 +55,19 @@ test("what is sent while the laptop is off is there when it is back, and what wa
   const later = openLine(account, openHandled(file, "AC1"));
   assert.deepEqual((await later.poll()).map(({ text }) => text), ["cut off in the middle", "sent while it was off"]);
   assert.deepEqual(await openLine({ ...account, sid: "AC2" }, openHandled(file, "AC2")).poll(), [], "another account starts fresh");
+});
+
+test("what our server answered while the laptop was off is not done again", async () => {
+  const inbox: Sent[] = [];
+  pretendTwilio(inbox);
+  const file = join(folder, "three.json");
+  await openLine(account, openHandled(file, "AC1")).poll();
+  const [first, second, third] = [Date.now() - 60_000, Date.now() - 50_000, Date.now() - 40_000];
+  inbox.push({ sid: "a", body: "is this paid?", at: first }, { sid: "b", body: "Yes, it is paid", direction: "outbound-api", at: second }, { sid: "c", body: "book a train", at: third });
+  const back = openLine(account, openHandled(file, "AC1"));
+  assert.deepEqual((await back.poll()).map(({ text }) => text), ["book a train"]);
+  inbox.push({ sid: "d", body: "sent at the same second", at: first });
+  assert.deepEqual((await back.poll()).map(({ text }) => text), ["sent at the same second"], "from then on, everything that is new is theirs to do");
 });
 
 test("a photo is a file, and a voice note is not", async () => {
@@ -123,4 +138,15 @@ test("a file gets a name that WhatsApp can show", () => {
 test("the settings have to be complete", () => {
   assert.equal(readAccount({}), null);
   assert.throws(() => readAccount({ TWILIO_ACCOUNT_SID: "AC1" }), /TWILIO_AUTH_TOKEN/);
+});
+
+test("on a server with an address of its own, a file is there under it, and nothing else is", async (t) => {
+  const port = await new Promise<number>((done) => { const probe = createServer().listen(0, "127.0.0.1", () => { const { port } = probe.address() as AddressInfo; probe.close(() => done(port)); }); });
+  const share = await openShare({ at: { address: "https://example.test/files", port } });
+  t.after(share.stop);
+  const link = share.put(Buffer.from("receipt"), "application/pdf", "Receipt.pdf") ?? "";
+  assert.match(link, /^https:\/\/example\.test\/files\/[\w-]{36}\/Receipt\.pdf$/);
+  const inside = (path: string) => realFetch(`http://127.0.0.1:${port}${path}`);
+  assert.equal(await (await inside(link.slice("https://example.test/files".length))).text(), "receipt");
+  assert.equal((await inside("/guess/Receipt.pdf")).status, 404);
 });

@@ -1,5 +1,6 @@
 import { lookup } from "node:dns/promises";
 import { MAX_FILE, keepAttached, readName } from "./attached.ts";
+import { TOLD_DAMAGED, isDamaged } from "./damaged.ts";
 import { isPublicUrl } from "./gate.ts";
 import { run } from "./sandbox.ts";
 
@@ -107,6 +108,7 @@ export function createWebFiles({ folder, allowedLocal }: Options) {
       if (!kind) { await response.body?.cancel(); throw new Error("Only PDFs, Office files, tables, text and pictures can be fetched"); }
       const data = await readUpTo(response, stillComing);
       if (kind === "pdf" && !data.subarray(0, 1024).includes("%PDF-")) throw new Error("That isn't really a PDF");
+      if (isDamaged(name, data)) throw new Error(`It can't be used: ${TOLD_DAMAGED}`);
       return { name, kind, data };
     }
     throw new Error("That address leads on and on");

@@ -185,7 +185,7 @@ function tabLeftFor(task: Task): number | null {
 const tasks = createTasks(
   // Skills are read for every job, as the last one may have added one.
   async (task, report, signal) => (task.rows && task.tab ? desk.run(task, report, signal) : doTask(`${task.title}\n${task.details}`, {
-    folder, said: task.note.text, language: task.note.language, canRunCommands,
+    folder, said: task.note.text, isFromPhone: isFromPhone(task.note.from), language: task.note.language, canRunCommands,
     others: tasks.list().filter(({ id, note }) => note.id === task.note.id && id !== task.id).map(({ title }) => title),
     earlier: tellEarlier(earlierOf(task)) + tellProgress(task), trusted: earlierOf(task).flatMap(({ list }) => (list ?? []).map(({ url }) => url)).join(" "),
     allowedLocal, report: keepGoing(report, tandem.isHolding), signal, skills: await loadSkills(), ways: ways.list(), writing: settings.get().writing, onLesson: (lesson) => learning.learn(task.id, lesson), onAnswer: (question, answer) => keepAnswer(task.note.from, question, answer), details, isHandedOver: task.tab !== null,

@@ -17,6 +17,7 @@ import type { Given, Kept } from "./server.ts";
 import { writtenCut } from "./sky.ts";
 import { type Source, type Task, type Tasks, isFromPhone, isOver } from "./tasks.ts";
 import type { Question } from "./worker.ts";
+import { isAway as isOnServer } from "./visit.ts";
 import { closingWords, hasWaited } from "./waited.ts";
 import { longWords } from "./youtube.ts";
 
@@ -131,10 +132,12 @@ type Options = {
   textOf?: (files: readonly string[]) => Promise<string>;
   /** Where photos that wait for the words are remembered, and when to ask about them again. */
   waiting?: Waiting; photoAgainMs?: readonly number[];
+  /** True on our server, where no laptop has a part in it. */
+  isAway?: boolean;
 };
 
 /** Takes jobs from the user's phone, and sends back results, pictures and questions. */
-export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past, shot, listen, give, attach, openFile, answerRing, arrived, understand = meaningOf, leavesOpen = isSomethingElse, isForPhoto = isAboutPhoto, textOf = async () => "", waiting, photoAgainMs, from = "phone", isInUse = () => true }: Options) {
+export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past, shot, listen, give, attach, openFile, answerRing, arrived, understand = meaningOf, leavesOpen = isSomethingElse, isForPhoto = isAboutPhoto, textOf = async () => "", waiting, photoAgainMs, from = "phone", isInUse = () => true, isAway = isOnServer }: Options) {
   let told: ReadonlySet<string> = new Set(past.map(({ id }) => id));
   let asked: Asked | null = null;
   /** Older questions that a newer one took the place of. Their buttons still work, and they are asked again once nothing newer is open. */
@@ -175,7 +178,7 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
     for (const file of (task.result?.files ?? []).slice(0, MAX_DOCUMENTS)) {
       const data = await openFile(file).catch(() => null);
       const isSent = data !== null && await line.sendDocument(basename(file), data).then(() => true, (cause) => { console.error(`${line.name} could not send a file:`, cause.message); return false; });
-      if (!isSent) await say(words(`I couldn’t send ${basename(file)} here. It’s on the laptop.`, `${basename(file)} yahan nahi bhej paya. Laptop pe rakhi hai.`));
+      if (!isSent) await say(words(`I couldn’t send ${basename(file)} here.${isAway ? "" : " It’s on the laptop."}`, `${basename(file)} yahan nahi bhej paya.${isAway ? "" : " Laptop pe rakhi hai."}`));
     }
   }
 
@@ -353,7 +356,7 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
       noted.length > 0 && `${words("From now on", "Aage se yaad rahega")}: ${noted.join(", ")}`,
       facts.length > 0 && tellFacts(facts),
       passedOn.length > 0 && `${words("Passed on to", "Bata diya")}: ${passedOn.join(", ")}`,
-      titles.length > 0 && `${isFollowed || now.length === 0 ? words("Kept for later", "Baad ke liye rakh liya") : words("Okay, the laptop is on it", "Theek hai, laptop sambhal lega")}:\n${titles.map((title) => `• ${title}`).join("\n")}`,
+      titles.length > 0 && `${isFollowed || now.length === 0 ? words("Kept for later", "Baad ke liye rakh liya") : isAway ? words("Okay, I’m on it", "Theek hai, main karta hoon") : words("Okay, the laptop is on it", "Theek hai, laptop sambhal lega")}:\n${titles.map((title) => `• ${title}`).join("\n")}`,
       late.length > 0 && `${words("Its time has passed, so I’m asking you now", "Iska time nikal gaya, isliye abhi pooch raha hoon")}: ${late.join(", ")}`,
       unseen.length > 0 && words(`I can’t notice when you open ${unseen.join(" or ")}. Give me a time or a website instead.`, `${unseen.join(" ya ")} kab khulta hai, ye pata nahi chalta. Time ya website bata do.`),
     ].filter((part) => part !== false);
@@ -469,7 +472,8 @@ export function createPhone({ isHolding, isHoldingAll, office, line, tasks, past
     const isOnlyPhotos = work.every(isBare);
     if (work.length > 0) {
       for (const { text } of work) if (text) noteLanguage(text);
-      await say(isOnlyPhotos ? words("The laptop is back.", "Laptop khul gaya.") : work.length === 1
+      if (isAway) await say(words("Sorry for the wait. Starting now.", "Thodi der ho gayi. Abhi shuru karta hoon."));
+      else await say(isOnlyPhotos ? words("The laptop is back.", "Laptop khul gaya.") : work.length === 1
         ? words("The laptop is back, and I have your message. Starting now.", "Laptop khul gaya, tumhara message mil gaya. Abhi shuru karta hoon.")
         : words(`The laptop is back. You sent ${work.length} messages while it was off. Starting now.`, `Laptop khul gaya. Band tha tab tumne ${work.length} message bheje the. Abhi shuru karta hoon.`));
     }

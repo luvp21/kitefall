@@ -44,3 +44,15 @@ live/deploy/publish.sh ubuntu@<address> <domain>
 ```
 
 For a new version, run `deploy.sh` again with the address in front, so that links and previews are right: `NEXT_PUBLIC_SITE_URL=https://<domain> live/deploy/deploy.sh ubuntu@<address>`. It ends the visits that are going on.
+
+## Your own chat, while the laptop is off
+
+The same server can answer your WhatsApp chat in place of your laptop. It does what needs no login, such as checking a bill on a public website and sending
+back its receipt, and says so when a job needs your laptop. It is a service of its own, `kitefall-chat`, with its own user, so visitors can't reach it.
+
+1. `live/deploy/set-chat.sh ubuntu@<address> <domain>` copies the Twilio settings and your number from `.env`, without showing them.
+2. Quit Kitefall on the laptop, as only one of them may answer at a time.
+3. `live/deploy/chat.sh ubuntu@<address> on` starts it, and `off` stops it.
+
+Files it sends go through `https://<domain>/files/` under names nobody can guess, for five minutes each. Everything it was sent and made is erased when it
+stops, and at least twice a day. When the laptop takes over again, it leaves out what the server has answered.

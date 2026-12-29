@@ -33,6 +33,7 @@ if [ ! -f "/etc/apparmor.d/$rule" ]; then
 fi
 
 id kitefall-live > /dev/null 2>&1 || useradd --system --home /var/lib/kitefall-live --shell /usr/sbin/nologin kitefall-live
+id kitefall-chat > /dev/null 2>&1 || useradd --system --home /var/lib/kitefall-chat --shell /usr/sbin/nologin kitefall-chat
 install -d -m 755 "$base" "$base/releases" "$tools"
 install -d -m 700 /etc/kitefall-live
 HOME="$tools" sh "$release/agent/sandbox/setup.sh" > /dev/null
@@ -72,6 +73,45 @@ IPAddressDeny=169.254.0.0/16 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/
 [Install]
 WantedBy=multi-user.target
 UNIT
+# The owner's own Kitefall, for their chat while their laptop is off. It has a user of its own, so nobody who visits can reach it.
+# Everything it was sent and made is erased when it stops, and at least twice a day. It is started and stopped with live/deploy/chat.sh.
+cat > /etc/systemd/system/kitefall-chat.service <<UNIT
+[Unit]
+Description=Kitefall for the owner's chat, while their laptop is off
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/etc/kitefall-live/chat.env
+
+[Service]
+User=kitefall-chat
+WorkingDirectory=$base/current/agent
+Environment=NODE_ENV=production LANG=C.UTF-8 TZ=Asia/Kolkata HOME=/var/lib/kitefall-chat KITEFALL_AWAY=1 KITEFALL_HEADLESS=1 KITEFALL_SCREEN=1440x900
+Environment=KITEFALL_PORT=4711 KITEFALL_FILES_PORT=4712 KITEFALL_FOLDER=/var/lib/kitefall-chat/Work
+EnvironmentFile=$settings
+EnvironmentFile=-/etc/kitefall-live/chat.env
+ExecStartPre=/bin/bash $base/current/live/deploy/fresh-home.sh /var/lib/kitefall-chat $tools/.kitefall/toolbox
+ExecStart=/usr/local/bin/node src/main.ts
+ExecStopPost=/usr/bin/find /var/lib/kitefall-chat -mindepth 1 -delete
+Restart=always
+RestartSec=5
+RuntimeMaxSec=12h
+TimeoutStopSec=20
+StateDirectory=kitefall-chat
+StateDirectoryMode=0700
+UMask=0077
+MemoryMax=900M
+TasksMax=600
+NoNewPrivileges=true
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+InaccessiblePaths=/etc/kitefall-live
+IPAddressDeny=169.254.0.0/16 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 fe80::/10 fc00::/7
+
+[Install]
+WantedBy=multi-user.target
+UNIT
 cat > /etc/systemd/system/kitefall-site.service <<UNIT
 [Unit]
 Description=Kitefall website
@@ -104,6 +144,7 @@ systemctl daemon-reload
 systemctl enable --quiet kitefall-live kitefall-site
 systemctl restart kitefall-site
 if grep -q '^SARVAM_API_KEY=.' "$settings"; then systemctl restart kitefall-live; else echo "It needs the key now: live/deploy/set-key.sh"; fi
+if systemctl is-active --quiet kitefall-chat; then systemctl restart kitefall-chat; fi
 # Three releases are kept, to be able to go back.
 ls -1d "$base"/releases/* | head -n -3 | xargs -r rm -r
 echo "This release is in place: $release"

@@ -23,13 +23,17 @@ $1 {
 			flush_interval -1
 		}
 	}
+	# Single files for the owner's chat, under names nobody can guess, for five minutes each.
+	handle_path /files/* {
+		reverse_proxy 127.0.0.1:4712
+	}
 	handle {
 		reverse_proxy 127.0.0.1:3100
 	}
 }
 CADDY
 caddy validate --config /etc/caddy/Caddyfile > /dev/null 2>&1
-systemctl enable --quiet caddy && systemctl restart caddy
+systemctl enable --quiet caddy && systemctl reload-or-restart caddy
 THERE
 for _ in $(seq 12); do curl -fsS -m 5 -o /dev/null "https://$2/try" 2> /dev/null && { echo "It is public: https://$2/try"; exit 0; }; sleep 5; done
 echo "It doesn't answer yet. Look with: ssh $1 sudo journalctl -u caddy -n 20" >&2; exit 1

@@ -11,7 +11,7 @@ const CAN_LEAVE = new Set([
 const MOST_COPIES = 50;
 const FOR_EVERYONE_TO_READ = 0o644;
 
-type Options = { home: string; folder: string; /** The user's own words. */ said: string; report: Pick<Reporter, "step" | "ask"> };
+type Options = { home: string; folder: string; /** The user's own words. */ said: string; /** Set if they wrote from their phone. Every finished file is sent there anyway. */ isFromPhone?: boolean; report: Pick<Reporter, "step" | "ask"> };
 const isCode = (cause: unknown, code: string) => (cause as NodeJS.ErrnoException).code === code;
 
 /** A finished file as it really is on the disk, or null for anything that isn't a plain file of the work folder. */
@@ -41,14 +41,16 @@ async function putNextTo(from: string, target: string): Promise<{ name: string; 
 }
 
 /** Puts a copy of a finished file where the user looks for it, such as on their Desktop. */
-export const createSaveCopy = ({ home, folder, said, report }: Options) => async (file: string, wanted: unknown): Promise<string> => {
+export const createSaveCopy = ({ home, folder, said, isFromPhone = false, report }: Options) => async (file: string, wanted: unknown): Promise<string> => {
   const place = PLACE_NAMES.find((name) => name === wanted);
   if (!place) return `A copy can only go to one of these: ${PLACE_NAMES.join(", ")}.`;
   const from = await findFinished(folder, file);
   if (!from) return `There is no finished file called ${file} in the work folder. Look there for its exact name.`;
   if (!CAN_LEAVE.has(extname(from).slice(1).toLowerCase())) return "Only documents, pictures, sound, videos and zip files can be put there. The user can open the folder with this file from the board.";
+  const isTheirIdea = isNamedIn(said, place);
+  if (!isTheirIdea && isFromPhone) return `No copy is needed. The user wrote from their phone, and the app sends them ${file} there as soon as you finish with it in files. Don't ask them about a folder.`;
   // Their own words are the yes. If the idea came from anywhere else, they are asked.
-  if (!isNamedIn(said, place) && (await report.ask({ kind: "approve", text: `Put a copy of ${basename(from)} in ${place}` })) !== "yes") return "The user said NO. Nothing was copied.";
+  if (!isTheirIdea && (await report.ask({ kind: "approve", text: `Put a copy of ${basename(from)} in ${place}` })) !== "yes") return "The user said NO. Nothing was copied.";
   const target = join(home, place);
   if (!await lstat(await realpath(target).catch(() => target)).then((about) => about.isDirectory(), () => false)) return `This laptop has no ${place} folder. Try another one.`;
   report.step("file", `Saving a copy to ${place}`);
