@@ -1,6 +1,7 @@
 ---
 name: bills
 description: A bill, tax or fee the user has to pay, such as electricity, water, gas, phone, internet, property tax, rent, college or hostel fee, or a challan. Also when they only ask how much it is and by when, if it is still pending, or for its receipt.
+when: '\b(pay|paid|unpaid|pending|dues?|receipts?|status|amount|check|last date)\b[^.\n]{0,60}\b(bills?|tax(es)?|challans?)\b|\b(bills?|tax(es)?|challans?)\b[^.\n]{0,60}\b(pay|paid|unpaid|pending|dues?|receipts?|status|amount|last date|bhar\w*)\b|(बिल|टैक्स|બિલ|વેરો|ટેક્સ)'
 ---
 Only the user can pay. Get everything else out of the way, in a few steps.
 
