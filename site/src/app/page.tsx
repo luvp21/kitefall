@@ -4,6 +4,7 @@ import { Films } from "@/components/Films";
 import { Get } from "@/components/Get";
 import { Line } from "@/components/Line";
 import { Known } from "@/components/Known";
+import { PoweredBy } from "@/components/PoweredBy";
 import { CHORES, QUESTIONS, RULES } from "@/content/home";
 import { SITE } from "@/content/site";
 import home from "../../public/shots/home.webp";
@@ -14,6 +15,7 @@ export default function Home() {
     <>
       <section className={`${css.hero} container`}>
         <Line />
+        <div className={css.badge}><PoweredBy /></div>
         <div className={css.opening}>
           <h1>{SITE.headline.split(/(?<=\.) /).map((line) => <span key={line}>{line} </span>)}</h1>
           <div><p className="lead">Send it your everyday tasks like a note to yourself. Your laptop does them, and asks before anything final.</p><Get /></div>

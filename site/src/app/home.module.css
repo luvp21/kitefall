@@ -1,5 +1,7 @@
 /* The line, the headline and the first of the product share the first screen. */
 .hero { margin-top: 0; padding-top: 88px; }
+/* On the last row of the line, across from what is still hanging, so the headline stays where it is. */
+.badge { position: relative; width: fit-content; margin-top: -36px; }
 .opening { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); align-items: end; gap: var(--space-2xl); margin: 24px 0 56px; }
 .opening h1 { max-width: 9em; font-size: var(--text-display); line-height: 1; }
 .opening h1 span { display: block; }
@@ -24,6 +26,7 @@
 @media (max-width: 60rem) { .opening, .split, .questions, .rules dl > div, .chores dl > div { grid-template-columns: minmax(0, 1fr); gap: var(--space-md); } .questions { gap: 32px; } }
 @media (max-width: 44rem) {
   .hero { padding-top: 80px; }
+  .badge { margin-top: -28px; }
   .opening { gap: var(--space-lg); margin: 24px 0 48px; }
   .wide { height: 320px; margin-top: var(--space-xl); object-fit: cover; object-position: 52% 0; }
   .rules dl, .chores dl { margin-top: var(--space-xl); }
