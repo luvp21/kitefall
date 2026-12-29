@@ -1,0 +1,42 @@
+# Follows the README on machines that never had Kitefall: installs it, starts it and lets it use its sandbox and tools.
+name: Install
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [install.sh, kitefall, agent/sandbox/**, .github/workflows/install.yml]
+permissions:
+  contents: read
+concurrency:
+  group: install
+  cancel-in-progress: true
+jobs:
+  bare-ubuntu:
+    name: An Ubuntu with nothing on it
+    runs-on: ubuntu-24.04
+    container:
+      image: ubuntu:24.04
+      options: --privileged
+    timeout-minutes: 15
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - name: Add git and a user, as on any laptop
+        run: |
+          apt-get update -qq && apt-get install -y -qq git sudo >/dev/null
+          useradd -m -s /bin/bash asha && echo "asha ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/asha
+      - uses: actions/checkout@v5
+      - name: Install, then start it
+        run: |
+          mv "$GITHUB_WORKSPACE" /home/asha/kitefall && mkdir "$GITHUB_WORKSPACE" && chown -R asha:asha /home/asha
+          sudo -iu asha bash kitefall/.github/try-install.sh
+  ubuntu:
+    name: An ordinary Ubuntu, with its rule against sandboxes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Take away what a new laptop doesn't have
+        run: sudo apt-get remove -y -qq google-chrome-stable >/dev/null; sudo rm -f /usr/local/bin/node /usr/local/bin/npm
+      - name: Install, then start it
+        run: mv "$GITHUB_WORKSPACE" ~/kitefall && mkdir "$GITHUB_WORKSPACE" && cd && bash kitefall/.github/try-install.sh
