@@ -5,7 +5,7 @@ Live at **[kitefall.luvvv.me](https://kitefall.luvvv.me)**
 **You put it off. Kitefall gets it done.** Send it your everyday tasks like a note to yourself. They get done on your own laptop, and it asks before
 anything final.
 
-[![The demo film, 6:49. A to-do list hangs on a string next to its owner: check papa's tax bill, book the train, fill the college form.](docs/demo.webp)](https://youtu.be/gnRAV43JYbc)
+[![The demo film, 6:49. An orange kite flies next to the line: You put it off, Kitefall gets it done.](docs/film.webp)](https://youtu.be/gnRAV43JYbc)
 
 *The [demo film](https://youtu.be/gnRAV43JYbc): the problem, the jobs it does on real websites, and how it works.*
 
